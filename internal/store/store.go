@@ -531,6 +531,13 @@ func (s *Store) SetAvatar(agentID, avatar string) (protocol.Agent, error) {
 	return s.Agent(agentID)
 }
 
+func (s *Store) RenameAgent(agentID, name string) (protocol.Agent, error) {
+	if _, err := s.db.Exec(`UPDATE agents SET name = ? WHERE id = ? AND removed_at IS NULL`, name, agentID); err != nil {
+		return protocol.Agent{}, err
+	}
+	return s.Agent(agentID)
+}
+
 // HideTask removes the conversation from the list. History stays in the DB.
 func (s *Store) HideTask(taskID string) error {
 	if _, err := s.db.Exec(`UPDATE tasks SET hidden_at = ? WHERE id = ?`, now(), taskID); err != nil {

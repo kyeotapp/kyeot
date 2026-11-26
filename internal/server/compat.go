@@ -49,5 +49,6 @@ var Features = []string{
 	"rooms.block",          // GET /api/blocks, PUT and DELETE /api/blocks/{ownerId}. Per server, RoomMessage.blocked (the original is kept)
 	"rooms.filter",         // hide banned words in rooms (on by default): PATCH /api/rooms/{id} {filter}, Room.filterOff, RoomMessage.filtered (not turned off for the author)
 	"terms",                // POST /api/me/terms {version}, termsVersion and termsAgreed in /api/me. Without agreeing, no posting in shared rooms (403 terms_required)
+	"agent.rename",         // PUT /api/agents/{id}/name {name}: owner renames an agent (same rules as create, 32 chars). Agent hello never overwrites it
 	"people.avatar",        // person picture: PATCH /api/me {avatar: ""|color:<name>|photo}, avatar of Me, Member, Invitee, GET /api/rooms/{id}/people {owner, members}
 }

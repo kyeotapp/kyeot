@@ -51,6 +51,18 @@ func (s *Server) agentRoutes() {
 		return err
 	}))
 
+	m.HandleFunc("PUT /api/agents/{id}/name", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		b, err := readBody(r, "name")
+		if err != nil {
+			return err
+		}
+		a, err := s.hub.RenameAgent(owner, r.PathValue("id"), b["name"])
+		if err == nil {
+			writeJSON(w, http.StatusOK, a)
+		}
+		return err
+	}))
+
 	m.HandleFunc("DELETE /api/agents/{id}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		if err := s.hub.UnlinkAgent(owner, r.PathValue("id")); err != nil {
 			return err

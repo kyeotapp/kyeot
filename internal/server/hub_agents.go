@@ -207,6 +207,23 @@ func (h *hub) SetAvatar(ownerID, agentID, avatar string) (protocol.Agent, error)
 	return a, err
 }
 
+// RenameAgent sets the name the owner sees and notifies the screens. Agent hello and info never touch it.
+func (h *hub) RenameAgent(ownerID, agentID, name string) (protocol.Agent, error) {
+	if name = agentName(name); name == "" {
+		return protocol.Agent{}, reject(http.StatusBadRequest, "name is required")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.store.AgentOwnedBy(agentID, ownerID) {
+		return protocol.Agent{}, reject(http.StatusNotFound, "agent not found")
+	}
+	a, err := h.store.RenameAgent(agentID, name)
+	if err == nil {
+		h.toClients(ownerID, protocol.ClientMessage{Type: "agent", Agent: &a})
+	}
+	return a, err
+}
+
 // maxAgents is the safety cap on unreleased agents per person. Separate from pricing tiers.
 const maxAgents = 20
 
