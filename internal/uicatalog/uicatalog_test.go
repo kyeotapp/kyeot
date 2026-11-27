@@ -327,3 +327,20 @@ func TestValidateCalendarEntriesAndDays(t *testing.T) {
 		}
 	}
 }
+
+// Users ask for a component by the name the app shows; the catalog carries it for the agent.
+func TestEveryComponentHasKoreanAndEnglishNames(t *testing.T) {
+	var c struct {
+		Components map[string]struct {
+			Names []string `json:"names"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(Raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	for typ, comp := range c.Components {
+		if len(comp.Names) != 2 || comp.Names[0] == "" || comp.Names[1] == "" {
+			t.Errorf("%s: names = %q, want [Korean, English]", typ, comp.Names)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.4
+version: 1.2.5
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -62,6 +62,7 @@ The reply is `{ "ok": true, "id": "revenue" }`. For bundles, `id` is the bundle 
    ```bash
    curl -s $DECK/ui/catalog
    ```
+   Users name components the way the app shows them ("가로 막대", "horizontal bars", spacing may differ). Each component's `names` holds that Korean and English name; use the matching `type` (`hbars`).
 2. Read the current screens. Check whether the same id exists and how many tab slots are taken.
    ```bash
    curl -s $DECK/ui
