@@ -82,6 +82,8 @@ type ServerMessage struct {
 	Quote string `json:"quote,omitempty"`
 	// task.start — app language (ko, en); asks for the conversation title in this language
 	Lang string `json:"lang,omitempty"`
+	// task.start — the user acted on a screen (checklist tick); nobody sees this conversation, so a reply is optional
+	Quiet bool `json:"quiet,omitempty"`
 	// task.start, user_message — the member, if a shared-room member called the owner's agent; empty for the owner
 	AskedBy     string `json:"askedBy,omitempty"`
 	AskedByName string `json:"askedByName,omitempty"`

@@ -538,6 +538,18 @@ func (s *Store) RenameAgent(agentID, name string) (protocol.Agent, error) {
 	return s.Agent(agentID)
 }
 
+// TaskHidden reports whether the task is out of the lists (deleted by the user or started quiet).
+func (s *Store) TaskHidden(taskID string) bool {
+	var one int
+	return s.db.QueryRow(`SELECT 1 FROM tasks WHERE id = ? AND hidden_at IS NOT NULL`, taskID).Scan(&one) == nil
+}
+
+// UnhideTask puts a quiet task back in the lists.
+func (s *Store) UnhideTask(taskID string) error {
+	_, err := s.db.Exec(`UPDATE tasks SET hidden_at = NULL WHERE id = ?`, taskID)
+	return err
+}
+
 // HideTask removes the conversation from the list. History stays in the DB.
 func (s *Store) HideTask(taskID string) error {
 	if _, err := s.db.Exec(`UPDATE tasks SET hidden_at = ? WHERE id = ?`, now(), taskID); err != nil {
@@ -689,6 +701,7 @@ type NewTask struct {
 	ID, RoomID, RoutineID, RunID, State string
 	AskedBy                             string // the room member, if the task was started by a member calling the owner's agent
 	At                                  int64
+	Hidden                              bool // quiet task: out of every list from the start
 }
 
 func (s *Store) CreateTask(ownerID, agentID, title string, o NewTask) (OwnedTask, error) {
@@ -701,9 +714,13 @@ func (s *Store) CreateTask(ownerID, agentID, title string, o NewTask) (OwnedTask
 	if o.At == 0 {
 		o.At = now()
 	}
-	_, err := s.db.Exec(`INSERT INTO tasks (id, owner_id, agent_id, title, state, created_at, updated_at, room_id, routine_id, run_id, asked_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		o.ID, ownerID, agentID, title, o.State, o.At, o.At, o.RoomID, o.RoutineID, o.RunID, o.AskedBy)
+	var hidden any
+	if o.Hidden {
+		hidden = o.At
+	}
+	_, err := s.db.Exec(`INSERT INTO tasks (id, owner_id, agent_id, title, state, created_at, updated_at, room_id, routine_id, run_id, asked_by, hidden_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		o.ID, ownerID, agentID, title, o.State, o.At, o.At, o.RoomID, o.RoutineID, o.RunID, o.AskedBy, hidden)
 	if err != nil {
 		return OwnedTask{}, err
 	}

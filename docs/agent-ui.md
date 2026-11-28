@@ -50,7 +50,7 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `list` | List of rows | Per row: title, secondary text, right-side value, tag |
 | `table` | Table | Column names and rows |
 | `keyvalue` | Name and value pairs | List of names and values |
-| `checklist` | Done and remaining items. If an item has `say`, the user can tap to check it | Title, whether done, message sent on check (`say`), message sent on uncheck (`undo`) |
+| `checklist` | Done and remaining items. If an item has `say`, the user can tap to check it | Title, whether done, message sent on check (`say`), message sent on uncheck (`undo`). Ticks arrive as a quiet `task.start` nobody sees; several ticks made within a few seconds come as one task, one line each. A reply is optional |
 | `timeline` | Events in time order | Time, title, secondary text |
 | `status` | OK, warning, or outage light per item | Name, status, note |
 | `connections` | External services connected to the agent, their state, and one button per row | Name, status (connected, expired, error, off), account, button (message to send or https URL) |

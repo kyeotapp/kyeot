@@ -50,5 +50,6 @@ var Features = []string{
 	"rooms.filter",         // hide banned words in rooms (on by default): PATCH /api/rooms/{id} {filter}, Room.filterOff, RoomMessage.filtered (not turned off for the author)
 	"terms",                // POST /api/me/terms {version}, termsVersion and termsAgreed in /api/me. Without agreeing, no posting in shared rooms (403 terms_required)
 	"agent.rename",         // PUT /api/agents/{id}/name {name}: owner renames an agent (same rules as create, 32 chars). Agent hello never overwrites it
+	"tasks.quiet",          // POST /api/tasks {quiet:true}: a task no list, screen or push shows (task.start quiet for the agent). It surfaces if the agent asks for approval
 	"people.avatar",        // person picture: PATCH /api/me {avatar: ""|color:<name>|photo}, avatar of Me, Member, Invitee, GET /api/rooms/{id}/people {owner, members}
 }

@@ -94,7 +94,8 @@ type message struct {
 	EditID      int64    `json:"editId,string"`
 	Attachments []string `json:"attachments"`
 	Lang        string   `json:"lang"`
-	Ask         *bool    `json:"ask"` // room message: true asks the agent, false is a people message. Defaults to true for the owner
+	Ask         *bool    `json:"ask"`   // room message: true asks the agent, false is a people message. Defaults to true for the owner
+	Quiet       bool     `json:"quiet"` // new task kept out of lists, screens and notifications (tasks.quiet)
 }
 
 func (s *Server) readMessage(r *http.Request, owner string) (message, []protocol.Attachment, error) {

@@ -100,8 +100,11 @@ func (h *hub) roomMembers(roomID string) []store.Member {
 	return members
 }
 
-// toTask sends to the task owner and to members of shared rooms that hold the task as a post.
+// toTask sends to the task owner and to members of shared rooms that hold the task as a post. Hidden tasks go to no one.
 func (h *hub) toTask(ownerID, taskID string, msg protocol.ClientMessage) {
+	if h.store.TaskHidden(taskID) {
+		return
+	}
 	h.toClients(ownerID, msg)
 	if !h.othersOnline(ownerID) {
 		return // alone, so no need to look up members
@@ -363,6 +366,12 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 			return err
 		}
 	}
+	if msg.Type == "approval" && !protocol.TaskFinished(task.State) && h.store.TaskHidden(task.ID) {
+		if err := h.store.UnhideTask(task.ID); err != nil { // a quiet task the agent needs an answer in
+			return err
+		}
+		h.publishTask(a.OwnerID, task.Task)
+	}
 	next := ""
 	if !protocol.TaskFinished(task.State) {
 		switch msg.Type {
@@ -508,7 +517,13 @@ func (h *hub) requireOnline(agentID string) error {
 }
 
 func (h *hub) StartTask(ownerID, agentID, text, lang string, atts []protocol.Attachment) (protocol.Task, error) {
-	return h.StartTaskIn(ownerID, agentID, "", text, lang, atts, "")
+	return h.startTask(ownerID, agentID, "", text, lang, atts, "", false)
+}
+
+// StartQuietTask starts a task that no list, screen or notification shows, for actions taken on a screen (a checklist tick).
+// The task surfaces only if the agent asks for approval.
+func (h *hub) StartQuietTask(ownerID, agentID, text, lang string, atts []protocol.Attachment) (protocol.Task, error) {
+	return h.startTask(ownerID, agentID, "", text, lang, atts, "", true)
 }
 
 // withFiles attaches files to the post record kept for the screen.
@@ -534,6 +549,10 @@ func titleOf(text string, atts []protocol.Attachment) string {
 // StartTaskIn puts a task in room roomID. With an empty string, no room. lang is the app language (ko, en); unknown values are dropped.
 // With by set, a room member called the owner's (ownerID) agent. The task is the owner's and records who called.
 func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string) (protocol.Task, error) {
+	return h.startTask(ownerID, agentID, roomID, text, lang, atts, by, false)
+}
+
+func (h *hub) startTask(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string, quiet bool) (protocol.Task, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.store.AgentOwnedBy(agentID, ownerID) {
@@ -546,7 +565,7 @@ func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []pr
 	if err := h.attach(taskID, atts); err != nil { // reject before creating the task
 		return protocol.Task{}, err
 	}
-	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by})
+	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: quiet})
 	if err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
@@ -563,7 +582,7 @@ func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []pr
 	if roomID != "" {
 		context = h.roomContext(ownerID, roomID)
 	}
-	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: text, Context: context, Lang: lang, Attachments: atts}, by))
+	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: text, Context: context, Lang: lang, Attachments: atts, Quiet: quiet}, by))
 	return t.Task, nil
 }
 

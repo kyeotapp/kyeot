@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.5
+version: 1.2.6
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -179,7 +179,7 @@ Options per component:
 | `list` | | `tags`, `color` (color of the value on the right) |
 | `table` | `decimals` | |
 | `keyvalue` | `decimals` | `tags`, `color` (value color) |
-| `checklist` | `color` (check color), `showProgress` | `tags`, `say` (sent to you when the user checks it; on receipt, fix `done` and re-upload the bundle), `undo` (sent when unchecked; without it the item cannot be unchecked) |
+| `checklist` | `color` (check color), `showProgress` | `tags`, `say` (sent to you when the user checks it; on receipt, fix `done` and re-upload the bundle), `undo` (sent when unchecked; without it the item cannot be unchecked). Ticks come as a hidden conversation nobody reads, several ticks one per line; just fix the bundle, a reply is optional |
 | `timeline` | | `color` (dot color, overrides `tone`), `tags` |
 | `status` | `showNote` | `color` (instead of the `state` color), `tags` |
 | `connections` | `showAccount` | `icon` (Feather name), `action` (`label`, `say` or `url` (https), `kind`) |

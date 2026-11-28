@@ -66,6 +66,11 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		switch msg.Type {
 		case "task.start":
+			if msg.Quiet { // a checklist tick nobody reads: just note it
+				send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "OK"})
+				send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
+				continue
+			}
 			if a.Demo && strings.Contains(msg.Text, "골라") {
 				send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "좋아요. 하나만 골라 주세요!"})
 				send(protocol.AgentMessage{Type: "approval", Kind: "choice", Task: msg.Task, ID: "choice-1", Question: "로그인 방식을 알려 주시면 이어서 할게요",
