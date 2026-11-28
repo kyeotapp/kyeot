@@ -292,7 +292,7 @@ func TestUpdateWarnsAboutForegroundServer(t *testing.T) {
 }
 
 func TestVersionLess(t *testing.T) {
-	for _, c := range [][3]string{{"0.1.5", "0.2.0", "y"}, {"0.2.0", "0.1.5", ""}, {"0.9.0", "0.10.0", "y"}, {"1.0.0", "1.0.0", ""}} {
+	for _, c := range [][3]string{{"0.1.5", "0.2.0", "y"}, {"0.2.0", "0.1.5", ""}, {"0.9.0", "0.10.0", "y"}, {"0.1.9", "0.1.10", "y"}, {"0.1.10", "0.1.9", ""}, {"1.0.0", "1.0.0", ""}} {
 		if got := versionLess(c[0], c[1]); got != (c[2] == "y") {
 			t.Errorf("%s < %s: %v", c[0], c[1], got)
 		}
