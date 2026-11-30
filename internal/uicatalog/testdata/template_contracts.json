@@ -527,6 +527,9 @@
       "누적"
      ],
      "toneBySign": true,
+     "toneColumns": [
+      "누적"
+     ],
      "hideWhenEmpty": true,
      "rows": {
       "$data": "stock.strategies"
@@ -535,7 +538,7 @@
     {
      "type": "hbars",
      "title": "보유 비중",
-     "unit": "KRW",
+     "unit": "원",
      "style": "stack",
      "items": {
       "$data": "stock.holdings"
@@ -591,19 +594,19 @@
      "head": {
       "label": "평가 금액",
       "value": 12520000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+97,400 0.8%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 62000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 122000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -649,19 +652,19 @@
      "head": {
       "label": "평가 금액",
       "value": 12520000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+180,200 1.5%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 214000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 122000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -707,19 +710,19 @@
      "head": {
       "label": "평가 금액",
       "value": 12520000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+540,300 4.5%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 512000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 458000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -762,19 +765,19 @@
      "head": {
       "label": "평가 금액",
       "value": 12520000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+970,500 8.4%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 1284000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 458000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -899,6 +902,9 @@
       "누적"
      ],
      "toneBySign": true,
+     "toneColumns": [
+      "누적"
+     ],
      "hideWhenEmpty": true,
      "rows": {
       "$data": "crypto.strategies"
@@ -907,7 +913,7 @@
     {
      "type": "hbars",
      "title": "보유 비중",
-     "unit": "KRW",
+     "unit": "원",
      "style": "stack",
      "items": {
       "$data": "crypto.holdings"
@@ -966,19 +972,19 @@
      "head": {
       "label": "평가 금액",
       "value": 8040000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+145,200 1.8%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 38000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 91000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -1024,19 +1030,19 @@
      "head": {
       "label": "평가 금액",
       "value": 8040000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+312,600 4.0%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 104000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 91000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -1082,19 +1088,19 @@
      "head": {
       "label": "평가 금액",
       "value": 8040000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+771,000 10.6%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 402000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 369000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
@@ -1137,19 +1143,19 @@
      "head": {
       "label": "평가 금액",
       "value": 8040000,
-      "unit": "KRW",
+      "unit": "원",
       "change": "+1,127,000 16.3%"
      },
      "stats": [
       {
        "label": "실현 손익",
        "value": 758000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "평가 손익",
        "value": 369000,
-       "unit": "KRW"
+       "unit": "원"
       },
       {
        "label": "거래",
