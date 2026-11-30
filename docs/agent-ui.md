@@ -29,16 +29,16 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `text` | Description text, a subset of Markdown | Text |
 | `stat` | One large number with a change against a comparison | Label, value, unit, comparison value, better direction |
 | `stats` | Two or three small numbers in one row. With `style: "tiles"`, each cell is a tile with a large number and a small unit | List of `stat` (each cell can set `decimals`) |
-| `bars` | Vertical bars (trend by date) | List of labels and values |
-| `hbars` | Horizontal bars (comparison by source) | List of names and values |
-| `line` | Line chart | List of labels and values, multiple lines |
+| `bars` | Vertical bars (trend by date). Optional period buttons (`ranges`) | List of labels and values |
+| `hbars` | Horizontal bars (comparison by source). `style: "stack"` stacks the shares in one bar with dot rows under it | List of names and values, optional `note` under a name |
+| `line` | Line chart. Optional period buttons (`ranges`) with their own head and number cells | List of labels and values, multiple lines |
 | `area` | Area (line chart with the area below filled) | Same as `line` |
 | `stackbars` | Stacked bars (total and breakdown per column) | Labels, series (name and list of values) |
 | `groupbars` | Grouped bars (series side by side per column) | Same as `stackbars` |
 | `spark` | A number with a small trend line | Label, value, unit, list of trend values |
 | `donut` | Each item's share of the whole | List of names and values |
 | `gauge` | Current value within a range (semicircle gauge) | Label, value, minimum, maximum |
-| `heatmap` | Magnitude of cells on two axes, such as weekday × hour | Column names, rows (name and list of values) |
+| `heatmap` | Magnitude of cells on two axes, such as weekday × hour. `scale: "diverging"` colors gains and losses apart | Column names, rows (name, list of values, optional per-cell `entries`) |
 | `calendar` | Values per date as calendar cell colors (contribution grid). Tapping or sliding over a cell shows that day's log | List of dates (`YYYY-MM-DD`), values, and optional `entries` `[{title, time, note}]`. `days` sets the period |
 | `scatter` | Relation between two values | List of x, y, and names |
 | `funnel` | Counts that shrink step by step, with conversion rates | List of step names and values |
@@ -47,8 +47,8 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `progress` | Progress toward a goal | Label, current value, goal value |
 | `compare` | Two values side by side, with the difference | Two labels and two values |
 | `countdown` | Time left until a set moment | Label, time (ISO 8601) |
-| `list` | List of rows | Per row: title, secondary text, right-side value, tag |
-| `table` | Table | Column names and rows |
+| `list` | List of rows. `valueSize: "big"` makes the right value 17px bold | Per row: title, secondary text, right-side value (`valueTone` ok, danger, sign), tag, `alert` third line |
+| `table` | Table. `toneBySign`, `toneColumns` color + and - cells; `rowLinks` opens a screen or sheet per row | Column names and rows |
 | `keyvalue` | Name and value pairs | List of names and values |
 | `checklist` | Done and remaining items. If an item has `say`, the user can tap to check it | Title, whether done, message sent on check (`say`), message sent on uncheck (`undo`). Ticks arrive as a quiet `task.start` nobody sees; several ticks made within a few seconds come as one task, one line each. A reply is optional |
 | `timeline` | Events in time order | Time, title, secondary text |
@@ -59,7 +59,7 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `image` | One image | https URL, description, aspect ratio |
 | `link` | A card that opens in the browser when tapped | Title, URL |
 | `search` | Search box. Filters list parts on the same screen (`list`, `table`, `rank`, `badges`, `checklist`, `timeline`, `keyvalue`, `status`, `connections`) inside the app by the text the user types | Placeholder text, the `title` of the list to filter, field names to search |
-| `button` | Sends a fixed message to the agent when tapped | Label, message to send |
+| `button` | Sends a fixed message to the agent when tapped, or opens a detail screen (`open`) or sheet (`as: "sheet"`, `sheet`) | Label, message to send |
 | `divider` | Divider line | None |
 
 Charts are drawn with the app's basic views only, without SVG. No native dependency was added, so the phone's development build does not need to be rebuilt.
@@ -69,6 +69,10 @@ Anything visible inside a part can be changed by the screen spec. Color is set w
 When a screen spec is uploaded, the server matches names exactly, including case, and rejects unknown names and `null` values. Numbers must be in a range that fits their meaning. `decimals` is an integer 0–10, `limit` 1–100, `highlight` 0–100, and `ratio` is 0.25–4. Other numbers are limited to an absolute value of 10¹⁵. The `url` of `image` and `link` accepts only `https://` addresses. Elements of list fields must be objects with only the names in the catalog's `fields`. Fields without `fields` (`labels`, `columns`, the table's `rows`) are text, numbers, or arrays of them.
 
 Adding `link` to a part opens another deck screen when tapped. It points to a built-in screen (`costs`, `routines`, `rooms`, `approvals`) or a screen id of the same agent, as in `{"to": "costs", "period": "week"}`, and a small chevron appears at the end of the title. When each row must go somewhere different, such as list rows or rank rows, put `link` inside the row. The opening rules live in one place in the app (`app/src/ui/link.tsx`). If the target is in the tab bar, the app switches to that tab. If it is outside the tab bar or hidden, the app opens it as a screen. A built-in screen that does not exist yet opens briefly as a template, and "Add to tab bar" adds it. A missing agent screen shows "Screen not found" with a button that asks the agent to make it again.
+
+A link can also open as a bottom sheet: `{"to": "<screen id>", "as": "sheet"}` draws that screen's blocks in a sheet, and `{"sheet": [blocks], "title": "…"}` draws blocks given inline (1 to 20). A `button` does the same with `open` (a screen id, stacked), `open` plus `as: "sheet"`, or `sheet`; keep a `say` beside them and older apps, which do not know `open` or `sheet`, send that instead. Use a sheet for a short detail (a few numbers, one list) and a screen id for a long detail or one worth keeping. A sheet never opens another sheet: the deck rejects an inline sheet inside a sheet, and a screen link tapped inside a sheet closes the sheet and stacks the screen. Built-in screens always stack.
+
+Any block takes `hideWhenEmpty: true` (catalog `common`): when its list or value is empty or its `$data` is not there yet, the whole block, title included, is left out instead of showing an empty note.
 
 A screen is placed in one of three spots: the tab bar, outside the tab bar, or hidden. The agent sets the spot with `place` when it uploads a screen. A detail screen reached only through a link from a summary screen is set to `hidden` to save tab slots. When the user tries to delete a screen that other screens link to, the confirmation dialog says which screens link to it.
 

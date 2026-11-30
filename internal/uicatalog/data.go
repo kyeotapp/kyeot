@@ -37,12 +37,12 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 		for _, b := range s.Blocks {
 			var typ string
 			json.Unmarshal(b["type"], &typ)
-			comp, ok := cat.Components[typ]
+			_, ok := cat.Components[typ]
 			if !ok {
 				continue
 			}
 			for key, v := range b {
-				p, ok := comp.Props[key]
+				p, ok := propOf(typ, key)
 				if !ok {
 					continue
 				}

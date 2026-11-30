@@ -132,7 +132,7 @@ func ValidatePart(raw []byte) (Part, error) {
 		if typ == "use" {
 			return p, fmt.Errorf("blocks[%d]: 조립 부품 안에서는 use 를 못 쓴다. 기본 부품만 넣는다", i)
 		}
-		comp, ok := cat.Components[typ]
+		_, ok := cat.Components[typ]
 		if !ok {
 			return p, fmt.Errorf("blocks[%d]: 모르는 부품 %q", i, typ)
 		}
@@ -142,7 +142,7 @@ func ValidatePart(raw []byte) (Part, error) {
 				continue
 			}
 			pm, declared := p.Params[name]
-			cp, known := comp.Props[prop]
+			cp, known := propOf(typ, prop)
 			switch {
 			case !declared:
 				return p, fmt.Errorf("blocks[%d].%s: 선언하지 않은 매개변수 %q. params 에 넣는다", i, prop, name)

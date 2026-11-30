@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.7
+version: 1.2.8
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -162,22 +162,22 @@ Options per component:
 | `text` | `align`, `size` (body, sub). Do not use Markdown in centered or small text | |
 | `stat` | `color`, `decimals`, `showCompare`, `showChange` | |
 | `stats` | `color`, `decimals`, `style` (`row` default; `tiles` puts a big number and small unit in a tile per item) | `color`, `decimals` (that item only) |
-| `bars` | `color`, `decimals`, `showHead`, `showTicks` | `color` |
-| `hbars` | `color`, `decimals`, `showValue`, `showPercent`, `sort` | `color` |
-| `line`, `area` | `unit`, `decimals`, `showLegend`, `showDots`, `showTicks` | series `color` |
+| `bars` | `color`, `decimals`, `showHead`, `showTicks`, `ranges`, `range` | `color` |
+| `hbars` | `color`, `decimals`, `showValue`, `showPercent`, `sort`, `style` (`stack`: shares in one bar, dot rows under it; 6th on and "Other" gray) | `color` (`neutral` for cash), `note` (light line under the name) |
+| `line`, `area` | `unit`, `decimals`, `showLegend`, `showDots`, `showTicks`, `ranges`, `range` | series `color` |
 | `stackbars`, `groupbars` | `decimals`, `showLegend`, `showHead`, `showTicks` | series `color` |
 | `progress` | `color`, `decimals`, `showPercent`, `showGoal` | |
 | `spark` | `color`, `decimals`, `showChange` | |
 | `donut` | `decimals`, `showLegend`, `showPercent`, `showTotal`, `centerLabel`, `sort` | `color` |
 | `gauge` | `color`, `decimals`, `showRange` | |
-| `heatmap` | `color`, `decimals`, `showHead`, `showTicks` | |
+| `heatmap` | `color`, `decimals`, `showHead`, `showTicks`, `scale` (`diverging`: gains in `color`, losses in `colorDown`), `colorDown` | row `entries`: per cell `[{title, time, note}]` or `null`, shown when the cell is tapped |
 | `calendar` | `color`, `showHead`, `days` (period to draw, 1–371, ending at the last date) | `date` must be `YYYY-MM-DD`, otherwise that item is dropped. `entries` `[{title, time, note}]` (up to 50) is what happened that day; tapping the cell lists it. Without `value`, the count of `entries` is used |
 | `scatter` | `color`, `decimals` | `color` |
 | `funnel` | `color`, `decimals`, `showPercent`, `showStep` | `color` |
 | `treemap` | `decimals`, `showValue`, `showPercent` | `color` |
 | `rank` | `limit`, `highlight` (highlight the top N, default 3, 0 for none), `color`, `sort` (default value), `decimals`, `showRank`, `showBar`, `showValue` | `tags`, `accent` (force highlight), `color` |
-| `list` | | `tags`, `color` (color of the value on the right) |
-| `table` | `decimals` | |
+| `list` | `valueSize` (`big`: 17px bold value) | `tags`, `color` (color of the value on the right), `valueTone` (`ok`, `danger`, `sign`: + good, - bad), `alert` `{text, tone: danger or warn}` (third line) |
+| `table` | `decimals`, `toneBySign` (+ and - cells outside the first column in good and bad colors), `toneColumns` (only these column names), `rowLinks` (a link or `null` per row) | |
 | `keyvalue` | `decimals` | `tags`, `color` (value color) |
 | `checklist` | `color` (check color), `showProgress` | `tags`, `say` (sent to you when the user checks it; on receipt, fix `done` and re-upload the bundle), `undo` (sent when unchecked; without it the item cannot be unchecked). Ticks come as a hidden conversation nobody reads, several ticks one per line; just fix the bundle, a reply is optional |
 | `timeline` | | `color` (dot color, overrides `tone`), `tags` |
@@ -190,7 +190,7 @@ Options per component:
 | `countdown` | `color`, `showDate`. `to` must be an ISO time like `2026-12-24T18:00:00+09:00`, otherwise it shows "—" | |
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
-| `button` | `kind` (accentSoft, primary, tonal, danger) | |
+| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |
 
@@ -273,6 +273,21 @@ You may set both `routine` and `say`. The app uses `routine` if it can run the r
 
 Placing `refresh` right below a component that shows empty data or errors (`callout`, a list that may be empty) lets the user retry on the spot.
 
+## Period buttons, empty blocks, and profit and loss
+
+For "a return chart I can see by day, week, and month", give `line` (or `area`, `bars`) `ranges`: 2 to 6 of `{key, label, labels, series, head, stats}`. Keep the block's own `labels` and `series` too (older apps draw those); a range without them uses the block's. `head` `{label, value, unit, change}` puts a different big number on top, such as market value with `"change": "+₩974,000 8.4%"`; without it the head is the range's last value and its change. `stats` (up to 4 `{label, value, unit}`) is a row of numbers under the chart that changes with the range. `range` is the key shown first; the user's pick is kept on the phone.
+
+```json
+{ "type": "line", "title": "Return", "unit": "%", "labels": ["11/1", "11/30"], "series": [{ "name": "Me", "values": [0, 8.4] }],
+  "range": "month",
+  "ranges": [
+    { "key": "week", "label": "Week", "labels": ["11/24", "11/30"], "series": [{ "name": "Me", "values": [6.4, 8.4] }], "stats": [{ "label": "Trades", "value": 14 }] },
+    { "key": "month", "label": "Month", "head": { "label": "Market value", "value": 12524000, "unit": "KRW", "change": "+₩974,000 8.4%" } }
+  ] }
+```
+
+Add `"hideWhenEmpty": true` to any block that should disappear, title and all, when its list is empty or its `$data` is missing (alerts, "to check" lists). For values that go negative, use `"scale": "diverging"` on `calendar` and `heatmap`, `"valueTone": "sign"` on list rows, and `"toneBySign": true` on tables.
+
 ## Links and screen placement
 
 Adding `link` to a component opens another deck screen when tapped. Most components with a title or name accept it (`text`, `button`, `divider`, `link` do not), and list items (`list`, `rank`, `stats`, `hbars`, `funnel`, `keyvalue`, `status`, `timeline`, `checklist`, `badges`, `connections`) accept a `link` per item.
@@ -283,6 +298,10 @@ Adding `link` to a component opens another deck screen when tapped. Most compone
 | `routines`, `rooms` | Routines, rooms |
 | `approvals` | Approval requests |
 | A screen id | Another screen of this agent |
+| A screen id with `"as": "sheet"` | That screen's blocks in a bottom sheet |
+| `{"sheet": [blocks], "title": "…"}` | These blocks (1 to 20) in a bottom sheet |
+
+Use a sheet for a short detail (a few numbers, one list) and a screen id for a long detail or one worth keeping. Never put a sheet inside a sheet (rejected); a screen link inside a sheet closes it and stacks the screen.
 
 The built-in screens (`costs`, `routines`, `rooms`, `approvals`) open from links even when they are not in the tab bar. Do not build and upload them yourself.
 
