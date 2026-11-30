@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.6
+version: 1.2.7
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -248,6 +248,14 @@ Set `days` to the period in the title ("Last 14 days" → `14`). 6 weeks or less
 ] }
 ```
 
+### Filling calendar history from a bundle
+
+Tapping a calendar cell shows only that date's `entries`. A date with only `value` shows the date and the count, with no reason listed. So a calendar that looks right in the spec can still give empty taps. Before reporting a calendar as done, read it back with `GET $DECK/ui` and confirm that each date the user expects to explain has a non-empty `entries`.
+
+Build `entries` only from real records of that day. Copy titles and times from the source, and never copy placeholder text from the existing bundle (sample subtitles, example notes) into `note`.
+
+To change one date, read the current bundle, change only that date's keys, and send the whole object back (see the "Bundle updates" rule). Use `{"name": "<bundle>", "data": <the full value>}`. Sending only the changed date drops every other date.
+
 ## Refresh button
 
 A button that reloads numbers inside a screen is `refresh`, not `button`. A `button` jumps to the conversation, but `refresh` stays on the screen, switches to a "refreshing…" state, and finishes when the `data` bundle is uploaded again.
@@ -437,7 +445,7 @@ Bundles have no versions. Reverting a screen does not change its data.
 | Numbers | Put changing numbers in bundles and point to them with `$data`. Write a number directly in the spec only if it is shown once |
 | Bundle name | Lowercase letters, digits, `-`, up to 32 characters. `deck` is not allowed. Usually the same as the screen id |
 | Bundle size | The value is one JSON object, up to 256KB. Up to 20 per agent |
-| Bundle updates | Always send the whole bundle. There is no partial update |
+| Bundle updates | Always send the whole bundle. There is no partial update. To change part of a bundle, `GET $DECK/ui`, edit the copy, and send all of it back, because `data/put` replaces the whole value |
 | Deleting | Do not delete (`remove`) or overwrite existing screens or bundles before the user confirms. The same goes for templates (`rooms`, `routines`, `costs`). A routine refreshing its own bundle is not overwriting |
 | Credentials | Even when pulling data from external services, never put API keys, tokens, account numbers, or similar values in specs or bundles. Both go to the app screen as is and are stored by the deck. Do not write them in routine prompts either |
 | Colors and fonts | Do not set them. The app theme handles them |
