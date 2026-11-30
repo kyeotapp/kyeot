@@ -149,6 +149,8 @@ iOS 시스템 탭 막대는 탭 칸을 코드에 미리 적어 둬야 한다. �
 | 할 일 | 남은 할 일과 오늘 마감 | `todos`: `open`, `dueToday`, `items[{title,subtitle,value}]` |
 | 운동 | 이번 주 횟수와 시간, 하루씩 기록 | `workout`: `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value}]` |
 | 자산 | 총자산과 자산별, 월별 흐름. 숫자만 받아요 | `assets`: `total`, `prev`, `byKind[{label,value}]`, `months[]`, `series[{name,values[]}]` |
+| 주식 자동 매매 | 평가 금액과 기간별 수익률, 확인할 것, 전략, 보유, 오늘 체결. 숫자만 받아요 | `stock`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
+| 코인 자동 매매 | 평가 금액과 기간별 수익률, 확인할 것, 전략, 보유, 최근 24시간 체결. 숫자만 받아요 | `crypto`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
 | 읽을거리 | 매일 아침 요약과 링크 | `reading`: `links[{title,subtitle}]` |
 | 프로젝트 | 마일스톤 진행과 이번 주 할 일 | `project`: `milestones[{value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->

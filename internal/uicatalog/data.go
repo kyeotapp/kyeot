@@ -47,7 +47,7 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 					continue
 				}
 				if path, ok := refIn(v, name); ok {
-					if msg := checkData(value, path, p, typ); msg != "" {
+					if msg := checkData(value, path, p, typ, key); msg != "" {
 						add(s.ID, path, msg)
 					}
 					continue
@@ -60,7 +60,7 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 				for _, it := range items { // slots like stats that put $data inside a field
 					for _, fv := range it {
 						if path, ok := refIn(fv, name); ok {
-							if msg := checkData(value, path, prop{Kind: "scalar"}, typ); msg != "" {
+							if msg := checkData(value, path, prop{Kind: "scalar"}, typ, ""); msg != "" {
 								add(s.ID, path, msg)
 							}
 						}
@@ -83,7 +83,7 @@ func refIn(v json.RawMessage, name string) (string, bool) {
 	return path, path == name || strings.HasPrefix(path, name+".")
 }
 
-func checkData(value any, path string, p prop, typ string) string {
+func checkData(value any, path string, p prop, typ, key string) string {
 	got, msg := resolve(value, path)
 	if msg != "" {
 		return msg
@@ -103,6 +103,15 @@ func checkData(value any, path string, p prop, typ string) string {
 		arr, ok := got.([]any)
 		if !ok {
 			return fmt.Sprintf("`%s` 자리는 %s 목록(배열)인데 온 값은 %s", path, typ, kindOf(got))
+		}
+		if key == "ranges" {
+			raw, _ := json.Marshal(arr)
+			var list []json.RawMessage
+			json.Unmarshal(raw, &list)
+			if err := checkRanges(p.Fields, list); err != nil {
+				return fmt.Sprintf("`%s`: ranges 칸은 %v", path, err)
+			}
+			return ""
 		}
 		for i, el := range arr {
 			raw, _ := json.Marshal(el)

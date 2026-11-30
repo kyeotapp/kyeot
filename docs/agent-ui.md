@@ -149,6 +149,8 @@ So users can add tabs without asking an agent, the app ships a few template tabs
 | To-dos | Open to-dos and what's due today | `todos`: `open`, `dueToday`, `items[{title,subtitle,value}]` |
 | Workout | This week's sessions and time, day by day | `workout`: `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value}]` |
 | Assets | Total, by asset, and by month. Numbers only | `assets`: `total`, `prev`, `byKind[{label,value}]`, `months[]`, `series[{name,values[]}]` |
+| Stock trading bot | Market value, return by period, what to check, strategies, holdings, and today's fills. Numbers only | `stock`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
+| Crypto trading bot | Market value, return by period, what to check, strategies, holdings, and fills in the last 24 hours. Numbers only | `crypto`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
 | Reading | A morning summary with links | `reading`: `links[{title,subtitle}]` |
 | Project | Milestone progress and this week's tasks | `project`: `milestones[{value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
