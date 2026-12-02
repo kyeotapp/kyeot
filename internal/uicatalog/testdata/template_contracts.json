@@ -101,7 +101,7 @@
   "id": "habits",
   "title": "습관",
   "bundle": "habits",
-  "shape": "`streak`, `goals[{value,goal}]`, `today[{title,value}]`, `days[{date,value,entries[{title,time,note}]}]`",
+  "shape": "`streak`, `goals[{value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]`",
   "spec": {
    "version": 1,
    "id": "habits",
@@ -189,15 +189,86 @@
    "today": [
     {
      "title": "물 2L",
-     "value": "완료"
+     "value": "완료",
+     "link": {
+      "title": "물 2L",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "한 시각",
+          "value": "21:10"
+         },
+         {
+          "label": "이번 주",
+          "value": "5/7일"
+         },
+         {
+          "label": "연속",
+          "value": "12일째"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "title": "스트레칭 10분",
-     "value": "완료"
+     "value": "완료",
+     "link": {
+      "title": "스트레칭 10분",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "한 시각",
+          "value": "07:30"
+         },
+         {
+          "label": "이번 주",
+          "value": "4/7일"
+         },
+         {
+          "label": "연속",
+          "value": "6일째"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "아침에 일어나서",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "책 20쪽",
-     "value": "남음"
+     "value": "남음",
+     "link": {
+      "title": "책 20쪽",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "오늘",
+          "value": "8/20쪽"
+         },
+         {
+          "label": "이번 주",
+          "value": "3/7일"
+         },
+         {
+          "label": "연속",
+          "value": "어제 끊김"
+         }
+        ]
+       }
+      ]
+     }
     }
    ],
    "days": [
@@ -233,7 +304,7 @@
   "id": "todos",
   "title": "할 일",
   "bundle": "todos",
-  "shape": "`open`, `dueToday`, `items[{title,subtitle,value}]`",
+  "shape": "`open`, `dueToday`, `items[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`",
   "spec": {
    "version": 1,
    "id": "todos",
@@ -278,16 +349,85 @@
     {
      "title": "분기 보고서 초안",
      "subtitle": "오늘 18:00",
-     "value": "마감"
+     "value": "마감",
+     "link": {
+      "title": "분기 보고서 초안",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "마감",
+          "value": "오늘 18:00"
+         },
+         {
+          "label": "가져온 곳",
+          "value": "회사 캘린더"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "매출 표와 한 쪽 요약이 남았어요",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "치과 예약",
      "subtitle": "오늘",
-     "value": "마감"
+     "value": "마감",
+     "link": {
+      "title": "치과 예약",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "마감",
+          "value": "오늘"
+         },
+         {
+          "label": "가져온 곳",
+          "value": "메모"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "오후에 전화로 예약",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "여행 숙소 비교",
-     "subtitle": "11/15"
+     "subtitle": "11/15",
+     "link": {
+      "title": "여행 숙소 비교",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "마감",
+          "value": "11/15"
+         },
+         {
+          "label": "가져온 곳",
+          "value": "메모"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "후보 세 곳의 가격과 위치 비교",
+        "size": "sub"
+       }
+      ]
+     }
     }
    ]
   }
@@ -296,7 +436,7 @@
   "id": "workout",
   "title": "운동",
   "bundle": "workout",
-  "shape": "`week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value}]`",
+  "shape": "`week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value,link{title,sheet[{type,items[{label,value}]}]}}]`",
   "spec": {
    "version": 1,
    "id": "workout",
@@ -383,12 +523,69 @@
     {
      "title": "달리기 5km",
      "subtitle": "11/9",
-     "value": "32분"
+     "value": "32분",
+     "link": {
+      "title": "달리기 5km",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "시작",
+          "value": "11/9 07:10"
+         },
+         {
+          "label": "시간",
+          "value": "32분"
+         },
+         {
+          "label": "평균 페이스",
+          "value": "6분 24초/km"
+         },
+         {
+          "label": "평균 심박",
+          "value": "148bpm"
+         },
+         {
+          "label": "소모 열량",
+          "value": "310kcal"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "title": "근력",
      "subtitle": "11/7",
-     "value": "45분"
+     "value": "45분",
+     "link": {
+      "title": "근력",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "시작",
+          "value": "11/7 20:30"
+         },
+         {
+          "label": "시간",
+          "value": "45분"
+         },
+         {
+          "label": "소모 열량",
+          "value": "260kcal"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "스쿼트, 벤치 프레스, 턱걸이 각 4세트",
+        "size": "sub"
+       }
+      ]
+     }
     }
    ]
   }
@@ -486,7 +683,7 @@
   "id": "stock-bot",
   "title": "주식 자동 매매",
   "bundle": "stock",
-  "shape": "`ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]`",
+  "shape": "`ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`",
   "spec": {
    "version": 1,
    "id": "stock-bot",
@@ -533,6 +730,9 @@
      "hideWhenEmpty": true,
      "rows": {
       "$data": "stock.strategies"
+     },
+     "rowLinks": {
+      "$data": "stock.strategyDetails"
      }
     },
     {
@@ -791,12 +991,74 @@
     {
      "label": "장 시작 정리",
      "state": "danger",
-     "note": "주문 실패 1건, 잔고 부족"
+     "note": "주문 실패 1건, 잔고 부족",
+     "link": {
+      "title": "장 시작 정리",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "시각",
+          "value": "09:00:04"
+         },
+         {
+          "label": "주문",
+          "value": "하늘자동차 매수 8주"
+         },
+         {
+          "label": "이유",
+          "value": "주문 가능 금액 부족"
+         },
+         {
+          "label": "상태",
+          "value": "멈춤"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "현금이 모자라 전략을 멈췄어요. 다시 켜려면 에이전트에게 말해 주세요",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "label": "낙폭 매수",
      "state": "danger",
-     "note": "손절 1건, 누리바이오"
+     "note": "손절 1건, 누리바이오",
+     "link": {
+      "title": "낙폭 매수",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "시각",
+          "value": "어제 14:52"
+         },
+         {
+          "label": "주문",
+          "value": "누리바이오 매도 8주"
+         },
+         {
+          "label": "주당 가격",
+          "value": "47,900원"
+         },
+         {
+          "label": "손실",
+          "value": "-31,200원"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "손절선 -4%에 닿아 팔았어요",
+        "size": "sub"
+       }
+      ]
+     }
     }
    ],
    "strategies": [
@@ -816,21 +1078,218 @@
      "-1.4%"
     ]
    ],
+   "strategyDetails": [
+    {
+     "title": "이동평균 돌파",
+     "sheet": [
+      {
+       "type": "keyvalue",
+       "items": [
+        {
+         "label": "상태",
+         "value": "실행 중"
+        },
+        {
+         "label": "켠 지",
+         "value": "41일째"
+        },
+        {
+         "label": "오늘",
+         "value": "1건, +0.4%"
+        },
+        {
+         "label": "승률",
+         "value": "58%"
+        },
+        {
+         "label": "최대 낙폭",
+         "value": "-4.2%"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "20일선을 넘으면 사고 5% 오르거나 3% 내리면 팔아요",
+       "size": "sub"
+      }
+     ]
+    },
+    {
+     "title": "낙폭 매수",
+     "sheet": [
+      {
+       "type": "keyvalue",
+       "items": [
+        {
+         "label": "상태",
+         "value": "실행 중"
+        },
+        {
+         "label": "켠 지",
+         "value": "63일째"
+        },
+        {
+         "label": "오늘",
+         "value": "2건, -0.2%"
+        },
+        {
+         "label": "승률",
+         "value": "52%"
+        },
+        {
+         "label": "최대 낙폭",
+         "value": "-6.8%"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "전날보다 3% 넘게 내리면 세 번에 나눠 사요",
+       "size": "sub"
+      }
+     ]
+    },
+    {
+     "title": "장 시작 정리",
+     "sheet": [
+      {
+       "type": "keyvalue",
+       "items": [
+        {
+         "label": "상태",
+         "value": "멈춤, 주문 실패"
+        },
+        {
+         "label": "켠 지",
+         "value": "28일째"
+        },
+        {
+         "label": "오늘",
+         "value": "0건"
+        },
+        {
+         "label": "승률",
+         "value": "44%"
+        },
+        {
+         "label": "최대 낙폭",
+         "value": "-3.9%"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "장 시작 10분 안에 밤사이 크게 움직인 종목을 정리해요",
+       "size": "sub"
+      }
+     ]
+    }
+   ],
    "holdings": [
     {
      "label": "가온전자",
      "value": 4258000,
-     "note": "수익률 +12.4%"
+     "note": "수익률 +12.4%",
+     "link": {
+      "title": "가온전자",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "보유",
+          "value": "60주"
+         },
+         {
+          "label": "평균 단가",
+          "value": "63,140원"
+         },
+         {
+          "label": "현재가",
+          "value": "70,970원"
+         },
+         {
+          "label": "평가 손익",
+          "value": "+469,800원"
+         },
+         {
+          "label": "전략",
+          "value": "낙폭 매수"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "label": "누리바이오",
      "value": 2755000,
-     "note": "수익률 -3.1%"
+     "note": "수익률 -3.1%",
+     "link": {
+      "title": "누리바이오",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "보유",
+          "value": "57주"
+         },
+         {
+          "label": "평균 단가",
+          "value": "49,880원"
+         },
+         {
+          "label": "현재가",
+          "value": "48,330원"
+         },
+         {
+          "label": "평가 손익",
+          "value": "-88,350원"
+         },
+         {
+          "label": "전략",
+          "value": "낙폭 매수"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "label": "하늘자동차",
      "value": 2254000,
-     "note": "수익률 +5.0%"
+     "note": "수익률 +5.0%",
+     "link": {
+      "title": "하늘자동차",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "보유",
+          "value": "11주"
+         },
+         {
+          "label": "평균 단가",
+          "value": "195,140원"
+         },
+         {
+          "label": "현재가",
+          "value": "204,900원"
+         },
+         {
+          "label": "평가 손익",
+          "value": "+107,360원"
+         },
+         {
+          "label": "전략",
+          "value": "이동평균 돌파"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "label": "현금",
@@ -842,17 +1301,122 @@
     {
      "title": "하늘자동차 매수 5주",
      "subtitle": "13:41, 주당 212,000원, 20일선 돌파",
-     "value": "1,060,000원"
+     "value": "1,060,000원",
+     "link": {
+      "title": "하늘자동차 매수 5주",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "체결 시각",
+          "value": "13:41:08"
+         },
+         {
+          "label": "주당 가격",
+          "value": "212,000원"
+         },
+         {
+          "label": "체결 금액",
+          "value": "1,060,000원"
+         },
+         {
+          "label": "수수료와 세금",
+          "value": "160원"
+         },
+         {
+          "label": "전략",
+          "value": "이동평균 돌파"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "20일 이동평균선을 거래량과 함께 넘어서 샀어요",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "누리바이오 매도 12주",
      "subtitle": "10:22, 주당 48,350원, 목표가 도달",
-     "value": "580,200원"
+     "value": "580,200원",
+     "link": {
+      "title": "누리바이오 매도 12주",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "체결 시각",
+          "value": "10:22:47"
+         },
+         {
+          "label": "주당 가격",
+          "value": "48,350원"
+         },
+         {
+          "label": "체결 금액",
+          "value": "580,200원"
+         },
+         {
+          "label": "수수료와 세금",
+          "value": "1,130원"
+         },
+         {
+          "label": "전략",
+          "value": "낙폭 매수"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "정해 둔 목표가에 닿아 일부를 팔았어요",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "가온전자 매수 10주",
      "subtitle": "09:31, 주당 71,200원, 낙폭 3% 넘음",
-     "value": "712,000원"
+     "value": "712,000원",
+     "link": {
+      "title": "가온전자 매수 10주",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "체결 시각",
+          "value": "09:31:15"
+         },
+         {
+          "label": "주당 가격",
+          "value": "71,200원"
+         },
+         {
+          "label": "체결 금액",
+          "value": "712,000원"
+         },
+         {
+          "label": "수수료와 세금",
+          "value": "110원"
+         },
+         {
+          "label": "전략",
+          "value": "낙폭 매수"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "전날 종가보다 3% 넘게 내려 나눠 사기 첫 회로 샀어요",
+        "size": "sub"
+       }
+      ]
+     }
     }
    ]
   }
@@ -861,7 +1425,7 @@
   "id": "crypto-bot",
   "title": "코인 자동 매매",
   "bundle": "crypto",
-  "shape": "`ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]`",
+  "shape": "`ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`",
   "spec": {
    "version": 1,
    "id": "crypto-bot",
@@ -908,6 +1472,9 @@
      "hideWhenEmpty": true,
      "rows": {
       "$data": "crypto.strategies"
+     },
+     "rowLinks": {
+      "$data": "crypto.strategyDetails"
      }
     },
     {
@@ -1169,7 +1736,34 @@
     {
      "label": "그리드 가온",
      "state": "danger",
-     "note": "가격이 그리드 범위를 벗어나 멈춤"
+     "note": "가격이 그리드 범위를 벗어나 멈춤",
+     "link": {
+      "title": "그리드 가온",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "멈춘 시각",
+          "value": "14:20"
+         },
+         {
+          "label": "그리드 범위",
+          "value": "36,000,000 ~ 41,300,000원"
+         },
+         {
+          "label": "지금 가격",
+          "value": "41,420,000원"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "가격이 범위 안으로 돌아오면 다시 켜거나 범위를 넓혀 주세요",
+        "size": "sub"
+       }
+      ]
+     }
     }
    ],
    "strategies": [
@@ -1189,21 +1783,214 @@
      "-3.5%"
     ]
    ],
+   "strategyDetails": [
+    {
+     "title": "그리드 가온",
+     "sheet": [
+      {
+       "type": "keyvalue",
+       "items": [
+        {
+         "label": "상태",
+         "value": "멈춤, 범위 벗어남"
+        },
+        {
+         "label": "켠 지",
+         "value": "35일째"
+        },
+        {
+         "label": "최근 24시간",
+         "value": "6건, +0.3%"
+        },
+        {
+         "label": "승률",
+         "value": "71%"
+        },
+        {
+         "label": "최대 낙폭",
+         "value": "-5.1%"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "정한 가격 범위를 열 칸으로 나눠 내리면 사고 오르면 팔아요",
+       "size": "sub"
+      }
+     ]
+    },
+    {
+     "title": "분할 매수 누리",
+     "sheet": [
+      {
+       "type": "keyvalue",
+       "items": [
+        {
+         "label": "상태",
+         "value": "실행 중"
+        },
+        {
+         "label": "켠 지",
+         "value": "52일째"
+        },
+        {
+         "label": "최근 24시간",
+         "value": "1건, -1.2%"
+        },
+        {
+         "label": "산 횟수",
+         "value": "52번"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "매일 09:00에 같은 금액만큼 사요",
+       "size": "sub"
+      }
+     ]
+    },
+    {
+     "title": "추세 추종",
+     "sheet": [
+      {
+       "type": "keyvalue",
+       "items": [
+        {
+         "label": "상태",
+         "value": "실행 중"
+        },
+        {
+         "label": "켠 지",
+         "value": "19일째"
+        },
+        {
+         "label": "최근 24시간",
+         "value": "3건, +2.1%"
+        },
+        {
+         "label": "승률",
+         "value": "40%"
+        },
+        {
+         "label": "최대 낙폭",
+         "value": "-9.4%"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "4시간 봉이 50개 평균선 위에 있을 때만 들고 있어요",
+       "size": "sub"
+      }
+     ]
+    }
+   ],
    "holdings": [
     {
      "label": "가온코인",
      "value": 3120000,
-     "note": "수익률 +18.2%"
+     "note": "수익률 +18.2%",
+     "link": {
+      "title": "가온코인",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "보유",
+          "value": "0.0756개"
+         },
+         {
+          "label": "평균 단가",
+          "value": "34,900,000원"
+         },
+         {
+          "label": "현재가",
+          "value": "41,250,000원"
+         },
+         {
+          "label": "평가 손익",
+          "value": "+480,000원"
+         },
+         {
+          "label": "전략",
+          "value": "그리드 가온"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "label": "누리코인",
      "value": 1650000,
-     "note": "수익률 -6.4%"
+     "note": "수익률 -6.4%",
+     "link": {
+      "title": "누리코인",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "보유",
+          "value": "0.577개"
+         },
+         {
+          "label": "평균 단가",
+          "value": "3,055,600원"
+         },
+         {
+          "label": "현재가",
+          "value": "2,860,000원"
+         },
+         {
+          "label": "평가 손익",
+          "value": "-112,900원"
+         },
+         {
+          "label": "전략",
+          "value": "분할 매수 누리"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "label": "별빛코인",
      "value": 790000,
-     "note": "수익률 +4.1%"
+     "note": "수익률 +4.1%",
+     "link": {
+      "title": "별빛코인",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "보유",
+          "value": "520개"
+         },
+         {
+          "label": "평균 단가",
+          "value": "1,460원"
+         },
+         {
+          "label": "현재가",
+          "value": "1,520원"
+         },
+         {
+          "label": "평가 손익",
+          "value": "+31,200원"
+         },
+         {
+          "label": "전략",
+          "value": "추세 추종"
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "label": "원화",
@@ -1215,17 +2002,122 @@
     {
      "title": "가온코인 매수 0.0132개",
      "subtitle": "14:05, 개당 41,250,000원, 그리드 3번 칸 체결",
-     "value": "544,500원"
+     "value": "544,500원",
+     "link": {
+      "title": "가온코인 매수 0.0132개",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "체결 시각",
+          "value": "14:05:31"
+         },
+         {
+          "label": "개당 가격",
+          "value": "41,250,000원"
+         },
+         {
+          "label": "체결 금액",
+          "value": "544,500원"
+         },
+         {
+          "label": "수수료",
+          "value": "272원"
+         },
+         {
+          "label": "전략",
+          "value": "그리드 가온"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "그리드 3번 칸 가격까지 내려와 샀어요",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "누리코인 매수 0.21개",
      "subtitle": "09:00, 개당 2,860,000원, 분할 매수 4회차",
-     "value": "600,600원"
+     "value": "600,600원",
+     "link": {
+      "title": "누리코인 매수 0.21개",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "체결 시각",
+          "value": "09:00:02"
+         },
+         {
+          "label": "개당 가격",
+          "value": "2,860,000원"
+         },
+         {
+          "label": "체결 금액",
+          "value": "600,600원"
+         },
+         {
+          "label": "수수료",
+          "value": "300원"
+         },
+         {
+          "label": "전략",
+          "value": "분할 매수 누리"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "매일 나눠 사는 4회차예요",
+        "size": "sub"
+       }
+      ]
+     }
     },
     {
      "title": "가온코인 매도 0.0132개",
      "subtitle": "어제 22:41, 개당 41,690,000원, 그리드 4번 칸 체결",
-     "value": "550,300원"
+     "value": "550,300원",
+     "link": {
+      "title": "가온코인 매도 0.0132개",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "체결 시각",
+          "value": "어제 22:41:12"
+         },
+         {
+          "label": "개당 가격",
+          "value": "41,690,000원"
+         },
+         {
+          "label": "체결 금액",
+          "value": "550,300원"
+         },
+         {
+          "label": "수수료",
+          "value": "275원"
+         },
+         {
+          "label": "전략",
+          "value": "그리드 가온"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "그리드 4번 칸 가격까지 올라 팔았어요",
+        "size": "sub"
+       }
+      ]
+     }
     }
    ]
   }
@@ -1234,7 +2126,7 @@
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
-  "shape": "`links[{title,subtitle}]`",
+  "shape": "`links[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`",
   "spec": {
    "version": 1,
    "id": "reading",
@@ -1263,11 +2155,41 @@
    "links": [
     {
      "title": "오늘의 기술 뉴스 요약",
-     "subtitle": "3분"
+     "subtitle": "3분",
+     "link": {
+      "title": "오늘의 기술 뉴스 요약",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "새 칩 발표, 오픈소스 판 갱신, 개인정보 규정 변경 세 건을 묶었어요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/news/today",
+        "url": "https://example.com/news/today"
+       }
+      ]
+     }
     },
     {
      "title": "주말에 읽을 긴 글",
-     "subtitle": "12분"
+     "subtitle": "12분",
+     "link": {
+      "title": "주말에 읽을 긴 글",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "도시 숲이 여름 기온을 얼마나 낮추는지 여러 도시의 측정으로 살핀 글이에요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/long/city-forest",
+        "url": "https://example.com/long/city-forest"
+       }
+      ]
+     }
     }
    ]
   }

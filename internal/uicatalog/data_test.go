@@ -173,3 +173,25 @@ func TestTemplateDocsInSync(t *testing.T) {
 		}
 	}
 }
+
+// Row links and sheets that come through $data are links and blocks, not plain cells.
+func TestDataWarningsLinksThroughData(t *testing.T) {
+	spec := json.RawMessage(`{"version":1,"id":"t","title":"t","blocks":[{"type":"table","columns":["a"],"rows":{"$data":"b.rows"},"rowLinks":{"$data":"b.links"}},{"type":"button","label":"x","sheet":{"$data":"b.sheet"}}]}`)
+	if _, err := Validate(spec); err != nil {
+		t.Fatal(err)
+	}
+	ok := `{"rows":[["x"],["y"]],"links":[{"title":"x","sheet":[{"type":"keyvalue","items":[{"label":"a","value":"1"}]}]},null],"sheet":[{"type":"text","text":"hi"}]}`
+	for name, tc := range map[string]struct{ value, want string }{
+		"good":         {ok, ""},
+		"bad link":     {`{"rows":[["x"]],"links":[{"to":"../x"}],"sheet":[{"type":"text","text":"hi"}]}`, "`b.links.0`: rowLinks"},
+		"bad sheet":    {`{"rows":[["x"]],"links":[{"sheet":[{"type":"nope"}]}],"sheet":[{"type":"text","text":"hi"}]}`, "`b.links.0`: rowLinks"},
+		"button sheet": {`{"rows":[["x"]],"links":[],"sheet":[{"type":"text"}]}`, "`b.sheet`: sheet"},
+	} {
+		var v any
+		json.Unmarshal([]byte(tc.value), &v)
+		w := strings.Join(warn(spec, "b", v), "\n")
+		if (tc.want == "") != (w == "") || !strings.Contains(w, tc.want) {
+			t.Errorf("%s: want %q, got:\n%s", name, tc.want, w)
+		}
+	}
+}

@@ -145,13 +145,13 @@ iOS 시스템 탭 막대는 탭 칸을 코드에 미리 적어 둬야 한다. �
 | 오늘 한눈에 | 비용과 확인 요청, 대화, 루틴이 바로 채워져요 | 덱이 가진 데이터. 묶음 없음 |
 | 내 컴퓨터 | 네트워크, 디스크, CPU, 메모리, 배터리를 한 화면에. 곁이 직접 재요 | 곁 센서가 `netwatch`, `disk`, `system` 묶음을 올린다. 에이전트는 관여하지 않는다 |
 | 수익 | 빈 틀. 에이전트에게 채워 달라고 해요 | `revenue`: `month{total,prev}`, `daily[{label,value}]`, `bySource[{label,value}]` |
-| 습관 | 연속 일수와 목표별 진행, 오늘 체크, 최근 14일 기록 | `habits`: `streak`, `goals[{value,goal}]`, `today[{title,value}]`, `days[{date,value,entries[{title,time,note}]}]` |
-| 할 일 | 남은 할 일과 오늘 마감 | `todos`: `open`, `dueToday`, `items[{title,subtitle,value}]` |
-| 운동 | 이번 주 횟수와 시간, 하루씩 기록 | `workout`: `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value}]` |
+| 습관 | 연속 일수와 목표별 진행, 오늘 체크, 최근 14일 기록 | `habits`: `streak`, `goals[{value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]` |
+| 할 일 | 남은 할 일과 오늘 마감 | `todos`: `open`, `dueToday`, `items[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| 운동 | 이번 주 횟수와 시간, 하루씩 기록 | `workout`: `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value,link{title,sheet[{type,items[{label,value}]}]}}]` |
 | 자산 | 총자산과 자산별, 월별 흐름. 숫자만 받아요 | `assets`: `total`, `prev`, `byKind[{label,value}]`, `months[]`, `series[{name,values[]}]` |
-| 주식 자동 매매 | 평가 금액과 기간별 수익률, 확인할 것, 전략, 보유, 오늘 체결. 숫자만 받아요 | `stock`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
-| 코인 자동 매매 | 평가 금액과 기간별 수익률, 확인할 것, 전략, 보유, 최근 24시간 체결. 숫자만 받아요 | `crypto`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
-| 읽을거리 | 매일 아침 요약과 링크 | `reading`: `links[{title,subtitle}]` |
+| 주식 자동 매매 | 평가 금액과 기간별 수익률, 확인할 것, 전략, 보유, 오늘 체결. 숫자만 받아요 | `stock`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| 코인 자동 매매 | 평가 금액과 기간별 수익률, 확인할 것, 전략, 보유, 최근 24시간 체결. 숫자만 받아요 | `crypto`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| 읽을거리 | 매일 아침 요약과 링크 | `reading`: `links[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]` |
 | 프로젝트 | 마일스톤 진행과 이번 주 할 일 | `project`: `milestones[{value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 

@@ -113,6 +113,25 @@ func checkData(value any, path string, p prop, typ, key string) string {
 			}
 			return ""
 		}
+		if key == "sheet" {
+			raw, _ := json.Marshal(arr)
+			if err := checkSheet(raw); err != nil {
+				return fmt.Sprintf("`%s`: sheet 칸은 %v", path, err)
+			}
+			return ""
+		}
+		if key == "rowLinks" {
+			for i, el := range arr {
+				if el == nil {
+					continue
+				}
+				raw, _ := json.Marshal(el)
+				if err := checkLink(raw); err != nil {
+					return fmt.Sprintf("`%s.%d`: rowLinks 칸은 %v", path, i, err)
+				}
+			}
+			return ""
+		}
 		for i, el := range arr {
 			raw, _ := json.Marshal(el)
 			if err := checkItem(p.Fields, raw); err != nil {

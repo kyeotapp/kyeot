@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.9
+version: 1.2.10
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -127,13 +127,13 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | Tab id | Bundle | Shape |
 |---|---|---|
 | `revenue` | `revenue` | `month{total,prev}`, `daily[{label,value}]`, `bySource[{label,value}]` |
-| `habits` | `habits` | `streak`, `goals[{value,goal}]`, `today[{title,value}]`, `days[{date,value,entries[{title,time,note}]}]` |
-| `todos` | `todos` | `open`, `dueToday`, `items[{title,subtitle,value}]` |
-| `workout` | `workout` | `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value}]` |
+| `habits` | `habits` | `streak`, `goals[{value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]` |
+| `todos` | `todos` | `open`, `dueToday`, `items[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| `workout` | `workout` | `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value,link{title,sheet[{type,items[{label,value}]}]}}]` |
 | `assets` | `assets` | `total`, `prev`, `byKind[{label,value}]`, `months[]`, `series[{name,values[]}]` |
-| `stock-bot` | `stock` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
-| `crypto-bot` | `crypto` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note}]`, `strategies[[…]]`, `holdings[{label,value,note,color}]`, `fills[{title,subtitle,value}]` |
-| `reading` | `reading` | `links[{title,subtitle}]` |
+| `stock-bot` | `stock` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| `crypto-bot` | `crypto` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| `reading` | `reading` | `links[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]` |
 | `project` | `project` | `milestones[{value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 
