@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.12
+version: 1.2.13
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -133,7 +133,7 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `assets` | `assets` | `total`, `prev`, `byKind[{label,value}]`, `months[]`, `series[{name,values[]}]` |
 | `stock-bot` | `stock` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `crypto-bot` | `crypto` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
-| `my-apps` | `apps` | `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]` |
+| `my-apps` | `apps` | `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `reading` | `reading` | `links[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]` |
 | `project` | `project` | `milestones[{value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
@@ -193,6 +193,7 @@ Options per component:
 | `countdown` | `color`, `showDate`. `to` must be an ISO time like `2026-12-24T18:00:00+09:00`, otherwise it shows "—" | |
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
+| `pick` | `items` (2 to 20 `{key, label, ...values}`, usually `{"$data": "<bundle>.list"}`), `label` (read aloud, e.g. "App"). Blocks below it read `<bundle>.<key>` from the picked choice first, then the outer bundle; keep the first choice's values at the outer keys. 6 or more choices scroll sideways. One per screen | |
 | `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |

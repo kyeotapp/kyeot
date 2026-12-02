@@ -25,6 +25,7 @@ var bodyHashes = map[string]string{
 	"1.2.10": "deb7f50d855fa12bdd4aabbfa165be7b903eeafff21c5f6143cee944de0aefc1",
 	"1.2.11": "8d6e6fe7db1f2210a91f379b590c9fa57b6e857293127e3951d92be24d6f3ffa",
 	"1.2.12": "9a43bc957f7ed3898f1e0f9205c4f90b1fa73c13ae792f4e914bcf7b8a48449c",
+	"1.2.13": "464e24b04295b07e53cd66ec1bcbe0e3a9239e8795c095921ea3f7de8243d210",
 }
 
 func TestVersionMovesWithContent(t *testing.T) {

@@ -148,6 +148,9 @@ func Validate(raw []byte) (Screen, error) {
 	if err := checkRefresh(s.Blocks); err != nil {
 		return s, err
 	}
+	if err := checkPickCount(s.Blocks); err != nil {
+		return s, err
+	}
 	return s, nil
 }
 
@@ -282,6 +285,58 @@ func validateBlock(raw json.RawMessage) error {
 	}
 	if typ == "button" {
 		return checkButton(fields)
+	}
+	if typ == "pick" && !isDataRef(fields["items"]) {
+		var a []json.RawMessage
+		json.Unmarshal(fields["items"], &a)
+		if err := checkPicks(a, 2); err != nil {
+			return fmt.Errorf("pick.items: %v", err)
+		}
+	}
+	return nil
+}
+
+// checkPicks checks a pick's choices: min~20 objects with label (1~20 chars) and an optional key, keys unique. Other keys are the choice's values.
+// Data may hold fewer than two (one app): the app then draws no pick.
+func checkPicks(a []json.RawMessage, min int) error {
+	if len(a) < min || len(a) > 20 {
+		return fmt.Errorf("고를 칸은 %d~20개여야 한다", min)
+	}
+	keys := map[string]bool{}
+	for i, x := range a {
+		var r map[string]json.RawMessage
+		if json.Unmarshal(x, &r) != nil || r == nil {
+			return fmt.Errorf("[%d]: {key, label, ...값} 객체여야 한다", i)
+		}
+		var label, key string
+		if json.Unmarshal(r["label"], &label) != nil || !between(label, 1, 20) {
+			return fmt.Errorf("[%d].label 은 1~20자 글이어야 한다", i)
+		}
+		key = label
+		if v, ok := r["key"]; ok && (json.Unmarshal(v, &key) != nil || !between(key, 1, 40)) {
+			return fmt.Errorf("[%d].key 는 1~40자 글이어야 한다", i)
+		}
+		if keys[key] {
+			return fmt.Errorf("[%d]: key(없으면 label) %q 가 겹친다", i, key)
+		}
+		keys[key] = true
+	}
+	return nil
+}
+
+// checkPickCount allows one pick per screen: it re-roots the data of every block below it.
+func checkPickCount(blocks []json.RawMessage) error {
+	n := 0
+	for _, b := range blocks {
+		var x struct {
+			Type string `json:"type"`
+		}
+		json.Unmarshal(b, &x)
+		if x.Type == "pick" {
+			if n++; n > 1 {
+				return fmt.Errorf("pick 은 한 화면에 하나만 쓴다")
+			}
+		}
 	}
 	return nil
 }

@@ -35,40 +35,132 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 			continue
 		}
 		for _, b := range s.Blocks {
-			var typ string
-			json.Unmarshal(b["type"], &typ)
-			_, ok := cat.Components[typ]
-			if !ok {
-				continue
+			scanBlock(b, name, value, func(path string) string { return path }, func(path, msg string) { add(s.ID, path, msg) })
+		}
+		for _, w := range pickWarnings(s.Blocks, name, value) {
+			add(s.ID, w[0], w[1])
+		}
+	}
+	return out
+}
+
+// scanBlock checks every slot of one block that points at the bundle; at maps a slot path to the path to check, "" to skip.
+func scanBlock(b map[string]json.RawMessage, name string, value any, at func(string) string, add func(path, msg string)) {
+	var typ string
+	json.Unmarshal(b["type"], &typ)
+	if _, ok := cat.Components[typ]; !ok {
+		return
+	}
+	for key, v := range b {
+		p, ok := propOf(typ, key)
+		if !ok {
+			continue
+		}
+		if path, ok := refIn(v, name); ok {
+			if path = at(path); path != "" {
+				if msg := checkData(value, path, p, typ, key); msg != "" {
+					add(path, msg)
+				}
 			}
-			for key, v := range b {
-				p, ok := propOf(typ, key)
-				if !ok {
-					continue
-				}
-				if path, ok := refIn(v, name); ok {
-					if msg := checkData(value, path, p, typ, key); msg != "" {
-						add(s.ID, path, msg)
-					}
-					continue
-				}
-				if p.Kind != "items" {
-					continue
-				}
-				var items []map[string]json.RawMessage
-				json.Unmarshal(v, &items)
-				for _, it := range items { // slots like stats that put $data inside a field
-					for _, fv := range it {
-						if path, ok := refIn(fv, name); ok {
-							if msg := checkData(value, path, prop{Kind: "scalar"}, typ, ""); msg != "" {
-								add(s.ID, path, msg)
-							}
+			continue
+		}
+		if p.Kind != "items" {
+			continue
+		}
+		var items []map[string]json.RawMessage
+		json.Unmarshal(v, &items)
+		for _, it := range items { // slots like stats that put $data inside a field
+			for _, fv := range it {
+				if path, ok := refIn(fv, name); ok {
+					if path = at(path); path != "" {
+						if msg := checkData(value, path, prop{Kind: "scalar"}, typ, ""); msg != "" {
+							add(path, msg)
 						}
 					}
 				}
 			}
 		}
 	}
+}
+
+// pickWarnings checks each pick choice the way the app reads it: blocks below the pick read a key the choice has from the choice.
+// A key no block below reads is warned about (a misspelt key would silently fall back to the first app's value).
+func pickWarnings(blocks []map[string]json.RawMessage, name string, value any) [][2]string {
+	at := -1
+	var itemsPath string
+	for i, b := range blocks {
+		var typ string
+		json.Unmarshal(b["type"], &typ)
+		if path, ok := refIn(b["items"], name); typ == "pick" && ok {
+			at, itemsPath = i, path
+			break
+		}
+	}
+	if at < 0 {
+		return nil
+	}
+	got, _ := resolve(value, itemsPath)
+	list, _ := got.([]any)
+	read := map[string]bool{}
+	for _, b := range blocks[at+1:] {
+		raw, _ := json.Marshal(b)
+		for _, r := range dataRefs(raw) {
+			if seg := strings.Split(r, "."); seg[0] == name && len(seg) > 1 {
+				read[seg[1]] = true
+			}
+		}
+	}
+	var out [][2]string
+	for i, el := range list {
+		choice, ok := el.(map[string]any)
+		if !ok {
+			continue
+		}
+		base := fmt.Sprintf("%s.%d", itemsPath, i)
+		for _, k := range sortedKeys(choice) {
+			if k != "key" && k != "label" && !read[k] {
+				out = append(out, [2]string{base + "." + k, fmt.Sprintf("`%s.%s` 는 pick 아래 부품이 읽지 않는 키다. 읽는 키는 %s", base, k, strings.Join(sortedKeys(read), ", "))})
+			}
+		}
+		for _, b := range blocks[at+1:] {
+			scanBlock(b, name, value, func(path string) string {
+				seg := strings.SplitN(path, ".", 3)
+				if len(seg) < 2 {
+					return ""
+				}
+				if _, ok := choice[seg[1]]; !ok {
+					return ""
+				}
+				return base + "." + strings.Join(seg[1:], ".")
+			}, func(path, msg string) { out = append(out, [2]string{path, msg}) })
+		}
+	}
+	return out
+}
+
+// dataRefs lists every {"$data": path} inside raw, at any depth.
+func dataRefs(raw json.RawMessage) []string {
+	var v any
+	json.Unmarshal(raw, &v)
+	var out []string
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case map[string]any:
+			if p, ok := t["$data"].(string); ok && len(t) == 1 {
+				out = append(out, p)
+				return
+			}
+			for _, y := range t {
+				walk(y)
+			}
+		case []any:
+			for _, y := range t {
+				walk(y)
+			}
+		}
+	}
+	walk(v)
 	return out
 }
 
@@ -103,6 +195,15 @@ func checkData(value any, path string, p prop, typ, key string) string {
 		arr, ok := got.([]any)
 		if !ok {
 			return fmt.Sprintf("`%s` 자리는 %s 목록(배열)인데 온 값은 %s", path, typ, kindOf(got))
+		}
+		if typ == "pick" && key == "items" {
+			raw, _ := json.Marshal(arr)
+			var list []json.RawMessage
+			json.Unmarshal(raw, &list)
+			if err := checkPicks(list, 0); err != nil {
+				return fmt.Sprintf("`%s`: pick 칸은 %v", path, err)
+			}
+			return ""
 		}
 		if key == "ranges" {
 			raw, _ := json.Marshal(arr)

@@ -2127,13 +2127,20 @@
   "id": "my-apps",
   "title": "내 앱",
   "bundle": "apps",
-  "shape": "`ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`",
+  "shape": "`ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`",
   "spec": {
    "version": 1,
    "id": "my-apps",
    "title": "내 앱",
    "icon": "app.badge",
    "blocks": [
+    {
+     "type": "pick",
+     "label": "앱",
+     "items": {
+      "$data": "apps.list"
+     }
+    },
     {
      "type": "bars",
      "unit": "회",
@@ -2228,7 +2235,7 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges, totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘"
+     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges, totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 앱이 여러 개면 list 에 앱마다 {key, label} 과 바깥과 같은 키를 넣고 바깥에는 첫 앱 값을 둬. 하나면 빈 목록. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘"
     }
    ]
   },
@@ -2541,6 +2548,887 @@
      }
     }
    ],
+   "countries": [
+    {
+     "label": "한국",
+     "value": 562
+    },
+    {
+     "label": "미국",
+     "value": 117
+    },
+    {
+     "label": "일본",
+     "value": 47
+    },
+    {
+     "label": "그 밖",
+     "value": 54,
+     "color": "neutral"
+    }
+   ],
+   "funnel": [
+    {
+     "label": "노출",
+     "value": 21040
+    },
+    {
+     "label": "페이지 조회",
+     "value": 4630
+    },
+    {
+     "label": "설치",
+     "value": 780
+    }
+   ],
+   "list": [
+    {
+     "key": "kyeot",
+     "label": "곁",
+     "ranges": [
+      {
+       "key": "day",
+       "label": "하루",
+       "items": [
+        {
+         "label": "11/25",
+         "value": 86
+        },
+        {
+         "label": "11/26",
+         "value": 102
+        },
+        {
+         "label": "11/27",
+         "value": 95
+        },
+        {
+         "label": "11/28",
+         "value": 118
+        },
+        {
+         "label": "11/29",
+         "value": 140
+        },
+        {
+         "label": "11/30",
+         "value": 111
+        },
+        {
+         "label": "12/1",
+         "value": 128
+        }
+       ],
+       "head": {
+        "label": "어제 다운로드",
+        "value": 128,
+        "unit": "회",
+        "change": "+17 15%"
+       }
+      },
+      {
+       "key": "week",
+       "label": "주",
+       "items": [
+        {
+         "label": "10/20",
+         "value": 512
+        },
+        {
+         "label": "10/27",
+         "value": 560
+        },
+        {
+         "label": "11/3",
+         "value": 604
+        },
+        {
+         "label": "11/10",
+         "value": 588
+        },
+        {
+         "label": "11/17",
+         "value": 671
+        },
+        {
+         "label": "11/24",
+         "value": 716
+        },
+        {
+         "label": "12/1",
+         "value": 780
+        }
+       ],
+       "head": {
+        "label": "최근 7일 다운로드",
+        "value": 780,
+        "unit": "회",
+        "change": "+64 9%"
+       }
+      },
+      {
+       "key": "month",
+       "label": "달",
+       "items": [
+        {
+         "label": "7월",
+         "value": 1840
+        },
+        {
+         "label": "8월",
+         "value": 2120
+        },
+        {
+         "label": "9월",
+         "value": 2390
+        },
+        {
+         "label": "10월",
+         "value": 2693
+        },
+        {
+         "label": "11월",
+         "value": 3105
+        }
+       ],
+       "head": {
+        "label": "지난달 다운로드",
+        "value": 3105,
+        "unit": "회",
+        "change": "+412 15%"
+       }
+      }
+     ],
+     "totals": {
+      "installs": 4812,
+      "updates": 302,
+      "revenue": 0
+     },
+     "releases": [
+      {
+       "title": "iOS 1.0.1",
+       "subtitle": "판매 중 1.0.0, 제출 12/02",
+       "tags": [
+        {
+         "label": "심사 중",
+         "color": "warn"
+        }
+       ],
+       "link": {
+        "title": "iOS 1.0.1",
+        "sheet": [
+         {
+          "type": "progress",
+          "label": "심사 중 (4단계 중 3단계)",
+          "value": 3,
+          "goal": 4,
+          "showPercent": false,
+          "showValue": false
+         },
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "빌드",
+            "value": "1.0.1 (12)"
+           },
+           {
+            "label": "제출",
+            "value": "12/02 오후 4:10"
+           },
+           {
+            "label": "심사 시작",
+            "value": "12/03 오전 2:31"
+           },
+           {
+            "label": "출시 방식",
+            "value": "승인되면 바로"
+           },
+           {
+            "label": "이번 버전 새 기능",
+            "value": "몸 색, 새 아이콘"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "title": "Android 1.0.0",
+       "subtitle": "프로덕션 100%, 11/28",
+       "tags": [
+        {
+         "label": "게시됨",
+         "color": "ok"
+        }
+       ],
+       "link": {
+        "title": "Android 1.0.0",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "트랙",
+            "value": "프로덕션"
+           },
+           {
+            "label": "배포 비율",
+            "value": "100%"
+           },
+           {
+            "label": "버전 코드",
+            "value": "7"
+           },
+           {
+            "label": "게시",
+            "value": "11/28 오후 3:02"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "rating": {
+      "average": 4.8,
+      "prev": 4.7
+     },
+     "recentReviews": [
+      {
+       "title": "서버 연결이 쉬웠어요",
+       "subtitle": "어제, 한국",
+       "value": "★★★★★",
+       "link": {
+        "title": "서버 연결이 쉬웠어요",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "별점",
+            "value": "5 / 5"
+           },
+           {
+            "label": "나라",
+            "value": "한국"
+           },
+           {
+            "label": "날짜",
+            "value": "어제"
+           },
+           {
+            "label": "버전",
+            "value": "1.0.0"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "설명대로 하니 5분 만에 붙었어요",
+          "size": "sub"
+         }
+        ]
+       }
+      },
+      {
+       "title": "알림이 가끔 늦어요",
+       "subtitle": "2일 전, 미국",
+       "value": "★★★☆☆",
+       "link": {
+        "title": "알림이 가끔 늦어요",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "별점",
+            "value": "3 / 5"
+           },
+           {
+            "label": "나라",
+            "value": "미국"
+           },
+           {
+            "label": "날짜",
+            "value": "2일 전"
+           },
+           {
+            "label": "버전",
+            "value": "1.0.0"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "Notifications arrive a few minutes late",
+          "size": "sub"
+         }
+        ]
+       }
+      }
+     ],
+     "countries": [
+      {
+       "label": "한국",
+       "value": 562
+      },
+      {
+       "label": "미국",
+       "value": 117
+      },
+      {
+       "label": "일본",
+       "value": 47
+      },
+      {
+       "label": "그 밖",
+       "value": 54,
+       "color": "neutral"
+      }
+     ],
+     "funnel": [
+      {
+       "label": "노출",
+       "value": 21040
+      },
+      {
+       "label": "페이지 조회",
+       "value": 4630
+      },
+      {
+       "label": "설치",
+       "value": 780
+      }
+     ]
+    },
+    {
+     "key": "memo",
+     "label": "메모장",
+     "ranges": [
+      {
+       "key": "day",
+       "label": "하루",
+       "items": [
+        {
+         "label": "11/25",
+         "value": 30
+        },
+        {
+         "label": "11/26",
+         "value": 35
+        },
+        {
+         "label": "11/27",
+         "value": 28
+        },
+        {
+         "label": "11/28",
+         "value": 40
+        },
+        {
+         "label": "11/29",
+         "value": 44
+        },
+        {
+         "label": "11/30",
+         "value": 38
+        },
+        {
+         "label": "12/1",
+         "value": 41
+        }
+       ],
+       "head": {
+        "label": "어제 다운로드",
+        "value": 41,
+        "unit": "회",
+        "change": "+3 8%"
+       }
+      },
+      {
+       "key": "week",
+       "label": "주",
+       "items": [
+        {
+         "label": "10/20",
+         "value": 190
+        },
+        {
+         "label": "10/27",
+         "value": 205
+        },
+        {
+         "label": "11/3",
+         "value": 220
+        },
+        {
+         "label": "11/10",
+         "value": 214
+        },
+        {
+         "label": "11/17",
+         "value": 240
+        },
+        {
+         "label": "11/24",
+         "value": 251
+        },
+        {
+         "label": "12/1",
+         "value": 267
+        }
+       ],
+       "head": {
+        "label": "최근 7일 다운로드",
+        "value": 267,
+        "unit": "회",
+        "change": "+16 6%"
+       }
+      },
+      {
+       "key": "month",
+       "label": "달",
+       "items": [
+        {
+         "label": "7월",
+         "value": 700
+        },
+        {
+         "label": "8월",
+         "value": 760
+        },
+        {
+         "label": "9월",
+         "value": 820
+        },
+        {
+         "label": "10월",
+         "value": 905
+        },
+        {
+         "label": "11월",
+         "value": 990
+        }
+       ],
+       "head": {
+        "label": "지난달 다운로드",
+        "value": 990,
+        "unit": "회",
+        "change": "+85 9%"
+       }
+      }
+     ],
+     "totals": {
+      "installs": 1204,
+      "updates": 88,
+      "revenue": 12000
+     },
+     "releases": [
+      {
+       "title": "iOS 2.3.0",
+       "subtitle": "판매 중, 11/20",
+       "tags": [
+        {
+         "label": "게시됨",
+         "color": "ok"
+        }
+       ],
+       "link": {
+        "title": "iOS 2.3.0",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "빌드",
+            "value": "2.3.0 (41)"
+           },
+           {
+            "label": "출시 방식",
+            "value": "승인되면 바로"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "title": "Android 2.3.0",
+       "subtitle": "프로덕션 100%, 11/21",
+       "tags": [
+        {
+         "label": "게시됨",
+         "color": "ok"
+        }
+       ],
+       "link": {
+        "title": "Android 2.3.0",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "트랙",
+            "value": "프로덕션"
+           },
+           {
+            "label": "배포 비율",
+            "value": "100%"
+           },
+           {
+            "label": "버전 코드",
+            "value": "23"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "rating": {
+      "average": 4.5,
+      "prev": 4.6
+     },
+     "recentReviews": [
+      {
+       "title": "동기화가 빨라요",
+       "subtitle": "어제, 한국",
+       "value": "★★★★★",
+       "link": {
+        "title": "동기화가 빨라요",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "별점",
+            "value": "5 / 5"
+           },
+           {
+            "label": "나라",
+            "value": "한국"
+           },
+           {
+            "label": "날짜",
+            "value": "어제"
+           },
+           {
+            "label": "버전",
+            "value": "2.3.0"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "폰과 맥이 바로 맞춰져요",
+          "size": "sub"
+         }
+        ]
+       }
+      },
+      {
+       "title": "글꼴을 더 주세요",
+       "subtitle": "3일 전, 미국",
+       "value": "★★★★☆",
+       "link": {
+        "title": "글꼴을 더 주세요",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "별점",
+            "value": "4 / 5"
+           },
+           {
+            "label": "나라",
+            "value": "미국"
+           },
+           {
+            "label": "날짜",
+            "value": "3일 전"
+           },
+           {
+            "label": "버전",
+            "value": "2.3.0"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "More fonts please",
+          "size": "sub"
+         }
+        ]
+       }
+      }
+     ],
+     "countries": [
+      {
+       "label": "한국",
+       "value": 180
+      },
+      {
+       "label": "미국",
+       "value": 61
+      },
+      {
+       "label": "그 밖",
+       "value": 26,
+       "color": "neutral"
+      }
+     ],
+     "funnel": [
+      {
+       "label": "노출",
+       "value": 8120
+      },
+      {
+       "label": "페이지 조회",
+       "value": 1650
+      },
+      {
+       "label": "설치",
+       "value": 267
+      }
+     ]
+    },
+    {
+     "key": "weather",
+     "label": "날씨 위젯",
+     "ranges": [
+      {
+       "key": "day",
+       "label": "하루",
+       "items": [
+        {
+         "label": "11/25",
+         "value": 12
+        },
+        {
+         "label": "11/26",
+         "value": 9
+        },
+        {
+         "label": "11/27",
+         "value": 14
+        },
+        {
+         "label": "11/28",
+         "value": 11
+        },
+        {
+         "label": "11/29",
+         "value": 10
+        },
+        {
+         "label": "11/30",
+         "value": 13
+        },
+        {
+         "label": "12/1",
+         "value": 12
+        }
+       ],
+       "head": {
+        "label": "어제 다운로드",
+        "value": 12,
+        "unit": "회",
+        "change": "-1 8%"
+       }
+      },
+      {
+       "key": "week",
+       "label": "주",
+       "items": [
+        {
+         "label": "10/20",
+         "value": 70
+        },
+        {
+         "label": "10/27",
+         "value": 66
+        },
+        {
+         "label": "11/3",
+         "value": 81
+        },
+        {
+         "label": "11/10",
+         "value": 77
+        },
+        {
+         "label": "11/17",
+         "value": 74
+        },
+        {
+         "label": "11/24",
+         "value": 79
+        },
+        {
+         "label": "12/1",
+         "value": 84
+        }
+       ],
+       "head": {
+        "label": "최근 7일 다운로드",
+        "value": 84,
+        "unit": "회",
+        "change": "+5 6%"
+       }
+      },
+      {
+       "key": "month",
+       "label": "달",
+       "items": [
+        {
+         "label": "7월",
+         "value": 260
+        },
+        {
+         "label": "8월",
+         "value": 290
+        },
+        {
+         "label": "9월",
+         "value": 305
+        },
+        {
+         "label": "10월",
+         "value": 330
+        },
+        {
+         "label": "11월",
+         "value": 352
+        }
+       ],
+       "head": {
+        "label": "지난달 다운로드",
+        "value": 352,
+        "unit": "회",
+        "change": "+22 7%"
+       }
+      }
+     ],
+     "totals": {
+      "installs": 377,
+      "updates": 41,
+      "revenue": 0
+     },
+     "releases": [
+      {
+       "title": "iOS 1.2.0",
+       "subtitle": "판매 중, 10/30",
+       "tags": [
+        {
+         "label": "게시됨",
+         "color": "ok"
+        }
+       ],
+       "link": {
+        "title": "iOS 1.2.0",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "빌드",
+            "value": "1.2.0 (9)"
+           },
+           {
+            "label": "출시 방식",
+            "value": "승인되면 바로"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "title": "Android",
+       "subtitle": "Google Play",
+       "tags": [
+        {
+         "label": "게시 안 함",
+         "color": "neutral"
+        }
+       ]
+      }
+     ],
+     "rating": {
+      "average": 4.1,
+      "prev": 4.2
+     },
+     "recentReviews": [
+      {
+       "title": "위젯이 예뻐요",
+       "subtitle": "2일 전, 일본",
+       "value": "★★★★★",
+       "link": {
+        "title": "위젯이 예뻐요",
+        "sheet": [
+         {
+          "type": "keyvalue",
+          "items": [
+           {
+            "label": "별점",
+            "value": "5 / 5"
+           },
+           {
+            "label": "나라",
+            "value": "일본"
+           },
+           {
+            "label": "날짜",
+            "value": "2일 전"
+           },
+           {
+            "label": "버전",
+            "value": "1.2.0"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "かわいいです",
+          "size": "sub"
+         }
+        ]
+       }
+      }
+     ],
+     "countries": [
+      {
+       "label": "일본",
+       "value": 52
+      },
+      {
+       "label": "한국",
+       "value": 24
+      },
+      {
+       "label": "그 밖",
+       "value": 8,
+       "color": "neutral"
+      }
+     ],
+     "funnel": [
+      {
+       "label": "노출",
+       "value": 3020
+      },
+      {
+       "label": "페이지 조회",
+       "value": 410
+      },
+      {
+       "label": "설치",
+       "value": 84
+      }
+     ]
+    }
+   ],
    "reviews": [
     {
      "title": "서버 연결이 쉬웠어요",
@@ -2685,39 +3573,6 @@
        }
       ]
      }
-    }
-   ],
-   "countries": [
-    {
-     "label": "한국",
-     "value": 562
-    },
-    {
-     "label": "미국",
-     "value": 117
-    },
-    {
-     "label": "일본",
-     "value": 47
-    },
-    {
-     "label": "그 밖",
-     "value": 54,
-     "color": "neutral"
-    }
-   ],
-   "funnel": [
-    {
-     "label": "노출",
-     "value": 21040
-    },
-    {
-     "label": "페이지 조회",
-     "value": 4630
-    },
-    {
-     "label": "설치",
-     "value": 780
     }
    ]
   }
