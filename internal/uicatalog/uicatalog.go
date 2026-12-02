@@ -458,6 +458,10 @@ func checkItem(fields []string, x json.RawMessage) error {
 			if err := checkAlert(v); err != nil {
 				return err
 			}
+		case k == "tags" && !isNull(v):
+			if err := checkTags(v); err != nil {
+				return err
+			}
 		case k == "note" && !isNull(v) && !isText(v):
 			return fmt.Errorf("note 는 2000자 이하 글이어야 한다")
 		case (k == "say" || k == "undo") && !isText(v):
@@ -500,6 +504,35 @@ func checkEntriesOrCells(v json.RawMessage) error {
 		}
 	}
 	return checkEntries(v)
+}
+
+// checkTags: small labels beside a row's name, each text or {label, color}. The app draws the first 6.
+func checkTags(v json.RawMessage) error {
+	var tags []json.RawMessage
+	if json.Unmarshal(v, &tags) != nil || tags == nil {
+		return fmt.Errorf("tags 는 글이나 {label, color} 의 배열이어야 한다")
+	}
+	for _, g := range tags {
+		if scalar(g) && !isNull(g) {
+			continue
+		}
+		var o map[string]json.RawMessage
+		if json.Unmarshal(g, &o) != nil || o == nil {
+			return fmt.Errorf("tags 의 원소는 글이나 {label, color} 객체여야 한다")
+		}
+		for k, x := range o {
+			switch {
+			case k == "label" && scalar(x) && !isNull(x):
+			case k == "color" && isColor(x):
+			default:
+				return fmt.Errorf("tags 에 없는 속성이나 값 %q. label(글), color 만 쓴다", k)
+			}
+		}
+		if _, ok := o["label"]; !ok {
+			return fmt.Errorf("tags 의 원소에 label 이 없다")
+		}
+	}
+	return nil
 }
 
 // checkAlert checks a list row's problem line: {text, tone: danger|warn}.

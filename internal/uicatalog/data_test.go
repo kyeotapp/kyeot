@@ -13,8 +13,11 @@ import (
 type contract struct {
 	ID, Bundle, Shape string
 	Spec              json.RawMessage
+	Screens           []json.RawMessage // detail screens the template adds with it, reading the same bundle
 	Value             any
 }
+
+func (c contract) all() []json.RawMessage { return append([]json.RawMessage{c.Spec}, c.Screens...) }
 
 func loadContracts(t *testing.T) []contract {
 	t.Helper()
@@ -33,9 +36,13 @@ func loadContracts(t *testing.T) []contract {
 }
 
 func warn(spec json.RawMessage, bundle string, v any) []string {
+	return warnAll([]json.RawMessage{spec}, bundle, v)
+}
+
+func warnAll(screens []json.RawMessage, bundle string, v any) []string {
 	raw, _ := json.Marshal(v)
 	var out []string
-	for _, w := range DataWarnings([]json.RawMessage{spec}, bundle, raw) {
+	for _, w := range DataWarnings(screens, bundle, raw) {
 		out = append(out, w.String())
 	}
 	return out
@@ -79,10 +86,12 @@ func clone(m map[string]any) map[string]any {
 
 func TestTemplateContracts(t *testing.T) {
 	for _, c := range loadContracts(t) {
-		if _, err := Validate(c.Spec); err != nil {
-			t.Errorf("%s spec: %v", c.ID, err)
+		for _, sc := range c.all() {
+			if _, err := Validate(sc); err != nil {
+				t.Errorf("%s spec: %v", c.ID, err)
+			}
 		}
-		if w := warn(c.Spec, c.Bundle, c.Value); len(w) != 0 {
+		if w := warnAll(c.all(), c.Bundle, c.Value); len(w) != 0 {
 			t.Errorf("%s sample bundle got a warning: %v", c.ID, w)
 		}
 		bad := renames(c.Value)
@@ -90,7 +99,7 @@ func TestTemplateContracts(t *testing.T) {
 			t.Fatalf("%s: no key to rename", c.ID)
 		}
 		for _, b := range bad {
-			if len(warn(c.Spec, c.Bundle, b)) == 0 {
+			if len(warnAll(c.all(), c.Bundle, b)) == 0 {
 				s, _ := json.Marshal(b)
 				t.Errorf("%s: a bundle with one key renamed passed: %s", c.ID, s)
 			}
