@@ -151,3 +151,28 @@ func TestAttachAfterAccountDeletedSaysAccountDeleted(t *testing.T) {
 		t.Fatal("peer registered for a deleted account")
 	}
 }
+
+// The owner is revoked between the token check and hub registration: the agent hears 4003, not "token rotated".
+func TestAttachAfterOwnerRevokedSaysRevoked(t *testing.T) {
+	srv := newLocal(t)
+	owner, _, err := srv.store.CreateOwner("invitee")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := srv.hub.CreateAgent(owner, "friend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := srv.store.AgentByToken(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.RevokeOwner(owner); err != nil {
+		t.Fatal(err)
+	}
+	p, conn := wsPeer(t, srv)
+	if srv.hub.attachAgent(p, auth, token) {
+		t.Fatal("revoked owner's agent must not attach")
+	}
+	closedWith(t, conn, 4003)
+}

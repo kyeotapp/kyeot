@@ -43,6 +43,8 @@ func (h *hub) attachAgent(p *peer, a store.AgentAuth, token string) bool {
 			p.close(4001, "agent unlinked")
 		case errors.Is(err, store.ErrNotFound): // the owner's account was deleted with its agents
 			p.close(4003, "account deleted")
+		case !h.store.OwnerExists(a.OwnerID): // the owner was revoked
+			p.close(4003, "owner revoked")
 		default:
 			p.close(4002, "token rotated")
 		}
