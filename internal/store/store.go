@@ -485,7 +485,7 @@ func (s *Store) CreateAgent(ownerID, name string) (protocol.Agent, string, error
 	token := base64.RawURLEncoding.EncodeToString(buf)
 	id := uuid.NewString()
 	_, err := s.db.Exec(`INSERT INTO agents (id, owner_id, name, token_hash, created_at, avatar) VALUES (?, ?, ?, ?, ?, ?)`,
-		id, ownerID, name, hashToken(token), now(), DefaultAvatar(id))
+		id, ownerID, name, hashToken(token), now(), NewAgentAvatar(id))
 	if err != nil {
 		return protocol.Agent{}, "", err
 	}
@@ -493,7 +493,7 @@ func (s *Store) CreateAgent(ownerID, name string) (protocol.Agent, string, error
 	return agent, token, err
 }
 
-// Presets are the default character names in the app's assets/avatars. Default assignment is tied to this length, so it is not extended.
+// Presets are the default character names in the app's assets/avatars. DefaultAvatar is tied to this length, so it is not extended.
 var Presets = []string{"robot", "cat", "dog", "fox", "panda", "penguin", "frog", "rabbit", "bear", "owl"}
 
 // MotionPresets are the G kinds in the app's iconDrafts.ts (moving characters). Selectable only; not used for default assignment.
@@ -518,10 +518,19 @@ func PersonAvatarOK(v string) bool {
 	return v == "" || (isColor && slices.Contains(PersonColors, color)) || IsPhoto(v)
 }
 
-// DefaultAvatar picks one default character from the agent id. The same id always gives the same character.
+// DefaultAvatar fills an empty avatar on upgrade. Kept as is: changing it changes the data fix.
 func DefaultAvatar(id string) string {
 	sum := sha256.Sum256([]byte(id))
 	return "preset:" + Presets[int(sum[0])%len(Presets)]
+}
+
+// NewAgentPresets are the app's nine slime colours (SLIME_COLORS order in app/src/lib/slimeColor.ts).
+var NewAgentPresets = []string{"owl", "robot", "rabbit", "frog", "fox", "cat", "bear", "penguin", "panda"}
+
+// NewAgentAvatar picks a new agent's colour from its id. The same id always gives the same colour.
+func NewAgentAvatar(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return "preset:" + NewAgentPresets[int(sum[0])%len(NewAgentPresets)]
 }
 
 func (s *Store) SetAvatar(agentID, avatar string) (protocol.Agent, error) {
