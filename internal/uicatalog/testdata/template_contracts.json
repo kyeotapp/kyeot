@@ -466,6 +466,7 @@
      "type": "bars",
      "title": "하루씩",
      "unit": "분",
+     "showHead": false,
      "items": {
       "$data": "workout.daily"
      }
@@ -666,7 +667,7 @@
    ],
    "series": [
     {
-     "name": "총자산",
+     "name": "총자산 (백만원)",
      "values": [
       44.1,
       45.8,
@@ -2126,7 +2127,7 @@
   "id": "my-apps",
   "title": "내 앱",
   "bundle": "apps",
-  "shape": "`ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showGoal,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`",
+  "shape": "`ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`",
   "spec": {
    "version": 1,
    "id": "my-apps",
@@ -2395,7 +2396,7 @@
         "value": 3,
         "goal": 4,
         "showPercent": false,
-        "showGoal": false
+        "showValue": false
        },
        {
         "type": "keyvalue",
@@ -2733,10 +2734,6 @@
    "icon": "newspaper",
    "blocks": [
     {
-     "type": "text",
-     "text": "아직 오늘 요약이 없어요. 아래 버튼으로 에이전트에게 부탁해 보세요."
-    },
-    {
      "type": "list",
      "title": "링크",
      "items": {
@@ -2813,7 +2810,8 @@
      "goal": {
       "$data": "project.milestones.0.goal"
      },
-     "unit": "%"
+     "unit": "%",
+     "showValue": false
     },
     {
      "type": "progress",
@@ -2824,7 +2822,8 @@
      "goal": {
       "$data": "project.milestones.1.goal"
      },
-     "unit": "%"
+     "unit": "%",
+     "showValue": false
     },
     {
      "type": "progress",
@@ -2835,7 +2834,8 @@
      "goal": {
       "$data": "project.milestones.2.goal"
      },
-     "unit": "%"
+     "unit": "%",
+     "showValue": false
     },
     {
      "type": "table",

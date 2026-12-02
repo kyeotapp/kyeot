@@ -206,12 +206,12 @@ func incidentsOf(runs []*outage) ([]incident, []incidentKeys, int) {
 		it := incident{
 			Time:     t0.Format("01/02 15:04"),
 			Title:    "순간 끊김",
-			Subtitle: fmt.Sprintf("%s–%s · %s · %s", from, to, durText(d), strings.Join(parts, ", ")),
+			Subtitle: fmt.Sprintf("%s~%s, %s, %s", from, to, durText(d), strings.Join(parts, ", ")),
 			Tone:     "info",
 		}
 		k := incidentKeys{title: text.M("netwatch.blip")}
 		if r.recovered == "" {
-			it.Subtitle += " · 진행 중"
+			it.Subtitle += ", 진행 중"
 			span = "netwatch.incident_span_ongoing"
 		}
 		k.subtitle = text.M(span, "from", from, "to", to, "dur", durKey(d), "states", partKeys)
@@ -293,7 +293,7 @@ func build(recs []record, failed string) Bundle {
 	t.Put("now.state", stateKey(st))
 	incidents, incidentText, today := incidentsOf(outageRuns(recs))
 	dnsOK := last["dns"] != "" && last["dns"] != "-"
-	now := statusItem{"지금", lamp(st, "off"), stateLabel(st) + " · " + clock}
+	now := statusItem{"지금", lamp(st, "off"), stateLabel(st) + ", " + clock}
 	t.Put("status.0.note", text.M("netwatch.state_at", "state", stateKey(st), "clock", clock))
 	if failed != "" {
 		b.Now.State, b.Now.Color = "측정 못 함", "danger"

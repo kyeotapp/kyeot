@@ -50,11 +50,11 @@ func TestBuildFromRealDay(t *testing.T) {
 		t.Fatalf("incidents %+v", b.Incidents)
 	}
 	blip, outage := b.Incidents[0], b.Incidents[1]
-	if blip.Title != "순간 끊김" || blip.Tone != "info" || !strings.HasPrefix(blip.Subtitle, "22:23–22:23 · 43초") {
+	if blip.Title != "순간 끊김" || blip.Tone != "info" || !strings.HasPrefix(blip.Subtitle, "22:23~22:23, 43초") {
 		t.Errorf("blip %+v", blip)
 	}
 	if outage.Title != "외부 연결 끊김" || outage.Tone != "danger" ||
-		outage.Subtitle != "20:37–22:20 · 1시간 42분 · 외부 연결 끊김 238, 경로 없음 12, 공유기 응답 없음 2" {
+		outage.Subtitle != "20:37~22:20, 1시간 42분, 외부 연결 끊김 238, 경로 없음 12, 공유기 응답 없음 2" {
 		t.Errorf("outage %+v", outage)
 	}
 	if len(b.Flow.Labels) != flowN || b.Now.State != "정상" || b.Now.TCP == nil || *b.Now.TCP != 109 || b.Now.WanMs != nil {
@@ -100,7 +100,7 @@ func TestOngoingAndDNSTone(t *testing.T) {
 	recs := []record{line("09:00:00", "DNS_DOWN"), line("09:02:00", "DNS_DOWN")}
 	b := build(recs, "")
 	it := b.Incidents[0]
-	if it.Tone != "warn" || it.Title != "DNS 실패" || !strings.HasSuffix(it.Subtitle, " · 진행 중") {
+	if it.Tone != "warn" || it.Title != "DNS 실패" || !strings.HasSuffix(it.Subtitle, ", 진행 중") {
 		t.Fatalf("%+v", it)
 	}
 	if b.Status[0].State != "warn" {

@@ -76,7 +76,7 @@ func round1(v float64) *float64 { r := math.Round(v*10) / 10; return &r }
 
 // Build makes the bundle from the measured values. Capacity is in units of 10^9 bytes (GB); usage is used / (used + avail).
 func Build(u Usage, err error, now time.Time) Bundle {
-	b := Bundle{Checked: now.Format("2006-01-02 15:04"), Status: "정상", Text: text.Map{"status": text.M("disk.status.ok")}}
+	b := Bundle{Checked: now.Format("2006-01-02 15:04:05"), Status: "정상", Text: text.Map{"status": text.M("disk.status.ok")}}
 	if err == nil && u.Used+u.Avail == 0 {
 		err = errEmpty
 	}

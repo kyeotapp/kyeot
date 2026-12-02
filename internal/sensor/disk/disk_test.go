@@ -12,7 +12,7 @@ func TestBuildMatchesDfRule(t *testing.T) {
 	now := time.Date(2026, 11, 17, 9, 5, 30, 0, time.Local)
 	// df -k: used 400,000,000 KB, avail 100,000,000 KB → 80.0%, 102.4 GB
 	b := Build(Usage{Used: 400_000_000 * 1024, Avail: 100_000_000 * 1024}, nil, now)
-	if b.UsedPct == nil || *b.UsedPct != 80 || b.FreeGB == nil || *b.FreeGB != 102.4 || b.Checked != "2026-11-17 09:05" || b.Status != "정상" {
+	if b.UsedPct == nil || *b.UsedPct != 80 || b.FreeGB == nil || *b.FreeGB != 102.4 || b.Checked != "2026-11-17 09:05:30" || b.Status != "정상" {
 		t.Fatalf("%+v %v %v", b, *b.UsedPct, *b.FreeGB)
 	}
 	if b.UsedGB == nil || *b.UsedGB != 409.6 || b.TotalGB == nil || *b.TotalGB != 512 || b.Usage != "409.6 / 512 GB" {

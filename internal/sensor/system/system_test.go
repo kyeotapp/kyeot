@@ -29,7 +29,7 @@ func TestBuild(t *testing.T) {
 	if *b.CPUPct != 23.4 || *b.MemPct != 75 || *b.MemUsedGB != 12 || *b.MemTotalGB != 16 || *b.SwapGB != 1.5 || *b.BatteryPct != 64 || !*b.Charging || b.Checked != "2026-11-21 14:20:05" {
 		t.Fatalf("%+v", b)
 	}
-	if states(b) != [3]string{"ok", "ok", "ok"} || b.Status[1].Note != "12 / 16GB · 75%" || b.Status[2].Note != "64% · 충전 중" {
+	if states(b) != [3]string{"ok", "ok", "ok"} || b.Status[1].Note != "12 / 16GB, 75%" || b.Status[2].Note != "64%, 충전 중" {
 		t.Fatalf("%+v", b.Status)
 	}
 }

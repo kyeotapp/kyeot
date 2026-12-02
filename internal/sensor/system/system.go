@@ -103,7 +103,7 @@ func Build(s Sample, now time.Time) Bundle {
 		if *b.MemPct >= memWarn {
 			mem.State = "warn"
 		}
-		mem.Note = num(*b.MemUsedGB) + " / " + num(*b.MemTotalGB) + "GB · " + num(*b.MemPct) + "%"
+		mem.Note = num(*b.MemUsedGB) + " / " + num(*b.MemTotalGB) + "GB, " + num(*b.MemPct) + "%"
 		b.Text.Put("status.1.note", text.M("system.memory_note", "used", *b.MemUsedGB, "total", *b.MemTotalGB, "pct", *b.MemPct))
 	default:
 		mem = failed(&b, 1, "메모리", cmpErr(s.MemErr))
@@ -125,7 +125,7 @@ func Build(s Sample, now time.Time) Bundle {
 		bat.Note = num(*b.BatteryPct) + "%"
 		key := "system.pct"
 		if s.Charging != nil && *s.Charging {
-			bat.Note += " · 충전 중"
+			bat.Note += ", 충전 중"
 			key = "system.battery.charging"
 		}
 		b.Text.Put("status.2.note", text.M(key, "n", *b.BatteryPct))

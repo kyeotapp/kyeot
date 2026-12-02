@@ -55,7 +55,6 @@
       "$data": "system.cpu_pct"
      },
      "unit": "%",
-     "color": "teal",
      "decimals": 0
     },
     {
@@ -72,7 +71,6 @@
       "$data": "system.battery_pct"
      },
      "unit": "%",
-     "color": "green",
      "decimals": 0
     }
    ]
@@ -104,6 +102,7 @@
   },
   {
    "type": "timeline",
+   "hideWhenEmpty": true,
    "items": {
     "$data": "netwatch.incidents"
    }

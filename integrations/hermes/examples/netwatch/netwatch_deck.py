@@ -109,7 +109,7 @@ def incidents_of(runs):
         item = {
             "time": t0.strftime("%m/%d %H:%M"),
             "title": LABEL.get(main, main) if counted else "순간 끊김",
-            "subtitle": f"{t0:%H:%M}–{t1:%H:%M} · {dur_text(sec)} · {parts}" + ("" if "recovered" in run else " · 진행 중"),
+            "subtitle": f"{t0:%H:%M}~{t1:%H:%M}, {dur_text(sec)}, {parts}" + ("" if "recovered" in run else ", 진행 중"),
         }
         item["tone"] = ("warn" if main == "DNS_DOWN" else "danger") if counted else "info"
         out.append(item)
@@ -133,7 +133,7 @@ def build(recs):
             "tcp": int(tcp) if tcp is not None else None,
         },
         "status": [
-            {"label": "지금", "state": LAMP.get(st, "danger" if st else "off"), "note": f"{LABEL.get(st, st or '기록 없음')} · {last.get('ts', '—')[11:]}"},
+            {"label": "지금", "state": LAMP.get(st, "danger" if st else "off"), "note": f"{LABEL.get(st, st or '기록 없음')}, {last.get('ts', '—')[11:]}"},
             {"label": "DNS", "state": "ok" if dns not in ("", "-") else "warn", "note": "응답함" if dns not in ("", "-") else "응답 없음"},
             {"label": "오늘 장애 기록", "state": "ok" if today_n == 0 else "warn", "note": f"{today_n}건"},
         ],
