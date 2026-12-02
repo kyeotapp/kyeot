@@ -2,15 +2,15 @@
 
 <img src=".github/assets/icon.png" width="112" alt="곁 아이콘">
 
-# 곁
+# 곁: AI 에이전트 허브
 
-[English](README.md) · **한국어**
+[English](README.md) | **한국어**
 
 **보고 싶은 것만, 한 화면에.**
 
 내 컴퓨터에서 도는 에이전트에게 말하면 원하는 지표가 폰에 탭으로 생겨요.
 
-[웹사이트](https://kyeot.app) · [설치 안내](https://kyeot.app/guide/) · [문서](docs/connect-your-agent.ko.md) · [지원](https://kyeot.app/support)
+[웹사이트](https://kyeot.app), [설치 안내](https://kyeot.app/guide/), [문서](docs/connect-your-agent.ko.md), [지원](https://kyeot.app/support)
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 

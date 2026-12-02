@@ -2,15 +2,15 @@
 
 <img src=".github/assets/icon.png" width="112" alt="Kyeot icon">
 
-# Kyeot
+# Kyeot: AI Agent Hub
 
-**English** · [한국어](README.ko.md)
+**English** | [한국어](README.ko.md)
 
 **Only what you want to see, on one screen.**
 
 Tell the agent on your computer what you want to track, and it becomes a tab on your phone.
 
-[Website](https://kyeot.app) · [Install guide](https://kyeot.app/en/guide/) · [Docs](docs/connect-your-agent.md) · [Support](https://kyeot.app/en/support)
+[Website](https://kyeot.app), [Install guide](https://kyeot.app/en/guide/), [Docs](docs/connect-your-agent.md), [Support](https://kyeot.app/en/support)
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
