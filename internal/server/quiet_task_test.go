@@ -48,7 +48,9 @@ func TestQuietTaskStaysOffScreensUntilApproval(t *testing.T) {
 	a := h.CreateAgent("A")
 	c := h.ConnectClient()
 	conn, _ := dialAgent(t, h, a.Token)
-	h.WaitFor(c, "online", func(m protocol.ClientMessage) bool { return m.Type == "agent" && m.Agent.ID == a.Agent.ID && m.Agent.State != "offline" })
+	h.WaitFor(c, "online", func(m protocol.ClientMessage) bool {
+		return m.Type == "agent" && m.Agent.ID == a.Agent.ID && m.Agent.State != "offline"
+	})
 
 	quiet := startQuiet(t, h, a.Agent.ID, "Water 2L done\nStretching undone", true)
 	if m := readTaskStart(t, conn, quiet.ID); !m.Quiet || m.Text != "Water 2L done\nStretching undone" {
@@ -85,7 +87,9 @@ func TestQuietTaskStaysOffScreensUntilApproval(t *testing.T) {
 	agentSays(t, conn, protocol.AgentMessage{Type: "approval", Task: ask.ID, ID: "a1", Question: "Transfer now?", Options: []string{"Yes", "No"}})
 	h.WaitAll(c, "approval surfaces the task",
 		func(m protocol.ClientMessage) bool { return m.Type == "task" && m.Task.ID == ask.ID },
-		func(m protocol.ClientMessage) bool { return m.Type == "event" && m.Event.TaskID == ask.ID && m.Event.Type == "approval" })
+		func(m protocol.ClientMessage) bool {
+			return m.Type == "event" && m.Event.TaskID == ask.ID && m.Event.Type == "approval"
+		})
 	h.API("GET", "/api/tasks", nil, &tasks)
 	if len(tasks) != 2 {
 		t.Fatalf("approval task should be listed: %+v", tasks)
