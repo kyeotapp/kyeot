@@ -2187,6 +2187,12 @@
      }
     },
     {
+     "type": "refresh",
+     "data": "apps",
+     "say": "내 앱 탭 숫자를 지금 다시 가져와 줘",
+     "style": "text"
+    },
+    {
      "type": "stat",
      "label": "평균 별점 (5점 만점)",
      "value": {
