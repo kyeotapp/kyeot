@@ -2139,7 +2139,7 @@
    "version": 1,
    "id": "my-apps",
    "title": "내 앱",
-   "icon": "app.badge",
+   "icon": "square.grid.2x2",
    "blocks": [
     {
      "type": "pick",
