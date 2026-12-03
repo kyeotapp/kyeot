@@ -42,7 +42,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "수익 탭에 내 수익 데이터를 채워 줘. 어디서 가져올지 먼저 물어봐 줘"
+     "say": "수익 탭에 내 수익 데이터를 채워 줘. 어디서 가져올지 먼저 물어봐 줘",
+     "hideWhenData": "revenue"
     }
    ]
   },
@@ -166,7 +167,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "내 습관 목록과 이번 주 기록을 먼저 물어보고 습관 탭을 채워 줘"
+     "say": "내 습관 목록과 이번 주 기록을 먼저 물어보고 습관 탭을 채워 줘",
+     "hideWhenData": "habits"
     }
    ]
   },
@@ -338,7 +340,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "할 일을 어디서 가져올지 먼저 물어보고 할 일 탭을 채워 줘"
+     "say": "할 일을 어디서 가져올지 먼저 물어보고 할 일 탭을 채워 줘",
+     "hideWhenData": "todos"
     }
    ]
   },
@@ -481,7 +484,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "운동 기록을 어디서 가져올지 물어보고 운동 탭을 채워 줘"
+     "say": "운동 기록을 어디서 가져올지 물어보고 운동 탭을 채워 줘",
+     "hideWhenData": "workout"
     }
    ]
   },
@@ -636,7 +640,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "자산 항목을 물어보고 자산 탭을 채워 줘. 계좌 비밀번호나 인증 정보는 받지 말고 숫자만 받아"
+     "say": "자산 항목을 물어보고 자산 탭을 채워 줘. 계좌 비밀번호나 인증 정보는 받지 말고 숫자만 받아",
+     "hideWhenData": "assets"
     }
    ]
   },
@@ -755,7 +760,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "자동 매매 결과를 어디서 가져올지 물어보고 주식 자동 매매 탭을 채워 줘. 증권사 비밀번호나 인증 정보는 받지 말고 숫자만 받아. 전략 표는 전략이 2개 이상일 때만, 확인할 것은 문제 있는 전략만 넣고 아니면 빈 목록. 체결은 실패를 빼고 최근 5건, 체결될 때마다 갱신해 줘"
+     "say": "자동 매매 결과를 어디서 가져올지 물어보고 주식 자동 매매 탭을 채워 줘. 증권사 비밀번호나 인증 정보는 받지 말고 숫자만 받아. 전략 표는 전략이 2개 이상일 때만, 확인할 것은 문제 있는 전략만 넣고 아니면 빈 목록. 체결은 실패를 빼고 최근 5건, 체결될 때마다 갱신해 줘",
+     "hideWhenData": "stock"
     }
    ]
   },
@@ -1497,7 +1503,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "자동 매매 결과를 어디서 가져올지 물어보고 코인 자동 매매 탭을 채워 줘. 거래소 API 키나 비밀번호는 받지 말고 숫자만 받아. 오늘은 최근 24시간, USDT 거래소면 단위를 USDT 로. 전략 표는 전략이 2개 이상일 때만, 확인할 것은 문제 있는 전략만 넣고 아니면 빈 목록. 체결은 실패를 빼고 최근 5건, 체결될 때마다 갱신해 줘"
+     "say": "자동 매매 결과를 어디서 가져올지 물어보고 코인 자동 매매 탭을 채워 줘. 거래소 API 키나 비밀번호는 받지 말고 숫자만 받아. 오늘은 최근 24시간, USDT 거래소면 단위를 USDT 로. 전략 표는 전략이 2개 이상일 때만, 확인할 것은 문제 있는 전략만 넣고 아니면 빈 목록. 체결은 실패를 빼고 최근 5건, 체결될 때마다 갱신해 줘",
+     "hideWhenData": "crypto"
     }
    ]
   },
@@ -2242,7 +2249,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges, totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 앱이 여러 개면 list 에 앱마다 {key, label} 과 바깥과 같은 키를 넣고 바깥에는 첫 앱 값을 둬. 하나면 빈 목록. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘"
+     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges, totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 앱이 여러 개면 list 에 앱마다 {key, label} 과 바깥과 같은 키를 넣고 바깥에는 첫 앱 값을 둬. 하나면 빈 목록. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘",
+     "hideWhenData": "apps"
     }
    ]
   },
@@ -3605,7 +3613,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "관심 주제를 물어보고 매일 아침 읽을거리 요약을 채워 줘"
+     "say": "관심 주제를 물어보고 매일 아침 읽을거리 요약을 채워 줘",
+     "hideWhenData": "reading"
     }
    ]
   },
@@ -3714,7 +3723,8 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "진행 중인 프로젝트를 물어보고 프로젝트 탭을 채워 줘"
+     "say": "진행 중인 프로젝트를 물어보고 프로젝트 탭을 채워 줘",
+     "hideWhenData": "project"
     }
    ]
   },

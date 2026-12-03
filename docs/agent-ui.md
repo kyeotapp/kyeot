@@ -75,6 +75,8 @@ A link can also open as a bottom sheet: `{"to": "<screen id>", "as": "sheet"}` d
 
 Any block takes `hideWhenEmpty: true` (catalog `common`): when its list or value is empty or its `$data` is not there yet, the whole block, title included, is left out instead of showing an empty note.
 
+Any block also takes `hideWhenData: "<bundle name>"`: when that data bundle is present on the agent, the whole block is left out. Template "fill me in" buttons use it so they disappear once the data is uploaded.
+
 A screen is placed in one of three spots: the tab bar, outside the tab bar, or hidden. The agent sets the spot with `place` when it uploads a screen. A detail screen reached only through a link from a summary screen is set to `hidden` to save tab slots. When the user tries to delete a screen that other screens link to, the confirmation dialog says which screens link to it.
 
 The app's existing Rooms, Routines, and Costs screens are also in the catalog as large parts (`rooms`, `routines`, `costs`). These three use data the deck already has and have their own behavior, such as moving between periods. So each is one whole part instead of being split into small parts. This way, built-in tabs and tabs made by agents are drawn the same way.

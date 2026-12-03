@@ -60,7 +60,7 @@ type DeckValue struct {
 	Description string   `json:"description"`
 }
 
-// propOf finds a component prop, then a prop every component takes (hideWhenEmpty).
+// propOf finds a component prop, then a prop every component takes (hideWhenEmpty, hideWhenData).
 func propOf(typ, name string) (prop, bool) {
 	if p, ok := cat.Components[typ].Props[name]; ok {
 		return p, true
@@ -397,6 +397,9 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 		}
 		if name == "url" && !httpsURL.MatchString(s) {
 			return fmt.Errorf("https:// 로 시작하는 주소여야 한다")
+		}
+		if name == "hideWhenData" && !ValidBundleName(s) {
+			return fmt.Errorf("묶음 이름(소문자, 숫자, - 32자 이하)이어야 한다")
 		}
 	case "number":
 		var n float64

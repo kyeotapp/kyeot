@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.13
+version: 1.2.14
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -291,6 +291,8 @@ For "a return chart I can see by day, week, and month", give `line` (or `area`, 
 ```
 
 Add `"hideWhenEmpty": true` to any block that should disappear, title and all, when its list is empty or its `$data` is missing (alerts, "to check" lists). For values that go negative, use `"scale": "diverging"` on `calendar` and `heatmap`, `"valueTone": "sign"` on list rows, and `"toneBySign": true` on tables.
+
+Add `"hideWhenData": "<bundle name>"` to any block that should disappear once that data bundle has been uploaded (a "fill me in" button).
 
 ## Links and screen placement
 
