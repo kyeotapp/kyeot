@@ -39,7 +39,7 @@
 
 업데이트는 `kyeot update` 로 한다. 최신 릴리스를 읽고, `checksums.txt` 의 서명을 kyeot 에 박힌 키로, 파일의 sha256 을 확인한 뒤(설치 스크립트와 같은 확인), 돌던 판을 옆에 `kyeot.prev` 로 남기고 바꾸고, 등록된 서버·연결 서비스를 다시 켠다. `kyeot update --check` 는 새 판이 있는지만 알린다. 설치 명령을 다시 실행해도 업데이트된다. `kyeot update` 는 0.1.6 부터 있으니 0.1.5 이하는 설치 명령을 다시 실행한다.
 
-0.1.6 보다 새 서버는 새 판이 나오면 알려 준다. 서버가 켜진 직후 한 번, 그 뒤 24시간마다 `https://github.com/kyeotapp/kyeot/releases/latest/download/VERSION` 을 읽어 `GET /version` 에 `latest` 로 싣는다. 요청에는 기본 HTTP 머리말과 `User-Agent: kyeot/<판>` 만 실린다. `HTTPS_PROXY` 를 따른다. 계정, 토큰, 서버 id, 데이터는 보내지 않는다. 내려받기가 늘 그렇듯 GitHub 은 서버의 IP 주소를 본다. 확인이 실패하면 서버 기록에 한 줄만 남긴다. 앱은 설정 › 서버에 서버 판을 보이고, 서버 주인에게는 「새 판 있음」과 복사할 `kyeot update` 명령을 보인다(홈의 설정 버튼에도 작은 점). 앱에서 같은 서버의 다른 사람에게는 보이지 않는다(`GET /version` 자체는 `version` 처럼 공개다). 끄려면 `KYEOT_UPDATE_CHECK=off` 를 준다(등록된 서비스는 다른 설정처럼 이 값을 이어 쓴다). 끄면 앱에도 아무것도 안 보인다.
+0.1.6 보다 새 서버는 새 판이 나오면 알려 준다. 서버가 켜진 직후 한 번, 그 뒤 24시간마다 `https://github.com/kyeotapp/kyeot/releases/latest/download/VERSION` 을 읽어 `GET /version` 에 `latest` 로 싣는다. 요청에는 기본 HTTP 머리말과 `User-Agent: kyeot/<판>` 만 실린다. `HTTPS_PROXY` 를 따른다. 계정, 토큰, 서버 id, 데이터는 보내지 않는다. 내려받기가 늘 그렇듯 GitHub 은 서버의 IP 주소를 본다. 확인이 실패하면 서버 기록에 한 줄만 남긴다. 앱은 설정 › 서버에 서버 판을 보이고, 서버 소유자에게는 「새 판 있음」과 복사할 `kyeot update` 명령을 보인다(홈의 설정 버튼에도 작은 점). 앱에서 같은 서버의 다른 사람에게는 보이지 않는다(`GET /version` 자체는 `version` 처럼 공개다). 끄려면 `KYEOT_UPDATE_CHECK=off` 를 준다(등록된 서비스는 다른 설정처럼 이 값을 이어 쓴다). 끄면 앱에도 아무것도 안 보인다.
 
 어느 쪽이든 등록된 서비스는 등록 파일에 저장된 설정(`KYEOT_ADDR`, `KYEOT_NETS`, `KYEOT_HERMES` 등)을 이어 쓴다. 지금 셸에 준 값이 있으면 그 값이 저장된 값을 바꾼다. 저장된 설정을 빼려면 `kyeot service uninstall` 뒤 원하는 설정만 준 셸에서 `kyeot service install` 한다. 설치 스크립트는 소유자 토큰 QR 을 처음 설치 때만 띄우고 업데이트 때는 띄우지 않는다. 서비스 없이 깔아 쓰던 kyeot 는 업데이트해도 서비스를 새로 등록하지 않는다. 터미널에서 띄운 서버는 끄고(Ctrl-C) 다시 띄울 때까지 옛 판으로 돈다.
 
@@ -53,7 +53,7 @@
 
 ## 백업과 다른 컴퓨터로 옮기기
 
-서버는 켜져 있는 동안 하루 한 번 DB 를 데이터 폴더의 `backups/kyeot-<시각>.db` 로 복사한다(600). 켜질 때와 한 시간마다 마지막 백업이 24시간 지났는지 보고, 최근 7개만 남긴다. 첨부(`uploads/`)는 한 번 쓰면 고치지 않아서 넣지 않는다. 실패하면 로그만 남기고 서버는 계속 돈다. 앱에서 서버째 지우거나 `kyeot uninstall --purge=mine` 으로 내 것만 지우면 하루 백업, `kyeot.db.bak-…`, restore 전 묶음도 함께 지운다(내 것만 지울 때는 남은 사람 몫으로 하루 백업을 새로 하나 만든다). 사용자가 `kyeot backup` 으로 따로 만든 파일은 지우지 않는다. 앱에서 탈퇴하거나 주인을 넘긴 사람의 기록은 하루 백업에 최대 7일 남는다.
+서버는 켜져 있는 동안 하루 한 번 DB 를 데이터 폴더의 `backups/kyeot-<시각>.db` 로 복사한다(600). 켜질 때와 한 시간마다 마지막 백업이 24시간 지났는지 보고, 최근 7개만 남긴다. 첨부(`uploads/`)는 한 번 쓰면 고치지 않아서 넣지 않는다. 실패하면 로그만 남기고 서버는 계속 돈다. 앱에서 서버째 지우거나 `kyeot uninstall --purge=mine` 으로 내 것만 지우면 하루 백업, `kyeot.db.bak-…`, restore 전 묶음도 함께 지운다(내 것만 지울 때는 남은 사람 몫으로 하루 백업을 새로 하나 만든다). 사용자가 `kyeot backup` 으로 따로 만든 파일은 지우지 않는다. 앱에서 탈퇴하거나 소유자 권한을 넘긴 사람의 기록은 하루 백업에 최대 7일 남는다.
 
 하루 백업은 같은 디스크에 남는다. 디스크가 고장 나거나 컴퓨터를 바꿀 때는 `kyeot backup` 으로 파일 하나를 만들어 다른 곳에 둔다.
 
@@ -89,7 +89,7 @@
 | 평문 허용 | 끔. 인터넷에 연 서버는 https 가 있어야 뜨고, `kyeot pair` 도 공인 주소에 `http` 를 담지 않는다 | `KYEOT_ALLOW_PLAIN=1`. 경고를 찍고 평문으로 띄운다 |
 | 데이터 폴더 | 설정 폴더(`os.UserConfigDir()`)의 `kyeot/`. 맥은 `~/Library/Application Support/kyeot`, 리눅스는 `~/.config/kyeot`. 폴더 권한 700. 작업 폴더의 `data/kyeot.db` 는 쓰지 않는다(봤다는 로그만 남긴다). DB 는 그 안의 `kyeot.db`, 첨부(`uploads/`)와 앱 업데이트(`updates/`), Hermes 에이전트 id(`hermes-agent`)는 DB 옆 | `KYEOT_DB` |
 | 사용자별 첨부 총량 | 20GB. 글에 붙은 파일도 센다. 넘으면 올리기가 507 | `KYEOT_UPLOAD_TOTAL_MB`(MB, 0 이면 기본값) |
-| 소유자 토큰 | 처음 실행 때 무작위로 만들어 데이터 폴더의 `owner-token`(권한 600)에 둔다. 옛 자리 `~/.config/kyeot/owner-token` 이 있으면 그것을 읽는다 | `KYEOT_OWNER_TOKEN`(16자 이상). 바꾸려면 `kyeot pair --rotate` — 새 토큰을 쓰고 서버 서비스를 다시 켜고 새 QR 을 그린다. 옛 토큰으로 연결한 폰은 새 QR 을 찍어야 한다. 환경변수로 준 토큰은 그 값을 바꾼다. 주인이 앱에서 주인 권한을 넘기면 서버가 이 파일을 새 값으로 바꾸고, 그 토큰은 어느 계정으로도 들어가지 않는다. 넘긴 뒤 `pair --rotate` 는 한 번 묻고 이 컴퓨터에 새 주인 계정을 만들며, 이어받았던 사람은 관리자가 된다. 환경변수로 준 토큰이면 앱에서 넘기기를 막는다 |
+| 소유자 토큰 | 처음 실행 때 무작위로 만들어 데이터 폴더의 `owner-token`(권한 600)에 둔다. 옛 자리 `~/.config/kyeot/owner-token` 이 있으면 그것을 읽는다 | `KYEOT_OWNER_TOKEN`(16자 이상). 바꾸려면 `kyeot pair --rotate` — 새 토큰을 쓰고 서버 서비스를 다시 켜고 새 QR 을 그린다. 옛 토큰으로 연결한 폰은 새 QR 을 찍어야 한다. 환경변수로 준 토큰은 그 값을 바꾼다. 소유자가 앱에서 소유자 권한을 넘기면 서버가 이 파일을 새 값으로 바꾸고, 그 토큰은 어느 계정으로도 들어가지 않는다. 넘긴 뒤 `pair --rotate` 는 한 번 묻고 이 컴퓨터에 새 소유자 계정을 만들며, 이어받았던 사람은 관리자가 된다. 환경변수로 준 토큰이면 앱에서 넘기기를 막는다 |
 | 첨부 서명 키 | 데이터 폴더의 `uploads-key`(권한 600). 처음 시작 때 지금 소유자 토큰에서 나오던 키로 만들어 옛 첨부 주소를 잇고, 그 뒤로는 토큰과 무관하다 | 바꾸면 이미 나간 첨부 주소가 모두 열리지 않는다: `kyeot pair --rotate-uploads` |
 | 앱 연결 | 토큰을 처음 만든 실행에서 터미널이면 연결 QR 을 띄운다. 로그 파일로 나갈 때는 QR 을 쓰지 않는다. 다시 보려면 `kyeot pair`. QR 의 서버 주소는 Tailscale, 사설망 순으로 고른다 | `kyeot pair -host <주소>`. 이름(`x.example.com`)이면 scheme 과 듣는 포트를 붙이고, 전체 주소(`https://x.example.com`, `https://x:8443`)면 그대로 담는다 |
 | 공개 주소 | 없음 | `KYEOT_PUBLIC_URL=https://kyeot.example.com`. 프록시나 도메인 뒤에 둘 때 첫 실행 QR 과 `kyeot pair` 가 이 주소를 담는다(`-host` 가 이긴다). 있으면 `KYEOT_ADDR=127.0.0.1:…` 의 「폰이 닿지 않는다」 경고를 내지 않는다. 공인 주소에 `http` 를 주면 시작을 거부한다 |
