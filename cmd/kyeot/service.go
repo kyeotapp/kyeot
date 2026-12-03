@@ -393,9 +393,81 @@ func startService(h host, foreground bool, out io.Writer) (bool, error) {
 
 // restartKeepingEnv re-registers and restarts a registered service. Settings saved in the
 // existing service file are kept; values in the current shell override them.
+// A service file someone set up to run another program is left alone (foreignServiceError).
 func restartKeepingEnv(h host, out io.Writer) (bool, error) {
+	if s, ok := serviceFor(h); ok && h.home != "" {
+		if b, err := os.ReadFile(s.file); err == nil {
+			if prog := savedProgram(h.goos, string(b)); prog != "" && !sameExe(prog, h.exe) {
+				return false, foreignServiceError{prog: prog, file: s.file}
+			}
+		}
+	}
 	h = withSavedEnv(h)
 	return startService(h, false, out)
+}
+
+// foreignServiceError: the registered service runs a program other than this executable.
+type foreignServiceError struct{ prog, file string }
+
+func (e foreignServiceError) Error() string {
+	return fmt.Sprintf(tr("등록된 서비스가 다른 실행 파일(%s)을 쓰고 있어 건드리지 않았다(%s). 새 판을 쓰려면 그 서비스를 직접 다시 켠다"), e.prog, e.file)
+}
+
+var plistProgRe = regexp.MustCompile(`(?s)<key>ProgramArguments</key>\s*<array>\s*<string>([^<]*)</string>`)
+
+// savedProgram is the program a service file runs: first ProgramArguments item or ExecStart's first word. "" if unknown.
+func savedProgram(goos, content string) string {
+	switch goos {
+	case "darwin":
+		if m := plistProgRe.FindStringSubmatch(content); m != nil {
+			return html.UnescapeString(m[1])
+		}
+	case "linux":
+		for _, line := range strings.Split(content, "\n") {
+			v, ok := strings.CutPrefix(line, "ExecStart=")
+			if !ok {
+				continue
+			}
+			v = strings.TrimLeft(strings.TrimSpace(v), "-@:+!")
+			if strings.HasPrefix(v, `"`) {
+				end := 1
+				for end < len(v) && v[end] != '"' {
+					if v[end] == '\\' {
+						end++
+					}
+					end++
+				}
+				if end < len(v) {
+					v = v[:end+1]
+				}
+				return strings.ReplaceAll(unquoteSystemd(v), "$$", "$")
+			}
+			v, _, _ = strings.Cut(v, " ")
+			return strings.ReplaceAll(v, "$$", "$")
+		}
+	}
+	return ""
+}
+
+// sameExe reports whether the service's program is this executable. A program that no longer exists counts as ours (a broken registration is safe to rewrite).
+func sameExe(prog, exe string) bool {
+	if prog == exe {
+		return true
+	}
+	fi, err := os.Stat(prog)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	if r, err := filepath.EvalSymlinks(prog); err == nil && stableExe(r, func(p string) bool { _, err := os.Stat(p); return err == nil }) == exe {
+		return true
+	}
+	if ei, err := os.Stat(exe); err == nil && os.SameFile(fi, ei) {
+		return true
+	}
+	return false
 }
 
 // withSavedEnv returns h with the allowed variables from its service file as the base of h.env.

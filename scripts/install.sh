@@ -122,9 +122,14 @@ start_server() {
 	fi
 	if server_registered; then
 		echo
-		if "$BIN" service restart; then # keeps the settings saved in the service file
+		RC=0
+		"$BIN" service restart || RC=$? # keeps the settings saved in the service file
+		if [ "$RC" = 0 ]; then
 			msg "서버를 다시 켰다: $("$BIN" version 2>/dev/null || true). 폰 연결은 그대로다" \
 				"Restarted the server: $("$BIN" version 2>/dev/null || true). Phone connections stay as they are"
+		elif [ "$RC" = 3 ]; then # the service runs another program (a wrapper script etc.)
+			msg "등록된 서비스가 다른 실행 파일을 쓰고 있어 건드리지 않았다. 새 판($BIN)을 쓰려면 그 서비스를 직접 다시 켠다" \
+				"The registered service runs a different program, so it was left alone. To use the new version ($BIN), restart that service yourself"
 		else
 			STATUS=1
 			msg "서버를 다시 켜지 못했다. 잠시 뒤 다시: $BIN service restart" "Couldn't restart the server. Try again in a moment: $BIN service restart"

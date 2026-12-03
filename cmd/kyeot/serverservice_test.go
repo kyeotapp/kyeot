@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -198,5 +200,44 @@ func TestServiceStatusShowsProxyMark(t *testing.T) {
 	out.Reset()
 	if err := runService(h, []string{"status"}, &out); err != nil || !strings.Contains(out.String(), "X-Forwarded-For") || !strings.Contains(out.String(), "지원하지 않는다") {
 		t.Fatalf("status: %v %q", err, out.String())
+	}
+}
+
+// A service file someone set up to run another program (a wrapper script) is not rewritten by restart.
+func TestServiceRestartLeavesForeignService(t *testing.T) {
+	for _, c := range []struct{ goos, content string }{
+		{"darwin", "<plist><dict><key>ProgramArguments</key>\n\t<array>\n\t\t<string>/bin/sh</string>\n\t\t<string>/srv/kyeot/run-server.sh</string>\n\t</array></dict></plist>\n"},
+		{"linux", "[Service]\nExecStart=/bin/sh /srv/kyeot/run-server.sh\n"},
+	} {
+		t.Run(c.goos, func(t *testing.T) {
+			h, f := serverFakeHost(t, c.goos)
+			s, _ := serviceFor(h)
+			os.MkdirAll(filepath.Dir(s.file), 0o755)
+			os.WriteFile(s.file, []byte(c.content), 0o644)
+			err := runService(h, []string{"restart"}, &bytes.Buffer{})
+			if !errors.As(err, new(foreignServiceError)) || !strings.Contains(err.Error(), "/bin/sh") {
+				t.Fatalf("restart must refuse a foreign service: %v", err)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("no command may run: %v", f.calls)
+			}
+			if b, _ := os.ReadFile(s.file); string(b) != c.content {
+				t.Errorf("the service file must stay as it was: %s", b)
+			}
+		})
+	}
+}
+
+func TestSavedProgramReadsOwnServiceFiles(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		h, _ := serverFakeHost(t, goos)
+		h.exe = "/opt/my kyeot/bin/kyeot$1" // spaces and $ survive the quoting
+		s, _ := serviceFor(h)
+		if got := savedProgram(goos, s.content); got != h.exe {
+			t.Errorf("%s: %q, want %q", goos, got, h.exe)
+		}
+	}
+	if !sameExe("/nonexistent/old/kyeot", "/opt/kyeot/bin/kyeot") {
+		t.Error("a program that no longer exists counts as ours")
 	}
 }

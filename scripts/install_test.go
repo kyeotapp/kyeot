@@ -48,7 +48,8 @@ func fakeKyeot(v string) string {
 	return "#!/bin/sh\nif [ \"$1\" = version ]; then echo " + v + "; exit 0; fi\nprintf '%s\\n' \"$@\" >> \"$HOME/connect-args\"\nif [ \"$1\" = connect ]; then printf '%s' \"${KYEOT_CONNECT_YES:-}\" > \"$HOME/connect-yes\"; fi\n" +
 		"if [ \"$1 $2\" = 'service install' ] && [ \"${FAKE_INSTALL_FAIL:-}\" = 1 ]; then echo 'service install is not supported on this OS' >&2; exit 1; fi\n" +
 		"if [ \"$1\" = pair ]; then echo '[QR]'; fi\n" +
-		"if [ \"$1 $2\" = 'service restart' ] && [ \"${FAKE_RESTART_FAIL:-}\" = 1 ]; then exit 1; fi\n"
+		"if [ \"$1 $2\" = 'service restart' ] && [ \"${FAKE_RESTART_FAIL:-}\" = 1 ]; then exit 1; fi\n" +
+		"if [ \"$1 $2\" = 'service restart' ] && [ \"${FAKE_RESTART_FOREIGN:-}\" = 1 ]; then echo 'service: runs another program' >&2; exit 3; fi\n"
 }
 
 // Creates an ed25519 key for tests and returns the path and public key
@@ -688,6 +689,23 @@ func TestInstallUpdateNoServiceFlag(t *testing.T) {
 }
 
 // A failed restart must not be reported as a restart, and the script must fail.
+// A registered service that runs another program (kyeot service restart exits 3) is left alone with a warning, not a failure.
+func TestInstallLeavesForeignService(t *testing.T) {
+	shells(t, func(t *testing.T, r *rig) {
+		p := filepath.Join(r.home, "Library/LaunchAgents/app.kyeot.server.plist")
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+		code, out := r.run([]string{"FAKE_RESTART_FOREIGN=1"})
+		if code != 0 || strings.Contains(out, "다시 켰다") || strings.Contains(out, "다시 켜지 못했다") || !strings.Contains(out, "건드리지 않았다") {
+			t.Errorf("exit %d: %s", code, out)
+		}
+		code, out = r.run([]string{"FAKE_RESTART_FOREIGN=1", "KYEOT_LANG=", "LC_ALL=", "LC_MESSAGES=", "LANG=en_US.UTF-8"})
+		if code != 0 || !strings.Contains(out, "left alone") {
+			t.Errorf("english: exit %d: %s", code, out)
+		}
+	})
+}
+
 func TestInstallRestartFailureReported(t *testing.T) {
 	shells(t, func(t *testing.T, r *rig) {
 		p := filepath.Join(r.home, ".config/systemd/user/kyeot-server.service")

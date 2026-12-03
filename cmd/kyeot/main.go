@@ -99,6 +99,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "service" {
 		if err := runService(serverHost(), os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "service:", err)
+			if errors.As(err, new(foreignServiceError)) {
+				os.Exit(3) // install.sh warns and moves on
+			}
 			os.Exit(1)
 		}
 		return
