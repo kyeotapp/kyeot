@@ -2262,6 +2262,13 @@
     "icon": "star",
     "blocks": [
      {
+      "type": "pick",
+      "label": "앱",
+      "items": {
+       "$data": "apps.list"
+      }
+     },
+     {
       "type": "search",
       "placeholder": "리뷰 찾기"
      },

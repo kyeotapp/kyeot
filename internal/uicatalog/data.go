@@ -26,22 +26,67 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 			out = append(out, w)
 		}
 	}
+	type screen struct {
+		ID     string                       `json:"id"`
+		Blocks []map[string]json.RawMessage `json:"blocks"`
+	}
+	var list []screen
+	shared := map[string]map[string]bool{} // pick 목록 경로별로, 그 목록을 고르는 모든 화면이 pick 아래에서 읽는 키
 	for _, sc := range screens {
-		var s struct {
-			ID     string                       `json:"id"`
-			Blocks []map[string]json.RawMessage `json:"blocks"`
-		}
+		var s screen
 		if json.Unmarshal(sc, &s) != nil {
 			continue
 		}
+		list = append(list, s)
+		if path, read := pickReads(s.Blocks, name); path != "" {
+			if shared[path] == nil {
+				shared[path] = map[string]bool{}
+			}
+			for k := range read {
+				shared[path][k] = true
+			}
+		}
+	}
+	for _, s := range list {
 		for _, b := range s.Blocks {
 			scanBlock(b, name, value, func(path string) string { return path }, func(path, msg string) { add(s.ID, path, msg) })
 		}
-		for _, w := range pickWarnings(s.Blocks, name, value) {
+		for _, w := range pickWarnings(s.Blocks, name, value, shared) {
 			add(s.ID, w[0], w[1])
 		}
 	}
 	return out
+}
+
+// pickAt is the index of the screen's first pick over the bundle, -1 without one.
+func pickAt(blocks []map[string]json.RawMessage, name string) int {
+	for i, b := range blocks {
+		var typ string
+		json.Unmarshal(b["type"], &typ)
+		if _, ok := refIn(b["items"], name); typ == "pick" && ok {
+			return i
+		}
+	}
+	return -1
+}
+
+// pickReads is the pick's list path and the bundle keys the blocks below it read; "" without a pick.
+func pickReads(blocks []map[string]json.RawMessage, name string) (string, map[string]bool) {
+	at := pickAt(blocks, name)
+	if at < 0 {
+		return "", nil
+	}
+	path, _ := refIn(blocks[at]["items"], name)
+	read := map[string]bool{}
+	for _, b := range blocks[at+1:] {
+		raw, _ := json.Marshal(b)
+		for _, r := range dataRefs(raw) {
+			if seg := strings.Split(r, "."); seg[0] == name && len(seg) > 1 {
+				read[seg[1]] = true
+			}
+		}
+	}
+	return path, read
 }
 
 // scanBlock checks every slot of one block that points at the bundle; at maps a slot path to the path to check, "" to skip.
@@ -89,30 +134,18 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 
 // pickWarnings checks each pick choice the way the app reads it: blocks below the pick read a key the choice has from the choice.
 // A key no block below reads is warned about (a misspelt key would silently fall back to the first app's value).
-func pickWarnings(blocks []map[string]json.RawMessage, name string, value any) [][2]string {
-	at := -1
-	var itemsPath string
-	for i, b := range blocks {
-		var typ string
-		json.Unmarshal(b["type"], &typ)
-		if path, ok := refIn(b["items"], name); typ == "pick" && ok {
-			at, itemsPath = i, path
-			break
-		}
-	}
+// A key counts as read when any screen picking from the same list reads it, since the app shares the pick between those screens.
+func pickWarnings(blocks []map[string]json.RawMessage, name string, value any, shared map[string]map[string]bool) [][2]string {
+	at := pickAt(blocks, name)
 	if at < 0 {
 		return nil
 	}
+	itemsPath, _ := refIn(blocks[at]["items"], name)
 	got, _ := resolve(value, itemsPath)
 	list, _ := got.([]any)
-	read := map[string]bool{}
-	for _, b := range blocks[at+1:] {
-		raw, _ := json.Marshal(b)
-		for _, r := range dataRefs(raw) {
-			if seg := strings.Split(r, "."); seg[0] == name && len(seg) > 1 {
-				read[seg[1]] = true
-			}
-		}
+	read := shared[itemsPath]
+	if read == nil {
+		_, read = pickReads(blocks, name)
 	}
 	var out [][2]string
 	for i, el := range list {

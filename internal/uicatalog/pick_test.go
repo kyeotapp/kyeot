@@ -76,3 +76,18 @@ func TestDataWarningsPick(t *testing.T) {
 		t.Errorf("a key the choices leave out is shared from the outer bundle: %s", w)
 	}
 }
+
+// Screens that pick from the same list share the pick, so a key read by either is not unused on the other.
+func TestDataWarningsPickShared(t *testing.T) {
+	main := json.RawMessage(`{"version":1,"id":"my-apps","title":"내 앱","blocks":[{"type":"pick","items":{"$data":"apps.list"}},{"type":"stat","label":"x","value":{"$data":"apps.total"}}]}`)
+	reviews := json.RawMessage(`{"version":1,"id":"my-apps-reviews","title":"리뷰","blocks":[{"type":"pick","items":{"$data":"apps.list"}},{"type":"list","items":{"$data":"apps.reviews"}}]}`)
+	value := []byte(`{"total":1,"reviews":[],"list":[{"label":"a","total":1,"reviews":[]},{"label":"b","total":2,"reviews":[],"totl":3}]}`)
+	var got []string
+	for _, w := range DataWarnings([]json.RawMessage{main, reviews}, "apps", value) {
+		got = append(got, w.Screen+" "+w.Path)
+	}
+	want := []string{"my-apps apps.list.1.totl", "my-apps-reviews apps.list.1.totl"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
