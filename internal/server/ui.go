@@ -212,13 +212,8 @@ func (h *hub) setTabs(ownerID, agentID string, tabs []string) error {
 	if err != nil {
 		return err
 	}
-	for i, id := range tabs {
-		if !hasScreen(have, id) {
-			return reject(http.StatusBadRequest, "없는 화면 "+id)
-		}
-		if slices.Contains(tabs[:i], id) {
-			return reject(http.StatusBadRequest, "같은 화면이 두 번 "+id)
-		}
+	if err := checkScreenIDs(have, tabs); err != nil {
+		return err
 	}
 	if err := h.store.SetTabs(agentID, tabs); err != nil {
 		return err
@@ -260,31 +255,32 @@ func (h *hub) setHidden(ownerID, agentID string, ids []string) error {
 
 // setOffOrder replaces the whole off-tab screen order. An empty list returns to server order.
 func (h *hub) setOffOrder(ownerID, agentID string, ids []string) error {
+	return h.setScreenList(ownerID, agentID, ids, h.store.SetOffOrder)
+}
+
+// setLocked replaces the whole list of locked screens. A locked screen can't be deleted by the user or the agent.
+func (h *hub) setLocked(ownerID, agentID string, ids []string) error {
+	return h.setScreenList(ownerID, agentID, ids, h.store.SetLocked)
+}
+
+// setScreenList replaces one whole per-agent screen list and tells the screens.
+func (h *hub) setScreenList(ownerID, agentID string, ids []string, save func(agentID string, ids []string) error) error {
 	have, err := h.store.Screens(agentID)
 	if err != nil {
 		return err
 	}
-	for i, id := range ids {
-		if !hasScreen(have, id) {
-			return reject(http.StatusBadRequest, "없는 화면 "+id)
-		}
-		if slices.Contains(ids[:i], id) {
-			return reject(http.StatusBadRequest, "같은 화면이 두 번 "+id)
-		}
+	if err := checkScreenIDs(have, ids); err != nil {
+		return err
 	}
-	if err := h.store.SetOffOrder(agentID, ids); err != nil {
+	if err := save(agentID, ids); err != nil {
 		return err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return nil
 }
 
-// setLocked replaces the whole list of locked screens. A locked screen can't be deleted by the user or the agent.
-func (h *hub) setLocked(ownerID, agentID string, ids []string) error {
-	have, err := h.store.Screens(agentID)
-	if err != nil {
-		return err
-	}
+// checkScreenIDs rejects ids that are not the agent's screens or appear twice.
+func checkScreenIDs(have []store.ScreenRow, ids []string) error {
 	for i, id := range ids {
 		if !hasScreen(have, id) {
 			return reject(http.StatusBadRequest, "없는 화면 "+id)
@@ -293,10 +289,6 @@ func (h *hub) setLocked(ownerID, agentID string, ids []string) error {
 			return reject(http.StatusBadRequest, "같은 화면이 두 번 "+id)
 		}
 	}
-	if err := h.store.SetLocked(agentID, ids); err != nil {
-		return err
-	}
-	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return nil
 }
 
