@@ -3,7 +3,7 @@
   "id": "revenue",
   "title": "수익",
   "bundle": "revenue",
-  "shape": "`month{total,prev}`, `daily[{label,value}]`, `bySource[{label,value}]`",
+  "shape": "`ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `bySource[{label,value}]`",
   "spec": {
    "version": 1,
    "id": "revenue",
@@ -11,30 +11,20 @@
    "icon": "chart.line.uptrend.xyaxis",
    "blocks": [
     {
-     "type": "stat",
-     "label": "이번 달",
-     "value": {
-      "$data": "revenue.month.total"
-     },
-     "unit": "KRW",
-     "compare": {
-      "$data": "revenue.month.prev"
-     },
-     "compareLabel": "지난달",
-     "better": "up"
-    },
-    {
      "type": "bars",
-     "title": "하루씩",
-     "unit": "KRW",
+     "unit": "원",
      "items": {
-      "$data": "revenue.daily"
-     }
+      "$data": "revenue.ranges.0.items"
+     },
+     "ranges": {
+      "$data": "revenue.ranges"
+     },
+     "range": "month"
     },
     {
      "type": "hbars",
      "title": "어디서 벌었나",
-     "unit": "KRW",
+     "unit": "원",
      "items": {
       "$data": "revenue.bySource"
      }
@@ -42,44 +32,132 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "수익 탭에 내 수익 데이터를 채워 줘. 어디서 가져올지 먼저 물어봐 줘",
+     "say": "수익 탭에 내 수익 데이터를 채워 줘. 어디서 가져올지 먼저 물어봐 줘. ranges 는 하루(최근 7일), 주(최근 7주), 달(최근 7달) 셋이고 금액은 원으로",
      "hideWhenData": "revenue"
     }
    ]
   },
   "value": {
-   "month": {
-    "total": 1520000,
-    "prev": 1310000
-   },
-   "daily": [
+   "ranges": [
     {
-     "label": "11/5",
-     "value": 42000
+     "key": "day",
+     "label": "하루",
+     "items": [
+      {
+       "label": "11/25",
+       "value": 42000
+      },
+      {
+       "label": "11/26",
+       "value": 61000
+      },
+      {
+       "label": "11/27",
+       "value": 38000
+      },
+      {
+       "label": "11/28",
+       "value": 90500
+      },
+      {
+       "label": "11/29",
+       "value": 72000
+      },
+      {
+       "label": "11/30",
+       "value": 55000
+      },
+      {
+       "label": "12/1",
+       "value": 81000
+      }
+     ],
+     "head": {
+      "label": "어제 수익",
+      "value": 81000,
+      "unit": "원",
+      "change": "+26,000 47%"
+     }
     },
     {
-     "label": "11/6",
-     "value": 61000
+     "key": "week",
+     "label": "주",
+     "items": [
+      {
+       "label": "10/20",
+       "value": 270000
+      },
+      {
+       "label": "10/27",
+       "value": 310000
+      },
+      {
+       "label": "11/3",
+       "value": 295000
+      },
+      {
+       "label": "11/10",
+       "value": 342000
+      },
+      {
+       "label": "11/17",
+       "value": 330000
+      },
+      {
+       "label": "11/24",
+       "value": 365000
+      },
+      {
+       "label": "12/1",
+       "value": 402000
+      }
+     ],
+     "head": {
+      "label": "최근 7일 수익",
+      "value": 402000,
+      "unit": "원",
+      "change": "+37,000 10%"
+     }
     },
     {
-     "label": "11/7",
-     "value": 38000
-    },
-    {
-     "label": "11/8",
-     "value": 90500
-    },
-    {
-     "label": "11/9",
-     "value": 72000
-    },
-    {
-     "label": "11/10",
-     "value": 55000
-    },
-    {
-     "label": "11/11",
-     "value": 81000
+     "key": "month",
+     "label": "달",
+     "items": [
+      {
+       "label": "5월",
+       "value": 980000
+      },
+      {
+       "label": "6월",
+       "value": 1050000
+      },
+      {
+       "label": "7월",
+       "value": 1010000
+      },
+      {
+       "label": "8월",
+       "value": 1160000
+      },
+      {
+       "label": "9월",
+       "value": 1120000
+      },
+      {
+       "label": "10월",
+       "value": 1310000
+      },
+      {
+       "label": "11월",
+       "value": 1520000
+      }
+     ],
+     "head": {
+      "label": "이번 달 수익",
+      "value": 1520000,
+      "unit": "원",
+      "change": "+210,000 16%"
+     }
     }
    ],
    "bySource": [
@@ -102,7 +180,7 @@
   "id": "habits",
   "title": "습관",
   "bundle": "habits",
-  "shape": "`streak`, `goals[{value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]`",
+  "shape": "`streak`, `goals[{label,value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]`",
   "spec": {
    "version": 1,
    "id": "habits",
@@ -119,34 +197,78 @@
      "better": "up"
     },
     {
+     "type": "heading",
+     "text": "이번 주"
+    },
+    {
      "type": "progress",
-     "label": "목표 1",
+     "label": {
+      "$data": "habits.goals.0.label"
+     },
      "value": {
       "$data": "habits.goals.0.value"
      },
      "goal": {
       "$data": "habits.goals.0.goal"
-     }
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
     },
     {
      "type": "progress",
-     "label": "목표 2",
+     "label": {
+      "$data": "habits.goals.1.label"
+     },
      "value": {
       "$data": "habits.goals.1.value"
      },
      "goal": {
       "$data": "habits.goals.1.goal"
-     }
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
     },
     {
      "type": "progress",
-     "label": "목표 3",
+     "label": {
+      "$data": "habits.goals.2.label"
+     },
      "value": {
       "$data": "habits.goals.2.value"
      },
      "goal": {
       "$data": "habits.goals.2.goal"
-     }
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.3.label"
+     },
+     "value": {
+      "$data": "habits.goals.3.value"
+     },
+     "goal": {
+      "$data": "habits.goals.3.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.4.label"
+     },
+     "value": {
+      "$data": "habits.goals.4.value"
+     },
+     "goal": {
+      "$data": "habits.goals.4.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
     },
     {
      "type": "list",
@@ -167,7 +289,7 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "내 습관 목록과 이번 주 기록을 먼저 물어보고 습관 탭을 채워 줘",
+     "say": "내 습관 목록과 이번 주 기록을 먼저 물어보고 습관 탭을 채워 줘. goals 에는 습관마다 이름, 이번 주에 한 날, 목표 날을 최대 5개",
      "hideWhenData": "habits"
     }
    ]
@@ -176,16 +298,14 @@
    "streak": 12,
    "goals": [
     {
+     "label": "물 2L",
      "value": 5,
      "goal": 7
     },
     {
-     "value": 3,
-     "goal": 4
-    },
-    {
-     "value": 18,
-     "goal": 30
+     "label": "스트레칭 10분",
+     "value": 4,
+     "goal": 7
     }
    ],
    "today": [
@@ -242,32 +362,6 @@
         "type": "text",
         "text": "아침에 일어나서",
         "size": "sub"
-       }
-      ]
-     }
-    },
-    {
-     "title": "책 20쪽",
-     "value": "남음",
-     "link": {
-      "title": "책 20쪽",
-      "sheet": [
-       {
-        "type": "keyvalue",
-        "items": [
-         {
-          "label": "오늘",
-          "value": "8/20쪽"
-         },
-         {
-          "label": "이번 주",
-          "value": "3/7일"
-         },
-         {
-          "label": "연속",
-          "value": "어제 끊김"
-         }
-        ]
        }
       ]
      }
@@ -599,7 +693,7 @@
   "id": "assets",
   "title": "자산",
   "bundle": "assets",
-  "shape": "`total`, `prev`, `byKind[{label,value}]`, `months[]`, `series[{name,values[]}]`",
+  "shape": "`ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `byKind[{label,value}]`",
   "spec": {
    "version": 1,
    "id": "assets",
@@ -607,47 +701,148 @@
    "icon": "banknote",
    "blocks": [
     {
-     "type": "stat",
-     "label": "총자산",
-     "value": {
-      "$data": "assets.total"
+     "type": "area",
+     "unit": "원",
+     "showLegend": false,
+     "showDots": false,
+     "labels": {
+      "$data": "assets.ranges.0.labels"
      },
-     "unit": "KRW",
-     "compare": {
-      "$data": "assets.prev"
+     "series": {
+      "$data": "assets.ranges.0.series"
      },
-     "compareLabel": "지난달",
-     "better": "up"
+     "ranges": {
+      "$data": "assets.ranges"
+     },
+     "range": "year"
     },
     {
      "type": "hbars",
      "title": "자산별",
-     "unit": "KRW",
+     "unit": "원",
      "items": {
       "$data": "assets.byKind"
      }
     },
     {
-     "type": "line",
-     "title": "월별",
-     "labels": {
-      "$data": "assets.months"
-     },
-     "series": {
-      "$data": "assets.series"
-     }
-    },
-    {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "자산 항목을 물어보고 자산 탭을 채워 줘. 계좌 비밀번호나 인증 정보는 받지 말고 숫자만 받아",
+     "say": "자산 항목을 물어보고 자산 탭을 채워 줘. 계좌 비밀번호나 인증 정보는 받지 말고 숫자만 받아. ranges 는 3달, 1년, 전체 셋이고 금액은 원으로",
      "hideWhenData": "assets"
     }
    ]
   },
   "value": {
-   "total": 52300000,
-   "prev": 50100000,
+   "ranges": [
+    {
+     "key": "quarter",
+     "label": "3달",
+     "labels": [
+      "9/1",
+      "9/15",
+      "10/1",
+      "10/15",
+      "11/1",
+      "11/15",
+      "11/30"
+     ],
+     "series": [
+      {
+       "name": "총자산",
+       "values": [
+        45300000,
+        45900000,
+        46100000,
+        46400000,
+        46750000,
+        47600000,
+        48200000
+       ],
+       "color": "accent"
+      }
+     ],
+     "head": {
+      "label": "총자산",
+      "value": 48200000,
+      "unit": "원",
+      "change": "+2,900,000 6.4%"
+     }
+    },
+    {
+     "key": "year",
+     "label": "1년",
+     "labels": [
+      "24.12",
+      "25.1",
+      "25.2",
+      "25.3",
+      "25.4",
+      "25.5",
+      "25.6",
+      "25.7",
+      "25.8",
+      "25.9",
+      "25.10",
+      "25.11"
+     ],
+     "series": [
+      {
+       "name": "총자산",
+       "values": [
+        39800000,
+        40300000,
+        40100000,
+        41200000,
+        41700000,
+        41500000,
+        43000000,
+        43900000,
+        43700000,
+        45300000,
+        46750000,
+        48200000
+       ],
+       "color": "accent"
+      }
+     ],
+     "head": {
+      "label": "총자산",
+      "value": 48200000,
+      "unit": "원",
+      "change": "+8,400,000 21.1%"
+     }
+    },
+    {
+     "key": "all",
+     "label": "전체",
+     "labels": [
+      "2021",
+      "2022",
+      "2023",
+      "2024",
+      "2025"
+     ],
+     "series": [
+      {
+       "name": "총자산",
+       "values": [
+        18500000,
+        24100000,
+        31600000,
+        39800000,
+        48200000
+       ],
+       "color": "accent"
+      }
+     ],
+     "head": {
+      "label": "총자산",
+      "value": 48200000,
+      "unit": "원",
+      "change": "+29,700,000 160.5%"
+     }
+    }
+   ],
    "byKind": [
     {
      "label": "예금",
@@ -655,32 +850,11 @@
     },
     {
      "label": "주식",
-     "value": 24500000
+     "value": 17000000
     },
     {
-     "label": "연금",
-     "value": 6800000
-    }
-   ],
-   "months": [
-    "6월",
-    "7월",
-    "8월",
-    "9월",
-    "10월",
-    "11월"
-   ],
-   "series": [
-    {
-     "name": "총자산 (백만원)",
-     "values": [
-      44.1,
-      45.8,
-      47,
-      48.2,
-      50.1,
-      52.3
-     ]
+     "label": "코인",
+     "value": 10200000
     }
    ]
   }
@@ -3603,7 +3777,7 @@
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
-  "shape": "`links[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`",
+  "shape": "`today[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `older[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `topics[{key,label,today[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],older[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
   "spec": {
    "version": 1,
    "id": "reading",
@@ -3611,59 +3785,360 @@
    "icon": "newspaper",
    "blocks": [
     {
-     "type": "list",
-     "title": "링크",
+     "type": "pick",
+     "label": "주제",
      "items": {
-      "$data": "reading.links"
+      "$data": "reading.topics"
+     }
+    },
+    {
+     "type": "search",
+     "placeholder": "읽을거리 찾기"
+    },
+    {
+     "type": "list",
+     "title": "오늘 아침",
+     "items": {
+      "$data": "reading.today"
+     }
+    },
+    {
+     "type": "list",
+     "title": "지난 글",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "reading.older"
      }
     },
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "관심 주제를 물어보고 매일 아침 읽을거리 요약을 채워 줘",
+     "say": "관심 주제를 물어보고 매일 아침 읽을거리 요약을 채워 줘. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 today, older 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록",
      "hideWhenData": "reading"
     }
    ]
   },
   "value": {
-   "links": [
+   "today": [
     {
-     "title": "오늘의 기술 뉴스 요약",
-     "subtitle": "3분",
+     "title": "에이전트 메모리 설계 정리",
+     "subtitle": "AI, 블로그",
      "link": {
-      "title": "오늘의 기술 뉴스 요약",
+      "title": "에이전트 메모리 설계 정리",
       "sheet": [
        {
         "type": "text",
-        "text": "새 칩 발표, 오픈소스 판 갱신, 개인정보 규정 변경 세 건을 묶었어요"
+        "text": "긴 대화를 요약해 두는 방식과 필요할 때 찾아 쓰는 방식을 비교한 글이에요"
        },
        {
         "type": "link",
         "title": "원문 열기",
-        "subtitle": "example.com/news/today",
-        "url": "https://example.com/news/today"
+        "subtitle": "example.com/ai/agent-memory",
+        "url": "https://example.com/ai/agent-memory"
        }
       ]
      }
     },
     {
-     "title": "주말에 읽을 긴 글",
-     "subtitle": "12분",
+     "title": "iOS 27 위젯 변경점",
+     "subtitle": "개발, Apple",
      "link": {
-      "title": "주말에 읽을 긴 글",
+      "title": "iOS 27 위젯 변경점",
       "sheet": [
        {
         "type": "text",
-        "text": "도시 숲이 여름 기온을 얼마나 낮추는지 여러 도시의 측정으로 살핀 글이에요"
+        "text": "잠금 화면 위젯 크기와 새로 고침 횟수가 바뀌었어요"
        },
        {
         "type": "link",
         "title": "원문 열기",
-        "subtitle": "example.com/long/city-forest",
-        "url": "https://example.com/long/city-forest"
+        "subtitle": "example.com/dev/ios27-widgets",
+        "url": "https://example.com/dev/ios27-widgets"
        }
       ]
      }
+    },
+    {
+     "title": "금리 동결 뒤 환율 전망",
+     "subtitle": "경제, 신문",
+     "link": {
+      "title": "금리 동결 뒤 환율 전망",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "동결 발표 뒤 환율이 어디로 갈지 전문가 세 명의 의견을 모았어요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/econ/rate-hold",
+        "url": "https://example.com/econ/rate-hold"
+       }
+      ]
+     }
+    }
+   ],
+   "older": [
+    {
+     "title": "작은 팀의 디자인 시스템",
+     "subtitle": "개발, 12/2",
+     "link": {
+      "title": "작은 팀의 디자인 시스템",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/dev/small-design-system",
+        "url": "https://example.com/dev/small-design-system"
+       }
+      ]
+     }
+    },
+    {
+     "title": "LLM 비용 줄이는 캐시 전략",
+     "subtitle": "AI, 12/2",
+     "link": {
+      "title": "LLM 비용 줄이는 캐시 전략",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "같은 앞부분을 다시 보내지 않게 해 비용을 절반으로 줄인 방법이에요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/ai/llm-cache",
+        "url": "https://example.com/ai/llm-cache"
+       }
+      ]
+     }
+    }
+   ],
+   "topics": [
+    {
+     "key": "all",
+     "label": "전체",
+     "today": [
+      {
+       "title": "에이전트 메모리 설계 정리",
+       "subtitle": "AI, 블로그",
+       "link": {
+        "title": "에이전트 메모리 설계 정리",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "긴 대화를 요약해 두는 방식과 필요할 때 찾아 쓰는 방식을 비교한 글이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/ai/agent-memory",
+          "url": "https://example.com/ai/agent-memory"
+         }
+        ]
+       }
+      },
+      {
+       "title": "iOS 27 위젯 변경점",
+       "subtitle": "개발, Apple",
+       "link": {
+        "title": "iOS 27 위젯 변경점",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "잠금 화면 위젯 크기와 새로 고침 횟수가 바뀌었어요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/ios27-widgets",
+          "url": "https://example.com/dev/ios27-widgets"
+         }
+        ]
+       }
+      },
+      {
+       "title": "금리 동결 뒤 환율 전망",
+       "subtitle": "경제, 신문",
+       "link": {
+        "title": "금리 동결 뒤 환율 전망",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "동결 발표 뒤 환율이 어디로 갈지 전문가 세 명의 의견을 모았어요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/econ/rate-hold",
+          "url": "https://example.com/econ/rate-hold"
+         }
+        ]
+       }
+      }
+     ],
+     "older": [
+      {
+       "title": "작은 팀의 디자인 시스템",
+       "subtitle": "개발, 12/2",
+       "link": {
+        "title": "작은 팀의 디자인 시스템",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/small-design-system",
+          "url": "https://example.com/dev/small-design-system"
+         }
+        ]
+       }
+      },
+      {
+       "title": "LLM 비용 줄이는 캐시 전략",
+       "subtitle": "AI, 12/2",
+       "link": {
+        "title": "LLM 비용 줄이는 캐시 전략",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "같은 앞부분을 다시 보내지 않게 해 비용을 절반으로 줄인 방법이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/ai/llm-cache",
+          "url": "https://example.com/ai/llm-cache"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "ai",
+     "label": "AI",
+     "today": [
+      {
+       "title": "에이전트 메모리 설계 정리",
+       "subtitle": "AI, 블로그",
+       "link": {
+        "title": "에이전트 메모리 설계 정리",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "긴 대화를 요약해 두는 방식과 필요할 때 찾아 쓰는 방식을 비교한 글이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/ai/agent-memory",
+          "url": "https://example.com/ai/agent-memory"
+         }
+        ]
+       }
+      }
+     ],
+     "older": [
+      {
+       "title": "LLM 비용 줄이는 캐시 전략",
+       "subtitle": "AI, 12/2",
+       "link": {
+        "title": "LLM 비용 줄이는 캐시 전략",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "같은 앞부분을 다시 보내지 않게 해 비용을 절반으로 줄인 방법이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/ai/llm-cache",
+          "url": "https://example.com/ai/llm-cache"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "dev",
+     "label": "개발",
+     "today": [
+      {
+       "title": "iOS 27 위젯 변경점",
+       "subtitle": "개발, Apple",
+       "link": {
+        "title": "iOS 27 위젯 변경점",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "잠금 화면 위젯 크기와 새로 고침 횟수가 바뀌었어요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/ios27-widgets",
+          "url": "https://example.com/dev/ios27-widgets"
+         }
+        ]
+       }
+      }
+     ],
+     "older": [
+      {
+       "title": "작은 팀의 디자인 시스템",
+       "subtitle": "개발, 12/2",
+       "link": {
+        "title": "작은 팀의 디자인 시스템",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/small-design-system",
+          "url": "https://example.com/dev/small-design-system"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "econ",
+     "label": "경제",
+     "today": [
+      {
+       "title": "금리 동결 뒤 환율 전망",
+       "subtitle": "경제, 신문",
+       "link": {
+        "title": "금리 동결 뒤 환율 전망",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "동결 발표 뒤 환율이 어디로 갈지 전문가 세 명의 의견을 모았어요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/econ/rate-hold",
+          "url": "https://example.com/econ/rate-hold"
+         }
+        ]
+       }
+      }
+     ],
+     "older": []
     }
    ]
   }
@@ -3672,7 +4147,7 @@
   "id": "project",
   "title": "프로젝트",
   "bundle": "project",
-  "shape": "`milestones[{value,goal}]`, `week[[…]]`",
+  "shape": "`milestones[{label,value,goal}]`, `week[[…]]`",
   "spec": {
    "version": 1,
    "id": "project",
@@ -3680,8 +4155,14 @@
    "icon": "flag",
    "blocks": [
     {
+     "type": "heading",
+     "text": "마일스톤"
+    },
+    {
      "type": "progress",
-     "label": "마일스톤 1",
+     "label": {
+      "$data": "project.milestones.0.label"
+     },
      "value": {
       "$data": "project.milestones.0.value"
      },
@@ -3689,11 +4170,14 @@
       "$data": "project.milestones.0.goal"
      },
      "unit": "%",
-     "showValue": false
+     "showValue": false,
+     "hideWhenEmpty": true
     },
     {
      "type": "progress",
-     "label": "마일스톤 2",
+     "label": {
+      "$data": "project.milestones.1.label"
+     },
      "value": {
       "$data": "project.milestones.1.value"
      },
@@ -3701,11 +4185,14 @@
       "$data": "project.milestones.1.goal"
      },
      "unit": "%",
-     "showValue": false
+     "showValue": false,
+     "hideWhenEmpty": true
     },
     {
      "type": "progress",
-     "label": "마일스톤 3",
+     "label": {
+      "$data": "project.milestones.2.label"
+     },
      "value": {
       "$data": "project.milestones.2.value"
      },
@@ -3713,7 +4200,38 @@
       "$data": "project.milestones.2.goal"
      },
      "unit": "%",
-     "showValue": false
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.3.label"
+     },
+     "value": {
+      "$data": "project.milestones.3.value"
+     },
+     "goal": {
+      "$data": "project.milestones.3.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.4.label"
+     },
+     "value": {
+      "$data": "project.milestones.4.value"
+     },
+     "goal": {
+      "$data": "project.milestones.4.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
     },
     {
      "type": "table",
@@ -3730,7 +4248,7 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "진행 중인 프로젝트를 물어보고 프로젝트 탭을 채워 줘",
+     "say": "진행 중인 프로젝트를 물어보고 프로젝트 탭을 채워 줘. milestones 에는 마일스톤마다 이름, 진행, 목표를 최대 5개",
      "hideWhenData": "project"
     }
    ]
@@ -3738,33 +4256,31 @@
   "value": {
    "milestones": [
     {
+     "label": "베타 출시",
      "value": 100,
      "goal": 100
     },
     {
+     "label": "결제 붙이기",
      "value": 60,
      "goal": 100
     },
     {
+     "label": "정식 출시",
      "value": 10,
      "goal": 100
     }
    ],
    "week": [
     [
-     "화면 설계",
-     "나",
-     "끝"
-    ],
-    [
-     "서버 연결",
-     "나",
+     "결제 화면",
+     "지수",
      "진행"
     ],
     [
-     "시험",
-     "팀",
-     "대기"
+     "로그인 오류",
+     "나",
+     "끝"
     ]
    ]
   }

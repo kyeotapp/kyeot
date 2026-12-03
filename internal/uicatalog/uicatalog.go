@@ -21,6 +21,7 @@ type prop struct {
 	Required bool     `json:"required"`
 	Values   []string `json:"values"`
 	Fields   []string `json:"fields"`
+	Data     bool     `json:"data"` // a text prop that also takes {"$data": …}
 }
 
 type catalog struct {
@@ -386,7 +387,7 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 	if isNull(v) {
 		return fmt.Errorf("null 은 받지 않는다. 빼거나 값을 넣는다")
 	}
-	if isDataRef(v) && (p.Kind == "number" || p.Kind == "items") {
+	if isDataRef(v) && (p.Kind == "number" || p.Kind == "items" || p.Data) {
 		return nil
 	}
 	switch p.Kind {

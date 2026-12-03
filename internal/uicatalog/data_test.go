@@ -120,12 +120,13 @@ func TestDataWarningsSayWhere(t *testing.T) {
 		value string
 		want  string
 	}{
-		"list field key":   {"habits", `{"streak":1,"goals":[{"value":1,"goal":2},{"value":1,"goal":2},{"value":1,"goal":2}],"today":[{"name":"water"}]}`, "habits 탭: `habits.today.0`: list 칸은 없는 속성 \"name\""},
-		"list first field": {"reading", `{"links":[{"subtitle":"3 min"}]}`, "`reading.links.0` 에 title 키가 없다"},
-		"missing path":     {"revenue", `{"month":{"total":1,"before":2},"daily":[],"bySource":[]}`, "`revenue.month.prev` 가 묶음에 없다. `revenue.month` 의 키는 before, total"},
-		"number slot":      {"assets", `{"total":"fifty million","prev":1,"byKind":[],"months":[],"series":[]}`, "`assets.total` 자리는 숫자인데 온 값은 글이다"},
+		"list field key":   {"habits", `{"streak":1,"goals":[{"label":"water","value":1,"goal":2}],"today":[{"name":"water"}]}`, "habits 탭: `habits.today.0`: list 칸은 없는 속성 \"name\""},
+		"list first field": {"reading", `{"today":[{"subtitle":"AI"}],"older":[],"topics":[]}`, "`reading.today.0` 에 title 키가 없다"},
+		"missing path":     {"revenue", `{"range":[],"bySource":[]}`, "`revenue.ranges` 가 묶음에 없다. `revenue` 의 키는 bySource, range"},
+		"number slot":      {"project", `{"milestones":[{"label":"beta","value":"half","goal":100}],"week":[]}`, "`project.milestones.0.value` 자리는 숫자인데 온 값은 글이다"},
+		"text slot":        {"project", `{"milestones":[{"label":5,"value":1,"goal":2}],"week":[]}`, "`project.milestones.0.label` 자리는 글인데 온 값은 숫자다"},
 		"list slot":        {"todos", `{"open":1,"dueToday":1,"items":{"title":"x"}}`, "`todos.items` 자리는 list 목록(배열)인데 온 값은 객체다"},
-		"index field":      {"project", `{"milestones":[{"value":1,"goal":2}],"week":[]}`, "`project.milestones.1.value` 가 묶음에 없다. `project.milestones` 는 1개짜리 배열이다"},
+		"index field":      {"project", `{"milestones":[{"value":1,"goal":2}],"week":[]}`, "`project.milestones.0.label` 가 묶음에 없다. `project.milestones.0` 의 키는 goal, value"},
 		"$data in a field": {"workout", `{"week":{"count":[3]},"daily":[],"recent":[]}`, "`workout.week.count` 자리는 숫자나 글인데 온 값은 배열이다"},
 	} {
 		var v any
@@ -217,5 +218,24 @@ func TestDataWarningsNullHidesQuietly(t *testing.T) {
 	}
 	if w := warn([]byte(quiet), "apps", map[string]any{"rating": map[string]any{"avg": 4.5}}); len(w) == 0 {
 		t.Fatal("a misspelt key must still warn even when the block hides")
+	}
+}
+
+// A progress name can come from data; other text slots still take only text. A shorter list quiets only blocks that hide when empty.
+func TestProgressLabelFromData(t *testing.T) {
+	ok := json.RawMessage(`{"version":1,"id":"t","title":"t","blocks":[{"type":"progress","label":{"$data":"b.goals.1.label"},"value":{"$data":"b.goals.1.value"},"goal":{"$data":"b.goals.1.goal"},"hideWhenEmpty":true}]}`)
+	if _, err := Validate(ok); err != nil {
+		t.Fatalf("progress label from data: %v", err)
+	}
+	if _, err := Validate(json.RawMessage(`{"version":1,"id":"t","title":"t","blocks":[{"type":"heading","text":{"$data":"b.title"}}]}`)); err == nil {
+		t.Errorf("heading text took $data")
+	}
+	one := map[string]any{"goals": []any{map[string]any{"label": "water", "value": 1, "goal": 2}}}
+	if w := warn(ok, "b", one); len(w) != 0 {
+		t.Errorf("hidden progress past the list end warned: %v", w)
+	}
+	shown := json.RawMessage(strings.Replace(string(ok), `,"hideWhenEmpty":true`, "", 1))
+	if w := strings.Join(warn(shown, "b", one), "\n"); !strings.Contains(w, "`b.goals.1.label` 가 묶음에 없다") {
+		t.Errorf("shown progress past the list end did not warn: %q", w)
 	}
 }

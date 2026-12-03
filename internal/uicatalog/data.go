@@ -104,8 +104,8 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		}
 		if path, ok := refIn(v, name); ok {
 			if path = at(path); path != "" {
-				if got, msg := resolve(value, path); hide && msg == "" && got == nil {
-					continue // null in a block that hides when empty means no value yet
+				if got, msg := resolve(value, path); hide && (msg == "" && got == nil || pastEnd(value, path)) {
+					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
 					add(path, msg)
@@ -218,6 +218,10 @@ func checkData(value any, path string, p prop, typ, key string) string {
 		return msg
 	}
 	switch p.Kind {
+	case "text":
+		if _, ok := got.(string); !ok {
+			return fmt.Sprintf("`%s` 자리는 글인데 온 값은 %s", path, kindOf(got))
+		}
 	case "number":
 		if _, ok := got.(float64); !ok {
 			return fmt.Sprintf("`%s` 자리는 숫자인데 온 값은 %s", path, kindOf(got))
@@ -314,6 +318,30 @@ func resolve(value any, path string) (any, string) {
 		}
 	}
 	return cur, ""
+}
+
+// pastEnd reports whether path stops at a list index the list is too short for.
+func pastEnd(value any, path string) bool {
+	seg := strings.Split(path, ".")
+	cur := value
+	for _, k := range seg[1:] {
+		switch x := cur.(type) {
+		case map[string]any:
+			cur = x[k]
+		case []any:
+			n, err := strconv.Atoi(k)
+			if err != nil {
+				return false
+			}
+			if n >= len(x) {
+				return true
+			}
+			cur = x[n]
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // kindOf returns a value kind phrased to end in a Korean sentence ending.
