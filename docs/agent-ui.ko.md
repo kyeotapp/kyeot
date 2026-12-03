@@ -40,6 +40,7 @@
 | `gauge` | 범위 안의 현재 값(반원 계기판) | 이름, 값, 최솟값, 최댓값 |
 | `heatmap` | 요일×시간처럼 두 축 칸의 크기. `scale: "diverging"` 이면 이익과 손실 색을 나눈다 | 열 이름, 행(이름, 값 목록, 칸마다 `entries` 선택) |
 | `calendar` | 날짜별 값을 달력 칸 색으로(잔디). 칸을 누르거나 밀면 그날 기록이 보인다 | 날짜(`YYYY-MM-DD`), 값, 선택 `entries` `[{title, time, note}]` 목록. `days` 가 기간 |
+| `agenda` | 일정 달력. 접히면 이번 주 한 줄(날짜 밑에 종류별 색 점)과 오늘부터 날짜별 목록, 달 제목을 누르거나 손잡이를 끌어 내리면 한 달 전체와 고른 날 하루치 목록. 줄을 누르면 `link` 를 열거나, 없으면 언제, 어디서, 상태, 메모 시트가 뜬다. `todo` 시트의 「미루기」, 「끝냈어요」 단추는 그 일을 말로 에이전트에게 보낸다. 데이터가 없어도 이번 달은 보인다 | `[{date, time, title, kind, source, note, done, link}]`: `date` 는 `YYYY-MM-DD`, `time` 은 보이는 그대로(`15:00`, `매일`, 없으면 종일), `kind` 는 `event`, `todo`, `routine` |
 | `scatter` | 두 값의 관계 | x, y, 이름 목록 |
 | `funnel` | 단계별로 줄어드는 수와 전환율 | 단계 이름과 값 목록 |
 | `treemap` | 전체를 넓이로 나눈 비중 | 이름과 값 목록 |
@@ -157,6 +158,7 @@ iOS 시스템 탭 막대는 탭 칸을 코드에 미리 적어 둬야 한다. �
 | 내 앱 | 앱마다 어제 다운로드와 기간별 막대, 배포 상태, 별점과 리뷰, 나라별, 노출에서 설치까지. App Store Connect API 로 채워요 | `apps`: `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | 서비스 상태 | 주소마다 응답과 장애 기록, 응답 시간, 정해진 작업, 인증서와 도메인 만료 | `uptime`: `services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]` |
 | 읽을거리 | 주제별 아침 요약과 지난 글, 누르면 요약 | `reading`: `today[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `older[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `topics[{key,label,today[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],older[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
+| 일정 | 일정, 부탁한 일, 루틴을 이번 주 달력과 날짜별 목록으로 | `schedule`: `items[{date,time,title,kind,source,done,note}]` |
 | 프로젝트 | 마일스톤 진행과 이번 주 할 일 | `project`: `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 

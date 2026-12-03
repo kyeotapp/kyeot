@@ -429,6 +429,26 @@
      "say": "진행 중인 프로젝트를 물어보고 프로젝트 탭을 채워 줘"
     }
    ]
+  },
+  {
+   "version": 1,
+   "id": "schedule",
+   "title": "일정",
+   "icon": "calendar",
+   "blocks": [
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "내 일정 탭을 채워 줘",
+     "hideWhenData": "schedule"
+    },
+    {
+     "type": "agenda",
+     "items": {
+      "$data": "schedule.items"
+     }
+    }
+   ]
   }
  ],
  "blocks": [
@@ -2360,6 +2380,57 @@
    ],
    "fields": [
     "title"
+   ]
+  },
+  {
+   "type": "agenda",
+   "items": [
+    {
+     "date": "2026-12-04",
+     "time": "10:00",
+     "title": "디자인 리뷰",
+     "kind": "event",
+     "source": "구글 캘린더"
+    },
+    {
+     "date": "2026-12-04",
+     "time": "15:00",
+     "title": "견적서 보내기",
+     "kind": "todo",
+     "source": "부탁한 일",
+     "note": "3안 기준으로, 부가세 따로 표기"
+    },
+    {
+     "date": "2026-12-04",
+     "time": "21:00",
+     "title": "하루 백업 확인",
+     "kind": "routine",
+     "source": "루틴"
+    }
+   ]
+  },
+  {
+   "type": "agenda",
+   "title": "이번 주 할 일",
+   "items": [
+    {
+     "date": "2026-12-03",
+     "time": "18:00",
+     "title": "장보기 목록 보내기",
+     "kind": "todo",
+     "done": true
+    },
+    {
+     "date": "2026-12-04",
+     "title": "택배 반품 접수",
+     "kind": "todo"
+    },
+    {
+     "date": "2026-12-06",
+     "time": "매일",
+     "title": "뉴스 요약",
+     "kind": "routine"
+    }
    ]
   }
  ]

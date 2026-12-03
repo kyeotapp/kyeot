@@ -43,6 +43,13 @@ func validateBlock(raw json.RawMessage) error {
 	if typ == "button" {
 		return checkButton(fields)
 	}
+	if typ == "agenda" && !isDataRef(fields["items"]) {
+		var a []json.RawMessage
+		json.Unmarshal(fields["items"], &a)
+		if err := checkAgenda(a); err != nil {
+			return fmt.Errorf("agenda.items: %v", err)
+		}
+	}
 	if typ == "pick" && !isDataRef(fields["items"]) {
 		var a []json.RawMessage
 		json.Unmarshal(fields["items"], &a)

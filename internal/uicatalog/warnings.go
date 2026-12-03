@@ -41,12 +41,12 @@ func Warnings(raw []byte) []string {
 			if to, ok := x.To.(string); ok && !isTime(to) {
 				add("blocks[%d]: countdown.to %q 는 시각으로 읽히지 않아 「—」로 보인다. 2026-12-24T18:00:00+09:00 처럼 쓴다", i, to)
 			}
-		case "calendar":
+		case "calendar", "agenda":
 			items, _ := x.Items.([]any)
 			for j, it := range items {
 				m, _ := it.(map[string]any)
 				if d, ok := m["date"].(string); !ok || !dayPattern.MatchString(d) {
-					add("blocks[%d].items[%d]: calendar 날짜 %v 는 YYYY-MM-DD 가 아니라 그 칸이 빠진다", i, j, m["date"])
+					add("blocks[%d].items[%d]: %s 날짜 %v 는 YYYY-MM-DD 가 아니라 그 칸이 빠진다", i, j, x.Type, m["date"])
 					break
 				}
 			}

@@ -274,6 +274,14 @@ func checkData(value any, path string, p prop, typ, key string) string {
 			}
 			return ""
 		}
+		if typ == "agenda" && key == "items" {
+			raw, _ := json.Marshal(arr)
+			var list []json.RawMessage
+			json.Unmarshal(raw, &list)
+			if err := checkAgenda(list); err != nil {
+				return fmt.Sprintf("`%s`: agenda 칸은 %v", path, err)
+			}
+		}
 		for i, el := range arr {
 			raw, _ := json.Marshal(el)
 			if err := checkItem(p.Fields, raw); err != nil {

@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.16
+version: 1.2.17
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -139,6 +139,7 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `my-apps` | `apps` | `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `service-status` | `uptime` | `services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]` |
 | `reading` | `reading` | `today[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `older[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `topics[{key,label,today[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],older[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
+| `schedule` | `schedule` | `items[{date,time,title,kind,source,done,note}]` |
 | `project` | `project` | `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 
@@ -179,6 +180,7 @@ Options per component:
 | `gauge` | `color`, `decimals`, `showRange` | |
 | `heatmap` | `color`, `decimals`, `showHead`, `showTicks`, `scale` (`diverging`: gains in `color`, losses in `colorDown`), `colorDown` | row `entries`: per cell `[{title, time, note}]` or `null`, shown when the cell is tapped |
 | `calendar` | `color`, `showHead`, `days` (period to draw, 1–371, ending at the last date) | `date` must be `YYYY-MM-DD`, otherwise that item is dropped. `entries` `[{title, time, note}]` (up to 50) is what happened that day; tapping the cell lists it. Without `value`, the count of `entries` is used |
+| `agenda` | `title` | One row per item: `date` (`YYYY-MM-DD`, otherwise dropped), `time` (text as shown, `HH:MM` sorts in order; none means all day), `title`, `kind` (`event` calendar event, `todo` something the user asked you to do, `routine` a routine run; default `event`), `source` (small grey text, e.g. "Google Calendar"), `note`, `done` (dimmed, struck through), `link`. A `todo` row's sheet sends you "postpone" or "done" as a message: fix the bundle and re-upload it |
 | `scatter` | `color`, `decimals` | `color` |
 | `funnel` | `color`, `decimals`, `showPercent`, `showStep` | `color` |
 | `treemap` | `decimals`, `showValue`, `showPercent` | `color` |
