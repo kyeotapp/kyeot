@@ -3774,6 +3774,646 @@
   }
  },
  {
+  "id": "service-status",
+  "title": "서비스 상태",
+  "bundle": "uptime",
+  "shape": "`services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]`",
+  "spec": {
+   "version": 1,
+   "id": "service-status",
+   "title": "서비스 상태",
+   "icon": "server.rack",
+   "blocks": [
+    {
+     "type": "refresh",
+     "data": "uptime",
+     "say": "서비스 상태를 지금 다시 확인해 줘",
+     "style": "icon"
+    },
+    {
+     "type": "status",
+     "showNote": true,
+     "items": {
+      "$data": "uptime.services"
+     }
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "items": [
+      {
+       "label": "정상",
+       "value": {
+        "$data": "uptime.up"
+       },
+       "unit": "곳"
+      },
+      {
+       "label": "7일 가동률",
+       "value": {
+        "$data": "uptime.uptime7d"
+       },
+       "unit": "%",
+       "decimals": 1
+      },
+      {
+       "label": "평균 응답",
+       "value": {
+        "$data": "uptime.avgMs"
+       },
+       "unit": "ms",
+       "decimals": 0
+      }
+     ]
+    },
+    {
+     "type": "timeline",
+     "title": "장애 기록",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "uptime.incidents"
+     }
+    },
+    {
+     "type": "line",
+     "title": "응답 시간",
+     "unit": "ms",
+     "decimals": 0,
+     "showLegend": true,
+     "showDots": false,
+     "labels": {
+      "$data": "uptime.ranges.0.labels"
+     },
+     "series": {
+      "$data": "uptime.ranges.0.series"
+     },
+     "ranges": {
+      "$data": "uptime.ranges"
+     },
+     "range": "hour"
+    },
+    {
+     "type": "status",
+     "title": "정해진 작업",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "uptime.jobs"
+     }
+    },
+    {
+     "type": "status",
+     "title": "인증서와 도메인",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "uptime.certs"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "확인할 주소 목록과 정상 기준(상태 코드, 응답 시간)을 먼저 물어보고 서비스 상태 탭을 채워 줘. 몇 분마다 확인할지 정해 루틴으로 돌려 줘. services 는 주소마다 하나, 정상이면 「정상」과 color ok, 느리면 「느림」과 color warn, 응답이 없으면 「응답 없음」과 color danger. 줄의 시트에는 주소, 상태와 코드, 지금 응답, p95, 7일 가동률과 DNS, 연결, TLS, 서버 처리 ms 를 쌓은 hbars. up 은 응답한 주소 수, avgMs 는 하루 평균. ranges 는 1시간, 하루, 주, 주소마다 선 하나. jobs 는 내가 알려 준 작업(백업, 루틴)이 끝날 때 남기는 기록으로 판단해 제때면 「끝남」 ok, 안 돌았으면 「안 돌았음」 danger. certs 는 인증서와 도메인 만료일, 30일 넘으면 ok, 30일 안 warn, 14일 안 danger. incidents 는 {time, title, subtitle, tone}. incidents, jobs, certs 는 없으면 빈 목록. 문제가 생기면 방에 알릴지 물어봐 줘. 비밀번호나 키는 받지 마",
+     "hideWhenData": "uptime"
+    }
+   ]
+  },
+  "value": {
+   "services": [
+    {
+     "label": "kyeot.app",
+     "state": "정상",
+     "color": "ok",
+     "note": "121ms, 1분 전",
+     "link": {
+      "title": "kyeot.app",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "주소",
+          "value": "kyeot.app"
+         },
+         {
+          "label": "상태",
+          "value": "정상 (200)"
+         },
+         {
+          "label": "지금 응답",
+          "value": "121ms"
+         },
+         {
+          "label": "p95 (하루)",
+          "value": "180ms"
+         },
+         {
+          "label": "7일 가동률",
+          "value": "100%"
+         }
+        ]
+       },
+       {
+        "type": "hbars",
+        "title": "지금 응답 나누기",
+        "unit": "ms",
+        "style": "stack",
+        "showPercent": false,
+        "items": [
+         {
+          "label": "DNS",
+          "value": 12,
+          "color": "blue"
+         },
+         {
+          "label": "연결",
+          "value": 20,
+          "color": "teal"
+         },
+         {
+          "label": "TLS",
+          "value": 31,
+          "color": "purple"
+         },
+         {
+          "label": "서버 처리",
+          "value": 58,
+          "color": "coral"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "label": "API 서버",
+     "state": "정상",
+     "color": "ok",
+     "note": "88ms, 1분 전",
+     "link": {
+      "title": "API 서버",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "주소",
+          "value": "api.example.com"
+         },
+         {
+          "label": "상태",
+          "value": "정상 (200)"
+         },
+         {
+          "label": "지금 응답",
+          "value": "88ms"
+         },
+         {
+          "label": "p95 (하루)",
+          "value": "140ms"
+         },
+         {
+          "label": "7일 가동률",
+          "value": "99.8%"
+         }
+        ]
+       },
+       {
+        "type": "hbars",
+        "title": "지금 응답 나누기",
+        "unit": "ms",
+        "style": "stack",
+        "showPercent": false,
+        "items": [
+         {
+          "label": "DNS",
+          "value": 9,
+          "color": "blue"
+         },
+         {
+          "label": "연결",
+          "value": 15,
+          "color": "teal"
+         },
+         {
+          "label": "TLS",
+          "value": 24,
+          "color": "purple"
+         },
+         {
+          "label": "서버 처리",
+          "value": 40,
+          "color": "coral"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "label": "블로그",
+     "state": "느림",
+     "color": "warn",
+     "note": "842ms, 1분 전",
+     "link": {
+      "title": "블로그",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "주소",
+          "value": "blog.example.com"
+         },
+         {
+          "label": "상태",
+          "value": "느림 (200)"
+         },
+         {
+          "label": "지금 응답",
+          "value": "842ms"
+         },
+         {
+          "label": "p95 (하루)",
+          "value": "910ms"
+         },
+         {
+          "label": "7일 가동률",
+          "value": "100%"
+         }
+        ]
+       },
+       {
+        "type": "hbars",
+        "title": "지금 응답 나누기",
+        "unit": "ms",
+        "style": "stack",
+        "showPercent": false,
+        "items": [
+         {
+          "label": "DNS",
+          "value": 18,
+          "color": "blue"
+         },
+         {
+          "label": "연결",
+          "value": 24,
+          "color": "teal"
+         },
+         {
+          "label": "TLS",
+          "value": 40,
+          "color": "purple"
+         },
+         {
+          "label": "서버 처리",
+          "value": 760,
+          "color": "coral"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "연결은 빠르고 서버 처리에서 늦어요. 오늘 11시부터 그래요",
+        "size": "sub"
+       }
+      ]
+     }
+    },
+    {
+     "label": "OTA 서버",
+     "state": "정상",
+     "color": "ok",
+     "note": "96ms, 1분 전",
+     "link": {
+      "title": "OTA 서버",
+      "sheet": [
+       {
+        "type": "keyvalue",
+        "items": [
+         {
+          "label": "주소",
+          "value": "ota.example.com"
+         },
+         {
+          "label": "상태",
+          "value": "정상 (200)"
+         },
+         {
+          "label": "지금 응답",
+          "value": "96ms"
+         },
+         {
+          "label": "p95 (하루)",
+          "value": "150ms"
+         },
+         {
+          "label": "7일 가동률",
+          "value": "99.9%"
+         }
+        ]
+       },
+       {
+        "type": "hbars",
+        "title": "지금 응답 나누기",
+        "unit": "ms",
+        "style": "stack",
+        "showPercent": false,
+        "items": [
+         {
+          "label": "DNS",
+          "value": 10,
+          "color": "blue"
+         },
+         {
+          "label": "연결",
+          "value": 18,
+          "color": "teal"
+         },
+         {
+          "label": "TLS",
+          "value": 27,
+          "color": "purple"
+         },
+         {
+          "label": "서버 처리",
+          "value": 41,
+          "color": "coral"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "up": 4,
+   "uptime7d": 99.9,
+   "avgMs": 184,
+   "incidents": [],
+   "ranges": [
+    {
+     "key": "hour",
+     "label": "1시간",
+     "labels": [
+      "13:00",
+      "13:10",
+      "13:20",
+      "13:30",
+      "13:40",
+      "13:50",
+      "14:00"
+     ],
+     "series": [
+      {
+       "name": "kyeot.app",
+       "values": [
+        118,
+        124,
+        115,
+        127,
+        121,
+        130,
+        121
+       ],
+       "color": "blue"
+      },
+      {
+       "name": "API 서버",
+       "values": [
+        86,
+        90,
+        84,
+        92,
+        87,
+        89,
+        88
+       ],
+       "color": "teal"
+      },
+      {
+       "name": "블로그",
+       "values": [
+        510,
+        550,
+        490,
+        600,
+        690,
+        770,
+        842
+       ],
+       "color": "purple"
+      },
+      {
+       "name": "OTA 서버",
+       "values": [
+        95,
+        99,
+        94,
+        97,
+        96,
+        98,
+        96
+       ],
+       "color": "coral"
+      }
+     ],
+     "head": {
+      "label": "1시간 평균 응답",
+      "value": 236,
+      "unit": "ms",
+      "change": ""
+     }
+    },
+    {
+     "key": "day",
+     "label": "하루",
+     "labels": [
+      "15:00",
+      "19:00",
+      "23:00",
+      "03:00",
+      "07:00",
+      "11:00",
+      "14:00"
+     ],
+     "series": [
+      {
+       "name": "kyeot.app",
+       "values": [
+        120,
+        118,
+        112,
+        110,
+        119,
+        125,
+        121
+       ],
+       "color": "blue"
+      },
+      {
+       "name": "API 서버",
+       "values": [
+        90,
+        87,
+        85,
+        84,
+        88,
+        91,
+        88
+       ],
+       "color": "teal"
+      },
+      {
+       "name": "블로그",
+       "values": [
+        240,
+        230,
+        215,
+        210,
+        250,
+        1050,
+        842
+       ],
+       "color": "purple"
+      },
+      {
+       "name": "OTA 서버",
+       "values": [
+        97,
+        95,
+        93,
+        92,
+        96,
+        99,
+        96
+       ],
+       "color": "coral"
+      }
+     ],
+     "head": {
+      "label": "하루 평균 응답",
+      "value": 184,
+      "unit": "ms",
+      "change": ""
+     }
+    },
+    {
+     "key": "week",
+     "label": "주",
+     "labels": [
+      "11/27",
+      "11/28",
+      "11/29",
+      "11/30",
+      "12/1",
+      "12/2",
+      "12/3"
+     ],
+     "series": [
+      {
+       "name": "kyeot.app",
+       "values": [
+        119,
+        122,
+        118,
+        120,
+        123,
+        117,
+        121
+       ],
+       "color": "blue"
+      },
+      {
+       "name": "API 서버",
+       "values": [
+        88,
+        86,
+        89,
+        87,
+        90,
+        88,
+        88
+       ],
+       "color": "teal"
+      },
+      {
+       "name": "블로그",
+       "values": [
+        230,
+        225,
+        240,
+        235,
+        228,
+        232,
+        434
+       ],
+       "color": "purple"
+      },
+      {
+       "name": "OTA 서버",
+       "values": [
+        96,
+        95,
+        97,
+        94,
+        96,
+        95,
+        96
+       ],
+       "color": "coral"
+      }
+     ],
+     "head": {
+      "label": "주 평균 응답",
+      "value": 141,
+      "unit": "ms",
+      "change": ""
+     }
+    }
+   ],
+   "jobs": [
+    {
+     "label": "밤 백업",
+     "state": "끝남",
+     "color": "ok",
+     "note": "오늘 03:00, 4분"
+    },
+    {
+     "label": "모카 아침 루틴",
+     "state": "끝남",
+     "color": "ok",
+     "note": "오늘 09:00"
+    },
+    {
+     "label": "로그 정리",
+     "state": "끝남",
+     "color": "ok",
+     "note": "오늘 04:00"
+    }
+   ],
+   "certs": [
+    {
+     "label": "kyeot.app 인증서",
+     "state": "64일 남음",
+     "color": "ok",
+     "note": "2월 5일까지"
+    },
+    {
+     "label": "api 인증서",
+     "state": "41일 남음",
+     "color": "ok",
+     "note": "1월 13일까지"
+    },
+    {
+     "label": "kyeot.app 도메인",
+     "state": "287일 남음",
+     "color": "ok",
+     "note": "2027년 9월 16일"
+    }
+   ]
+  }
+ },
+ {
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
