@@ -51,6 +51,7 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 	if _, ok := cat.Components[typ]; !ok {
 		return
 	}
+	hide := strings.TrimSpace(string(b["hideWhenEmpty"])) == "true"
 	for key, v := range b {
 		p, ok := propOf(typ, key)
 		if !ok {
@@ -58,6 +59,9 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		}
 		if path, ok := refIn(v, name); ok {
 			if path = at(path); path != "" {
+				if got, msg := resolve(value, path); hide && msg == "" && got == nil {
+					continue // null in a block that hides when empty means no value yet
+				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
 					add(path, msg)
 				}

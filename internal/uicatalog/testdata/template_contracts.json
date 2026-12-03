@@ -2203,7 +2203,8 @@
       "$data": "apps.rating.prev"
      },
      "compareLabel": "지난주",
-     "better": "up"
+     "better": "up",
+     "hideWhenEmpty": true
     },
     {
      "type": "list",

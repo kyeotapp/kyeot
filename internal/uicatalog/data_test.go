@@ -204,3 +204,18 @@ func TestDataWarningsLinksThroughData(t *testing.T) {
 		}
 	}
 }
+
+func TestDataWarningsNullHidesQuietly(t *testing.T) {
+	quiet := `{"version":1,"id":"x","title":"t","blocks":[{"type":"stat","label":"Rating","value":{"$data":"apps.rating.average"},"hideWhenEmpty":true}]}`
+	loud := `{"version":1,"id":"x","title":"t","blocks":[{"type":"stat","label":"Rating","value":{"$data":"apps.rating.average"}}]}`
+	null := map[string]any{"rating": map[string]any{"average": nil}}
+	if w := warn([]byte(quiet), "apps", null); len(w) != 0 {
+		t.Fatalf("null in a hideWhenEmpty block warned: %v", w)
+	}
+	if w := warn([]byte(loud), "apps", null); len(w) == 0 {
+		t.Fatal("null in a block that does not hide must still warn")
+	}
+	if w := warn([]byte(quiet), "apps", map[string]any{"rating": map[string]any{"avg": 4.5}}); len(w) == 0 {
+		t.Fatal("a misspelt key must still warn even when the block hides")
+	}
+}
