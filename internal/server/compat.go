@@ -52,4 +52,5 @@ var Features = []string{
 	"agent.rename",         // PUT /api/agents/{id}/name {name}: owner renames an agent (same rules as create, 32 chars). Agent hello never overwrites it
 	"tasks.quiet",          // POST /api/tasks {quiet:true}: a task no list, screen or push shows (task.start quiet for the agent). It surfaces if the agent asks for approval
 	"people.avatar",        // person picture: PATCH /api/me {avatar: ""|color:<name>|photo}, avatar of Me, Member, Invitee, GET /api/rooms/{id}/people {owner, members}
+	"agents.restore",       // GET /api/agents/removed [{agent fields, removedAt, purgeAt, tasks, local}], POST /api/agents/{id}/restore {agent, local | code, expiresAt}. Kept 30 days after unlink, then purged
 }

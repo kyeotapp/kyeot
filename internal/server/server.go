@@ -403,6 +403,7 @@ func readBody(r *http.Request, fields ...string) (map[string]string, error) {
 
 func (s *Server) routes() {
 	s.agentRoutes()
+	s.removedRoutes()
 	s.taskRoutes()
 	s.routineRoutes()
 	s.roomListRoutes()

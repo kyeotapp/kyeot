@@ -273,6 +273,11 @@ func (h *hub) RestoreAgent(ownerID, agentID string) (protocol.Agent, string, err
 			}
 		}
 	}
+	if tasks, err := h.store.Tasks(ownerID, agentID); err == nil { // the app dropped them on agent.removed
+		for _, t := range tasks {
+			h.toClients(ownerID, protocol.ClientMessage{Type: "task", Task: &t})
+		}
+	}
 	return a, token, nil
 }
 

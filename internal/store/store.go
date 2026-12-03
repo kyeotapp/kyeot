@@ -573,13 +573,13 @@ func (s *Store) UnlinkAgent(agentID string) error {
 	return err
 }
 
-// RestoreAgent brings an unlinked agent of that owner back with a new token. ErrNotFound if it is not that owner's unlinked agent.
+// RestoreAgent brings an unlinked agent of that owner back with a new token. ErrNotFound if it is not that owner's unlinked agent or the owner is revoked.
 func (s *Store) RestoreAgent(ownerID, agentID string) (string, error) {
 	buf := make([]byte, 32)
 	rand.Read(buf)
 	token := base64.RawURLEncoding.EncodeToString(buf)
 	res, err := s.db.Exec(`UPDATE agents SET removed_at = NULL, state = 'offline', token_hash = ?
-		WHERE id = ? AND owner_id = ? AND removed_at IS NOT NULL`, hashToken(token), agentID, ownerID)
+		WHERE id = ? AND owner_id = ? AND removed_at IS NOT NULL AND `+liveOwner, hashToken(token), agentID, ownerID)
 	if err != nil {
 		return "", err
 	}
