@@ -14,7 +14,7 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | Person avatar (`owners.avatar`: empty, `color:<name>`, photo) | Value check `store.PersonAvatarOK`, color names `store.PersonColors` (keep equal to the app's `personColors`). The room owner's avatar is not sent in the WebSocket `room`; only via `GET /api/rooms/{id}/people` |
 | HTTP routes | `routes` in `internal/server/server.go` |
 | Access log (`KYEOT_ACCESS_LOG`, off by default) | `internal/server/accesslog.go`. Who a request belongs to is set by `noteOwner` in `ownerOf` and `serveAgent`. Paths with a secret segment are masked in `logPath` |
-| Tables | `schema` in `internal/store/store.go` |
+| Tables | `schema` in `internal/store/schema.go` |
 | Phone notifications (APNs), `/api/devices` | `internal/push/push.go` sends; `notify` in `internal/server/push.go` decides when. Setup in `docs/push.md` |
 | Test agent behavior | `internal/fakeagent/fakeagent.go` |
 | Sensor templates (network, disk, system) | `internal/sensor/*`. The server runs them itself via `Options.SensorDir` (`internal/server/sensors.go`). Turn off with `KYEOT_SENSORS=off`. The source of truth for aggregation rules is `integrations/hermes/examples/netwatch/netwatch_deck.py`; `TestSameAsPythonOriginal` checks they match (excluding the `$text` key table). Display text: Korean fields stay for old apps, and per-path keys ride in `$text` at the top of the bundle (`internal/sensor/text`, Korean baseline `text/testdata/ko.json`) |

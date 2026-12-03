@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,7 +62,14 @@ func dataFixFingerprint(t *testing.T) string {
 	t.Helper()
 	fset := token.NewFileSet()
 	found := map[string]*ast.FuncDecl{}
-	for _, name := range []string{"store.go", "uploads.go"} {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
