@@ -254,14 +254,110 @@ func TestLocalHermesReconnectAfterUnlink(t *testing.T) {
 	f := setFakeLocal(t, srv)
 	_, out := localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
 	first := out["agentId"].(string)
-	<-f.started
+	oldToken := <-f.started
+	task, err := srv.store.CreateTask(store.Owner, first, "Old talk", store.NewTask{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv.hub.UnlinkAgent(store.Owner, first)
 	if _, st := localCall(t, srv, "GET", "/api/local-hermes", testOwner); st["connected"] != false {
 		t.Fatalf("unlinked agent shown as connected: %v", st)
 	}
-	_, out = localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
-	if id, _ := out["agentId"].(string); id == "" || id == first || agentCount(t, srv) != 1 {
-		t.Fatalf("explicit connect after unlink should make a fresh agent: %v", out)
+	code, out := localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
+	if id, _ := out["agentId"].(string); code != 200 || id != first || agentCount(t, srv) != 1 {
+		t.Fatalf("explicit connect after unlink should bring the same agent back: %d %v", code, out)
+	}
+	if removed, err := srv.store.AgentRemoved(first); err != nil || removed {
+		t.Fatalf("removed_at should be cleared: %v %v", removed, err)
+	}
+	tasks, err := srv.store.Tasks(store.Owner, first)
+	if err != nil || len(tasks) != 1 || tasks[0].ID != task.ID {
+		t.Fatalf("old task should follow the agent: %v %v", tasks, err)
+	}
+	if _, err := srv.store.AgentByToken(oldToken); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("old token must stay invalid: %v", err)
+	}
+	newToken := <-f.started
+	if a, err := srv.store.AgentByToken(newToken); err != nil || a.ID != first || newToken == oldToken {
+		t.Fatalf("new token should work: %v", err)
+	}
+	if b, _ := os.ReadFile(f.path); strings.TrimSpace(string(b)) != first {
+		t.Fatalf("id file should keep the same id: %q", b)
+	}
+}
+
+func TestLocalHermesRestoreNotifiesApp(t *testing.T) {
+	srv := newLocal(t)
+	f := setFakeLocal(t, srv)
+	_, out := localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
+	first := out["agentId"].(string)
+	<-f.started
+	srv.hub.UnlinkAgent(store.Owner, first)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/client?token="+testOwner, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
+	for {
+		_, raw, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("no agent notice on restore: %v", err)
+		}
+		var m struct {
+			Type  string `json:"type"`
+			Agent *struct {
+				ID string `json:"id"`
+			} `json:"agent"`
+		}
+		json.Unmarshal(raw, &m)
+		if m.Type == "agent" && m.Agent != nil && m.Agent.ID == first {
+			break
+		}
+	}
+}
+
+func TestLocalHermesRestoreOnlySameOwner(t *testing.T) {
+	srv := newLocal(t)
+	f := setFakeLocal(t, srv)
+	ownerB, _, err := srv.store.CreateOwner("B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := srv.store.CreateAgent(ownerB, "Theirs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.store.UnlinkAgent(other.ID)
+	os.WriteFile(f.path, []byte(other.ID+"\n"), 0o600)
+	_, out := localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
+	if id, _ := out["agentId"].(string); id == "" || id == other.ID {
+		t.Fatalf("another owner's agent must not be restored: %v", out)
+	}
+	if removed, _ := srv.store.AgentRemoved(other.ID); !removed {
+		t.Fatal("another owner's agent came back")
+	}
+}
+
+func TestLocalHermesResumeDoesNotRestore(t *testing.T) {
+	srv := newLocal(t)
+	f := setFakeLocal(t, srv)
+	_, out := localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
+	first := out["agentId"].(string)
+	<-f.started
+	srv.hub.UnlinkAgent(store.Owner, first)
+	if _, err := srv.ResumeLocalHermes(); !errors.Is(err, ErrLocalAgentUnlinked) {
+		t.Fatalf("resume: %v", err)
+	}
+	if removed, err := srv.store.AgentRemoved(first); err != nil || !removed {
+		t.Fatalf("restart must not bring an unlinked agent back: %v %v", removed, err)
+	}
+	if len(f.started) != 0 || agentCount(t, srv) != 0 {
+		t.Fatal("nothing should attach at restart")
 	}
 }
 

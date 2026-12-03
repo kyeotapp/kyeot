@@ -49,6 +49,19 @@ func (s *Server) LocalAgent(name, idPath string) (string, error) {
 	return token, nil
 }
 
+// restoreLocalAgent brings back the unlinked agent named in idPath. Only after the user pressed connect. ErrNotFound if it is not the owner's.
+func (s *Server) restoreLocalAgent(idPath string) (string, error) {
+	id, err := s.localAgentID(idPath)
+	if err != nil {
+		return "", err
+	}
+	if id == "" {
+		return "", store.ErrNotFound
+	}
+	_, token, err := s.hub.RestoreAgent(s.store.OwnerID(), id)
+	return token, err
+}
+
 // localAgentID reads the agent id from the file. "" if absent. If it holds an old-version token, rewrites it as the id.
 func (s *Server) localAgentID(path string) (string, error) {
 	fi, err := os.Lstat(path)

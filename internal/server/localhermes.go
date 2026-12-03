@@ -11,6 +11,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/kyeotapp/kyeot/internal/store"
 )
 
 // LocalHermes is used to attach one Hermes (one profile) on the same computer after user consent.
@@ -200,11 +202,14 @@ func (s *Server) ConnectLocalHermes(ctx context.Context, profile string) (agentI
 		return "", pr, nil
 	}
 	token, err := s.LocalAgent(p.Name, p.IDPath)
-	if errors.Is(err, ErrLocalAgentUnlinked) { // pressing again after an unlink attaches anew
-		if err := os.Remove(p.IDPath); err != nil {
-			return "", "", err
+	if errors.Is(err, ErrLocalAgentUnlinked) { // pressing again after an unlink brings the same agent back
+		token, err = s.restoreLocalAgent(p.IDPath)
+		if errors.Is(err, store.ErrNotFound) { // not this owner's: attach anew
+			if err := os.Remove(p.IDPath); err != nil {
+				return "", "", err
+			}
+			token, err = s.LocalAgent(p.Name, p.IDPath)
 		}
-		token, err = s.LocalAgent(p.Name, p.IDPath)
 	}
 	if err != nil {
 		return "", "", err

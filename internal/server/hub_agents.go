@@ -248,6 +248,34 @@ func (h *hub) CreateAgent(ownerID, name string) (protocol.Agent, string, error) 
 	return a, token, err
 }
 
+// RestoreAgent brings an unlinked agent back with its tasks and rooms, and notifies open screens like CreateAgent.
+func (h *hub) RestoreAgent(ownerID, agentID string) (protocol.Agent, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if n, err := h.store.AgentCount(ownerID); err != nil {
+		return protocol.Agent{}, "", err
+	} else if n >= maxAgents {
+		return protocol.Agent{}, "", reject(http.StatusConflict, fmt.Sprintf("에이전트는 %d개까지 만들 수 있어요", maxAgents))
+	}
+	token, err := h.store.RestoreAgent(ownerID, agentID)
+	if err != nil {
+		return protocol.Agent{}, "", err
+	}
+	a, err := h.store.Agent(agentID)
+	if err != nil {
+		return protocol.Agent{}, "", err
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "agent", Agent: &a})
+	if rooms, err := h.store.Rooms(ownerID); err == nil {
+		for _, r := range rooms {
+			if r.AgentID == agentID && !r.Shared {
+				h.toRoom(ownerID, r)
+			}
+		}
+	}
+	return a, token, nil
+}
+
 // RotateAgentToken issues a new agent token and drops connections made with the old one.
 func (h *hub) RotateAgentToken(ownerID, agentID string) (string, error) {
 	h.mu.Lock()
