@@ -142,7 +142,7 @@ func (s *Server) memberRoutes() {
 	// an invited user deletes their own account; posts in others' rooms stay as a departed user's
 	m.HandleFunc("DELETE /api/me", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		if owner == s.store.OwnerID() {
-			return reject(http.StatusForbidden, "서버 주인 계정은 앱에서 지울 수 없어요. 서버 컴퓨터에서 kyeot uninstall --purge 로 지워 주세요")
+			return reject(http.StatusForbidden, "서버 소유자 계정은 앱에서 지울 수 없어요. 서버 컴퓨터에서 kyeot uninstall --purge 로 지워 주세요")
 		}
 		d, err := s.hub.DeleteOwner(owner)
 		if errors.Is(err, store.ErrNotFound) {

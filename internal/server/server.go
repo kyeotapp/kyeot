@@ -138,7 +138,7 @@ func New(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	if demoted, err := st.Reclaim(opts.OwnerToken, cmp.Or(hostName(), "주인")); err != nil {
+	if demoted, err := st.Reclaim(opts.OwnerToken, cmp.Or(hostName(), "소유자")); err != nil {
 		st.Close()
 		return nil, err
 	} else if demoted != "" {

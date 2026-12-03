@@ -219,7 +219,7 @@ func showPair(w io.Writer, server, token, listen string) error {
 			fmt.Fprintf(w, tr("주의: 서버가 이 기기 안(%s)에서만 받고 있어 폰이 닿지 않는다. KYEOT_ADDR=0.0.0.0:%s 로 띄워야 한다.\n"), listen, port)
 		}
 	}
-	fmt.Fprintln(w, tr("위 QR 과 토큰은 이 서버의 주인 키예요. 다른 사람에게 보여 주지 마세요."))
+	fmt.Fprintln(w, tr("위 QR 과 토큰은 이 서버의 소유자 키예요. 다른 사람에게 보여 주지 마세요."))
 	return nil
 }
 
@@ -228,6 +228,6 @@ func handedOverNote(w io.Writer, handedTo string) bool {
 	if handedTo == "" {
 		return false
 	}
-	fmt.Fprintf(w, tr("주인 권한이 %s에게 넘어가 있어요. 넘긴 뒤라 이 토큰으로는 들어갈 수 없어요. 새로 주인이 되려면 kyeot pair --rotate\n"), handedTo)
+	fmt.Fprintf(w, tr("소유자 권한이 %s에게 넘어가 있어요. 넘긴 뒤라 이 토큰으로는 들어갈 수 없어요. 새로 소유자가 되려면 kyeot pair --rotate\n"), handedTo)
 	return true
 }

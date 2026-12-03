@@ -154,7 +154,7 @@ func confirm(in io.Reader, out io.Writer, question string) bool {
 // rotateFlow is the flow of kyeot pair --rotate / --rotate-uploads. restart restarts the server service and returns false if none is registered.
 // handedTo is the current owner's name if ownership was handed over in the app. Then --rotate asks once regardless of --yes.
 func rotateFlow(token, uploads, yes bool, handedTo string, in io.Reader, out io.Writer, restart func(io.Writer) (bool, error)) error {
-	if token && handedTo != "" && !confirm(in, out, fmt.Sprintf("주인 권한이 %[1]s에게 넘어가 있어요. 새 토큰을 만들면 이 컴퓨터에 새 주인 계정이 생기고 %[1]s은(는) 관리자가 돼요. 계속할까요?", handedTo)) {
+	if token && handedTo != "" && !confirm(in, out, fmt.Sprintf("소유자 권한이 %[1]s에게 넘어가 있어요. 새 토큰을 만들면 이 컴퓨터에 새 소유자 계정이 생기고 %[1]s은(는) 관리자가 돼요. 계속할까요?", handedTo)) {
 		return errors.New("그만뒀다")
 	}
 	if uploads {

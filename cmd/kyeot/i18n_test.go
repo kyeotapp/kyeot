@@ -164,7 +164,7 @@ func TestShowPairKoreanUnchanged(t *testing.T) {
   서버 주소     http://192.0.2.1:7700
   소유자 토큰   fake-owner-token-0000
 주의: 서버가 이 기기 안(127.0.0.1:7700)에서만 받고 있어 폰이 닿지 않는다. KYEOT_ADDR=0.0.0.0:7700 로 띄워야 한다.
-위 QR 과 토큰은 이 서버의 주인 키예요. 다른 사람에게 보여 주지 마세요.
+위 QR 과 토큰은 이 서버의 소유자 키예요. 다른 사람에게 보여 주지 마세요.
 `
 	if after != want {
 		t.Fatalf("Korean output changed:\n%q\nwant:\n%q", after, want)

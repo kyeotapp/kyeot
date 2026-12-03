@@ -21,7 +21,7 @@ var ErrLocalAgentUnlinked = errors.New("사용자가 연결을 해제한 에이�
 // If it holds a token left by an older version, it is rewritten as that agent's id.
 func (s *Server) LocalAgent(name, idPath string) (string, error) {
 	if s.store.HandedOver() { // this computer's account is not the owner (after handover, before rotate)
-		return "", fmt.Errorf("%w: 주인 권한이 넘어간 서버라 이 컴퓨터의 Hermes 를 붙이지 않는다", ErrLocalAgentUnlinked)
+		return "", fmt.Errorf("%w: 소유자 권한이 넘어간 서버라 이 컴퓨터의 Hermes 를 붙이지 않는다", ErrLocalAgentUnlinked)
 	}
 	id, err := s.localAgentID(idPath)
 	if err != nil {

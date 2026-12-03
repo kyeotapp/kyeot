@@ -185,7 +185,7 @@ func TestRotateAsksAfterHandOver(t *testing.T) {
 	if b, _ := os.ReadFile(tf); strings.TrimSpace(string(b)) != token {
 		t.Fatal("the token changed although cancelled")
 	}
-	mustContain(t, out.String(), "주인 권한이 Alice에게 넘어가 있어요", "새 주인 계정이 생기고 Alice은(는) 관리자가 돼요")
+	mustContain(t, out.String(), "소유자 권한이 Alice에게 넘어가 있어요", "새 소유자 계정이 생기고 Alice은(는) 관리자가 돼요")
 	out.Reset()
 	if err := rotateFlow(true, false, false, "Alice", strings.NewReader("y\n"), &out, noRestart); err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestPairNoteAfterHandOver(t *testing.T) {
 	if !handedOverNote(&out, "Alice") {
 		t.Fatal("true after handing over")
 	}
-	mustContain(t, out.String(), "주인 권한이 Alice에게 넘어가 있어요", "kyeot pair --rotate")
+	mustContain(t, out.String(), "소유자 권한이 Alice에게 넘어가 있어요", "kyeot pair --rotate")
 	out.Reset()
 	t.Setenv("KYEOT_LANG", "en")
 	handedOverNote(&out, "Jisu")

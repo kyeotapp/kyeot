@@ -83,7 +83,7 @@ var en = map[string]string{
 	"  소유자 토큰  ":  "  Owner token  ",
 	"(터미널이 아니라 가렸어요. 터미널에서 kyeot pair 로 확인하세요)":                                "(hidden because this is not a terminal; run kyeot pair in a terminal to see it)",
 	"주의: 서버가 이 기기 안(%s)에서만 받고 있어 폰이 닿지 않는다. KYEOT_ADDR=0.0.0.0:%s 로 띄워야 한다.\n": "Note: the server only listens inside this computer (%s), so the phone can't reach it. Start it with KYEOT_ADDR=0.0.0.0:%s.\n",
-	"위 QR 과 토큰은 이 서버의 주인 키예요. 다른 사람에게 보여 주지 마세요.":                              "The QR above and this token are the owner key to this server. Don't show them to anyone else.",
+	"위 QR 과 토큰은 이 서버의 소유자 키예요. 다른 사람에게 보여 주지 마세요.":                             "The QR above and this token are the owner key to this server. Don't show them to anyone else.",
 
 	// kyeot service
 	"쓰는 법: kyeot service install | uninstall | restart | status": "usage: kyeot service install | uninstall | restart | status",
@@ -114,7 +114,7 @@ var en = map[string]string{
 	"서비스를 멈추지 못했다: %s. 로그아웃하거나 재부팅하면 멈춘다\n": "Couldn't stop the service: %s. It stops when you log out or restart\n",
 	"등록 파일은 지웠다:":   "Deleted the registration file:",
 	"서비스를 멈추고 지웠다:": "Stopped and removed the service:",
-	"주인 권한이 %s에게 넘어가 있어요. 넘긴 뒤라 이 토큰으로는 들어갈 수 없어요. 새로 주인이 되려면 kyeot pair --rotate\n": "The owner role was handed over to %s, so this token no longer signs anyone in. To become the owner again: kyeot pair --rotate\n",
+	"소유자 권한이 %s에게 넘어가 있어요. 넘긴 뒤라 이 토큰으로는 들어갈 수 없어요. 새로 소유자가 되려면 kyeot pair --rotate\n": "The owner role was handed over to %s, so this token no longer signs anyone in. To become the owner again: kyeot pair --rotate\n",
 	// kyeot update
 	"쓰는 법: kyeot update [--check]": "usage: kyeot update [--check]",
 	"곁 서버는 지금 맥과 리눅스에서만 돈다":        "The Kyeot server runs only on macOS and Linux for now",

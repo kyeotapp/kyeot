@@ -274,7 +274,7 @@ func askPurge(others []otherUser, in io.Reader, out io.Writer) string {
 // purgeMine, after stopping the service, deletes only the computer owner's records. Other people's records and the DB are kept.
 func purgeMine(p uninstallPlan, info hostInfo) (removed, notes []string, err error) {
 	if info.handedTo != "" { // already handed over, so this computer has no account. The current owner's records stay
-		notes = append(notes, fmt.Sprintf("주인 권한이 %s에게 넘어가 있어 이 컴퓨터의 계정이 따로 없어요. 기록은 모두 남겨 뒀어요.", info.handedTo))
+		notes = append(notes, fmt.Sprintf("소유자 권한이 %s에게 넘어가 있어 이 컴퓨터의 계정이 따로 없어요. 기록은 모두 남겨 뒀어요.", info.handedTo))
 	} else if len(existing([]string{p.dbPath})) > 0 {
 		st, err := store.Open(p.dbPath)
 		if err != nil {

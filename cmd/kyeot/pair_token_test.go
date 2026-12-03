@@ -63,7 +63,7 @@ func TestShowPairPrintsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := b.String()
-	mustContain(t, out, "소유자 토큰   "+fakeToken, "위 QR 과 토큰은 이 서버의 주인 키예요")
+	mustContain(t, out, "소유자 토큰   "+fakeToken, "위 QR 과 토큰은 이 서버의 소유자 키예요")
 	if strings.Contains(out, "이 QR 에는") {
 		t.Error("the old warning sentence remains")
 	}
