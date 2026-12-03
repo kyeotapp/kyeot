@@ -187,6 +187,17 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 		}
 	case "link":
 		return checkLink(v)
+	case "object":
+		var o map[string]json.RawMessage
+		if json.Unmarshal(v, &o) != nil || o == nil {
+			return fmt.Errorf("%v 를 가진 객체여야 한다", p.Fields)
+		}
+		for k, x := range o {
+			var s string
+			if !slices.Contains(p.Fields, k) || isNull(x) || json.Unmarshal(x, &s) != nil || utf8.RuneCountInString(s) > 80 {
+				return fmt.Errorf("%v 만 쓰고 각각 80자 이하 글이어야 한다", p.Fields)
+			}
+		}
 	case "items":
 		var a []json.RawMessage
 		if json.Unmarshal(v, &a) != nil || len(a) > 500 {
@@ -388,6 +399,7 @@ func checkAlert(v json.RawMessage) error {
 var rangeLists = map[string][]string{
 	"labels": nil,
 	"series": {"name", "values", "color"},
+	"marks":  {"series", "index", "filled"},
 	"items":  {"label", "value", "color", "link"},
 	"stats":  {"label", "value", "unit"},
 }

@@ -237,6 +237,8 @@ func (p Part) SampleValue(name string) json.RawMessage {
 		v = map[string]string{"to": cat.Links.Targets[0]}
 	case "items":
 		v = sampleItems(s.p.Fields)
+	case "object":
+		v = map[string]string{s.p.Fields[0]: "예시"}
 	}
 	out, _ := json.Marshal(v)
 	return out
