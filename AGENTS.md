@@ -26,7 +26,7 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | Test helpers (start a server, wait on the screen side) | `internal/decktest/decktest.go` |
 | Component catalog (components, props, limits) | `internal/uicatalog/catalog.json` is the source. The app holds a copy |
 | Layout validation, starter screens for new agents | `Validate`, `Starters` in `internal/uicatalog/uicatalog.go` |
-| Screen storage, tab layout, `ui.*` handling, `/ui/catalog` and `/api/agents/{id}/ui*` | `internal/server/ui.go`. Ownership check lives only in `ownedUI` |
+| Screen storage, tab layout, `ui.*` handling, `/ui/catalog` and `/api/agents/{id}/ui*` | `internal/server/ui.go`, routes in `ui_routes.go`. Ownership check lives only in `ownedUI` |
 | Data bundle checks (name, blocking `deck`, size, count) | `putData` in `internal/server/ui.go`. Limits are catalog `limits.maxDataBytes`, `maxDataBundles` |
 | Bundle shape warnings | `DataWarnings` in `internal/uicatalog/data.go` |
 | Template bundle shape tables (`docs/agent-ui.md`, `SKILL.md`) and `internal/uicatalog/testdata/template_contracts.json` | Generated. Do not edit by hand |

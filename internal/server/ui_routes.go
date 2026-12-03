@@ -1,0 +1,192 @@
+package server
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+
+	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/uicatalog"
+)
+
+func (s *Server) uiRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /ui/catalog", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(uicatalog.Raw)
+	})
+
+	m.HandleFunc("GET /api/agents/{id}/ui", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		state, err := s.hub.UI(owner, r.PathValue("id"))
+		if err == nil {
+			writeJSON(w, http.StatusOK, state)
+		}
+		return err
+	}))
+
+	m.HandleFunc("POST /api/agents/{id}/ui/screens", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 70<<10))
+		if err != nil {
+			return reject(http.StatusBadRequest, "body too large")
+		}
+		note, err := s.hub.PutScreen(owner, r.PathValue("id"), raw, r.URL.Query().Get("place"))
+		if err != nil {
+			return err
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "note": note})
+		return nil
+	}))
+
+	m.HandleFunc("DELETE /api/agents/{id}/ui/screens/{sid}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		if err := s.hub.RemoveScreen(owner, r.PathValue("id"), r.PathValue("sid")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("DELETE /api/agents/{id}/ui/data/{name}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		if err := s.hub.RemoveData(owner, r.PathValue("id"), r.PathValue("name")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("PUT /api/agents/{id}/ui/hidden", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Hidden []string `json:"hidden"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil || b.Hidden == nil {
+			return reject(http.StatusBadRequest, "hidden is required")
+		}
+		if err := s.hub.SetHidden(owner, r.PathValue("id"), b.Hidden); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("PUT /api/agents/{id}/ui/order", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Order []string `json:"order"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil || b.Order == nil {
+			return reject(http.StatusBadRequest, "order is required")
+		}
+		if err := s.hub.SetOffOrder(owner, r.PathValue("id"), b.Order); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("PUT /api/agents/{id}/ui/locked", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Locked []string `json:"locked"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil || b.Locked == nil {
+			return reject(http.StatusBadRequest, "locked is required")
+		}
+		if err := s.hub.SetLocked(owner, r.PathValue("id"), b.Locked); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("PUT /api/agents/{id}/ui/tabs", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Tabs []string `json:"tabs"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil || b.Tabs == nil {
+			return reject(http.StatusBadRequest, "tabs is required")
+		}
+		if err := s.hub.SetTabs(owner, r.PathValue("id"), b.Tabs); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("GET /api/agents/{id}/ui/parts", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		rows, err := s.hub.Parts(owner, r.PathValue("id"))
+		if err == nil {
+			writeJSON(w, http.StatusOK, rows)
+		}
+		return err
+	}))
+
+	m.HandleFunc("DELETE /api/agents/{id}/ui/parts/{pid}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		if err := s.hub.RemovePart(owner, r.PathValue("id"), r.PathValue("pid")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("GET /api/agents/{id}/ui/parts/{pid}/versions", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		rows, err := s.hub.PartVersions(owner, r.PathValue("id"), r.PathValue("pid"))
+		if err == nil {
+			writeJSON(w, http.StatusOK, versionList(rows))
+		}
+		return err
+	}))
+
+	m.HandleFunc("POST /api/agents/{id}/ui/parts/{pid}/revert", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Version int `json:"version"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&b) != nil || b.Version < 1 {
+			return reject(http.StatusBadRequest, "version is required")
+		}
+		if err := s.hub.RevertPart(owner, r.PathValue("id"), r.PathValue("pid"), b.Version); err != nil {
+			return err
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return nil
+	}))
+
+	m.HandleFunc("GET /api/agents/{id}/ui/parts/{pid}/preview", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		blocks, err := s.hub.PartPreview(owner, r.PathValue("id"), r.PathValue("pid"))
+		if err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"blocks": blocks})
+		}
+		return err
+	}))
+
+	m.HandleFunc("GET /api/agents/{id}/ui/screens/{sid}/versions", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		rows, err := s.hub.ScreenVersions(owner, r.PathValue("id"), r.PathValue("sid"))
+		if err == nil {
+			writeJSON(w, http.StatusOK, versionList(rows))
+		}
+		return err
+	}))
+
+	m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/revert", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Version int `json:"version"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&b) != nil || b.Version < 1 {
+			return reject(http.StatusBadRequest, "version is required")
+		}
+		if err := s.hub.RevertScreen(owner, r.PathValue("id"), r.PathValue("sid"), b.Version); err != nil {
+			return err
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return nil
+	}))
+}
+
+type version struct {
+	Version   int             `json:"version"`
+	CreatedAt int64           `json:"createdAt"`
+	Spec      json.RawMessage `json:"spec"`
+}
+
+func versionList(rows []store.ScreenRow) []version {
+	out := make([]version, len(rows))
+	for i, row := range rows {
+		out[i] = version{row.Version, row.UpdatedAt, row.Spec}
+	}
+	return out
+}
