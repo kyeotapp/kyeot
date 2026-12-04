@@ -4568,7 +4568,7 @@
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
-  "shape": "`picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[{label,value}]`, `topics[{key,label,picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
+  "shape": "`picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[{label,value}]`, `topics[{key,label,picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
   "spec": {
    "version": 1,
    "id": "reading",
@@ -4661,7 +4661,8 @@
         "label": "저장하기",
         "say": "이 글 저장해 줘",
         "quiet": true,
-        "kind": "primary"
+        "kind": "primary",
+        "undo": "방금 저장한 글 취소해 줘"
        },
        {
         "type": "button",
@@ -4694,7 +4695,8 @@
         "label": "저장하기",
         "say": "이 글 저장해 줘",
         "quiet": true,
-        "kind": "primary"
+        "kind": "primary",
+        "undo": "방금 저장한 글 취소해 줘"
        },
        {
         "type": "button",
@@ -4727,7 +4729,8 @@
         "label": "저장하기",
         "say": "이 글 저장해 줘",
         "quiet": true,
-        "kind": "primary"
+        "kind": "primary",
+        "undo": "방금 저장한 글 취소해 줘"
        },
        {
         "type": "button",
@@ -4863,7 +4866,8 @@
           "label": "저장하기",
           "say": "이 글 저장해 줘",
           "quiet": true,
-          "kind": "primary"
+          "kind": "primary",
+          "undo": "방금 저장한 글 취소해 줘"
          },
          {
           "type": "button",
@@ -4896,7 +4900,8 @@
           "label": "저장하기",
           "say": "이 글 저장해 줘",
           "quiet": true,
-          "kind": "primary"
+          "kind": "primary",
+          "undo": "방금 저장한 글 취소해 줘"
          },
          {
           "type": "button",
@@ -4929,7 +4934,8 @@
           "label": "저장하기",
           "say": "이 글 저장해 줘",
           "quiet": true,
-          "kind": "primary"
+          "kind": "primary",
+          "undo": "방금 저장한 글 취소해 줘"
          },
          {
           "type": "button",
@@ -5043,7 +5049,8 @@
           "label": "저장하기",
           "say": "이 글 저장해 줘",
           "quiet": true,
-          "kind": "primary"
+          "kind": "primary",
+          "undo": "방금 저장한 글 취소해 줘"
          },
          {
           "type": "button",
@@ -5111,7 +5118,8 @@
           "label": "저장하기",
           "say": "이 글 저장해 줘",
           "quiet": true,
-          "kind": "primary"
+          "kind": "primary",
+          "undo": "방금 저장한 글 취소해 줘"
          },
          {
           "type": "button",
@@ -5199,7 +5207,8 @@
           "label": "저장하기",
           "say": "이 글 저장해 줘",
           "quiet": true,
-          "kind": "primary"
+          "kind": "primary",
+          "undo": "방금 저장한 글 취소해 줘"
          },
          {
           "type": "button",

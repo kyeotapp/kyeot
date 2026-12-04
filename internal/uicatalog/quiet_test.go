@@ -22,11 +22,12 @@ func TestValidateQuietButtonAndEmptyText(t *testing.T) {
 		}
 	}
 	bad := map[string]string{
-		"quiet open":       `{"type":"button","label":"x","open":"detail","quiet":true}`,
-		"quiet sheet":      `{"type":"button","label":"x","sheet":[{"type":"text","text":"y"}],"quiet":true}`,
-		"quiet not bool":   `{"type":"button","label":"x","say":"y","quiet":"yes"}`,
-		"empty text long":  `{"type":"list","items":[],"emptyText":"` + strings.Repeat("가", 2001) + `"}`,
-		"empty text table": `{"type":"table","columns":["a"],"rows":[],"emptyText":"x"}`,
+		"quiet open":         `{"type":"button","label":"x","open":"detail","quiet":true}`,
+		"quiet sheet":        `{"type":"button","label":"x","sheet":[{"type":"text","text":"y"}],"quiet":true}`,
+		"quiet not bool":     `{"type":"button","label":"x","say":"y","quiet":"yes"}`,
+		"undo without quiet": `{"type":"button","label":"x","say":"y","undo":"z"}`,
+		"empty text long":    `{"type":"list","items":[],"emptyText":"` + strings.Repeat("가", 2001) + `"}`,
+		"empty text table":   `{"type":"table","columns":["a"],"rows":[],"emptyText":"x"}`,
 	}
 	for name, b := range bad {
 		if _, err := Validate(scr(b)); err == nil {

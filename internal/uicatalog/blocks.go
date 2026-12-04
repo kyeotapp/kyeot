@@ -131,6 +131,11 @@ func checkButton(f map[string]json.RawMessage) error {
 	if _, ok := f["quiet"]; ok && n > 0 {
 		return fmt.Errorf("button.quiet 는 say 만 있는 버튼에 쓴다. open, sheet 는 보낼 말이 없다")
 	}
+	if _, ok := f["undo"]; ok {
+		if _, quiet := f["quiet"]; !quiet {
+			return fmt.Errorf("button.undo 는 quiet 가 true 인 버튼에만 쓴다")
+		}
+	}
 	return nil
 }
 
