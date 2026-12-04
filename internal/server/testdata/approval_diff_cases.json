@@ -1,0 +1,22 @@
+[
+  {"name": "cancel-then-new-turn", "why": "cancel closes the turn's approvals by itself (no approval.closed is written), so the app must close them on cancel too",
+   "steps": [{"op":"ask","id":"a2"},{"op":"cancel"},{"op":"say"},{"op":"ask","id":"a1"}], "pending": ["a1"]},
+  {"name": "end-then-new-turn", "why": "an approval left open when the turn ended stays closed in the next turn",
+   "steps": [{"op":"ask","id":"a1"},{"op":"end","arg":"done"},{"op":"say"},{"op":"ask","id":"a2"}], "pending": ["a2"]},
+  {"name": "late-approval-after-end", "why": "an approval sent to a finished task is closed at once and does not come back when the task reopens",
+   "steps": [{"op":"end","arg":"done"},{"op":"ask","id":"a2"},{"op":"say"},{"op":"ask","id":"a1"}], "pending": ["a1"]},
+  {"name": "unlink-restore-new-turn", "why": "unlinking fails the task and closes its approvals for good, so a restore and a new turn do not bring them back",
+   "steps": [{"op":"ask","id":"a2"},{"op":"unlink"},{"op":"restore"},{"op":"say"},{"op":"ask","id":"a1","arg":"2"}], "pending": ["a1"]},
+  {"name": "unlink-restore", "why": "a restored agent's old approval stays closed",
+   "steps": [{"op":"ask","id":"a1","arg":"2"},{"op":"unlink"},{"op":"restore"}], "pending": []},
+  {"name": "answer-one-of-two", "why": "answering one approval keeps the task waiting on the other, so it does not drop out and come back",
+   "steps": [{"op":"ask","id":"a1","arg":"2"},{"op":"ask","id":"a2"},{"op":"answer","id":"a1","arg":"Yes"},{"op":"ask","id":"a1"}], "pending": ["a2", "a1"]},
+  {"name": "agent-closes-last", "why": "the agent closing the last open approval moves the task back to running",
+   "steps": [{"op":"ask","id":"a1","arg":"2"},{"op":"close","id":"a1","arg":"expired"}], "pending": []},
+  {"name": "agent-closes-one", "why": "approval.closed closes only its id",
+   "steps": [{"op":"ask","id":"a1"},{"op":"ask","id":"a2"},{"op":"close","id":"a1","arg":"withdrawn"}], "pending": ["a2"]},
+  {"name": "reused-id", "why": "a newer request with the same id replaces the older one",
+   "steps": [{"op":"ask","id":"a1"},{"op":"ask","id":"a1","arg":"2"}], "pending": ["a1"]},
+  {"name": "ended-with-open-approval", "why": "in a legacy history (no approval.closed) only the task state closes it, so the app must check the state",
+   "steps": [{"op":"ask","id":"a1"},{"op":"end","arg":"done"}], "pending": []}
+]
