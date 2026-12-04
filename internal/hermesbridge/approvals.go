@@ -220,13 +220,16 @@ func (b *Bridge) offerApproval(ctx context.Context, task string, r *run, ap appr
 	msg.ID = fmt.Sprintf("ap-%s-%d", b.apPrefix, b.approval)
 	ap.msg = msg
 	closeIn, hermesIn := b.waitLimits(ap.clarify)
-	if ap.hermesEnd.IsZero() {
+	if hermesIn < 0 { // Hermes waits without limit
+	} else if ap.hermesEnd.IsZero() {
 		ap.hermesEnd = time.Now().Add(hermesIn)
 	} else { // re-offered after a failed delivery: Hermes has been waiting since the first offer
 		closeIn = time.Until(ap.hermesEnd) - (hermesIn - closeIn)
 	}
 	id := msg.ID
-	ap.timer = time.AfterFunc(max(closeIn, 0), func() { b.expire(task, r, id) })
+	if hermesIn >= 0 {
+		ap.timer = time.AfterFunc(max(closeIn, 0), func() { b.expire(task, r, id) })
+	}
 	r.approvals[msg.ID] = ap
 	b.mu.Unlock()
 	if b.send(msg) {
@@ -244,21 +247,29 @@ func (b *Bridge) offerApproval(ctx context.Context, task string, r *run, ap appr
 const expireEarly = 5 * time.Second
 
 // waitLimits gives how long the deck keeps an approval open and how long Hermes waits on it; the deck closes expireEarly
-// before Hermes, or halfway when Hermes waits 10 seconds or less. A missing, unreadable or non-positive value uses Hermes's default.
+// before Hermes, or halfway when Hermes waits 10 seconds or less. Values are read as Hermes reads them; -1 means no limit.
 // Hermes 0.22.4 tools/approval_context.py _get_approval_timeout, tools/clarify_gateway.py resolve_clarify_timeout.
 func (b *Bridge) waitLimits(clarify bool) (closeIn, hermesIn time.Duration) {
 	if override := map[bool]time.Duration{false: b.cfg.ApprovalWait, true: b.cfg.ClarifyWait}[clarify]; override > 0 {
 		return override, override + expireEarly
 	}
 	path := filepath.Join(b.cfg.HermesHome, "config.yaml")
-	secs, raw := 300, yamlScalar(path, "approvals", "timeout")
-	if clarify {
-		secs, raw = 3600, firstNonEmpty(yamlScalar(path, "clarify", "timeout"), yamlScalar(path, "agent", "clarify_timeout"))
+	if clarify { // clarify.timeout if set (even unreadable), else agent.clarify_timeout; unreadable 3600, <= 0 no limit
+		secs := 3600
+		if n, err := strconv.Atoi(firstNonEmpty(yamlScalar(path, "clarify", "timeout"), yamlScalar(path, "agent", "clarify_timeout"))); err == nil {
+			if n <= 0 {
+				return -1, -1
+			}
+			secs = n
+		}
+		hermesIn = time.Duration(secs) * time.Second
+	} else { // unreadable 300, <= 0 gives up at once
+		secs := 300
+		if n, err := strconv.Atoi(yamlScalar(path, "approvals", "timeout")); err == nil {
+			secs = max(n, 0)
+		}
+		hermesIn = time.Duration(secs) * time.Second
 	}
-	if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-		secs = n
-	}
-	hermesIn = time.Duration(secs) * time.Second
 	if hermesIn <= 2*expireEarly {
 		return max(hermesIn/2, time.Second), hermesIn
 	}

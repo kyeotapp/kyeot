@@ -138,10 +138,7 @@ func yamlScalar(path, section, key string) string {
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		k, v, _ := strings.Cut(trimmed, ":")
-		if i := strings.Index(v, " #"); i >= 0 && !strings.ContainsAny(v[:i], `"'`) { // trailing comment
-			v = v[:i]
-		}
-		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		v = yamlValue(v)
 		switch {
 		case indent == 0 && section == "" && k == key:
 			return v
@@ -152,6 +149,23 @@ func yamlScalar(path, section, key string) string {
 		}
 	}
 	return ""
+}
+
+// yamlValue is a scalar without quotes and without a trailing comment (# after a space or tab).
+func yamlValue(v string) string {
+	v = strings.TrimSpace(v)
+	if v != "" && (v[0] == '"' || v[0] == '\'') {
+		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
+			return v[1 : end+1]
+		}
+	}
+	for i := 1; i < len(v); i++ {
+		if v[i] == '#' && (v[i-1] == ' ' || v[i-1] == '\t') {
+			v = v[:i]
+			break
+		}
+	}
+	return strings.Trim(strings.TrimSpace(v), `"'`)
 }
 
 func displayName(home string) string {

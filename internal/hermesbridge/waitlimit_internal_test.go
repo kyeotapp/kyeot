@@ -30,6 +30,25 @@ func TestWaitLimitFollowsHermesConfig(t *testing.T) {
 	check("short limit closes at half", false, 4*time.Second, 8*time.Second)
 	check("clarify.timeout wins", true, 25*time.Second, 30*time.Second)
 	write("approvals:\n  timeout: five minutes\nclarify:\n  timeout: 0\n")
-	check("unreadable value uses the default", false, 295*time.Second, 300*time.Second)
-	check("zero uses the default", true, 3595*time.Second, 3600*time.Second)
+	check("unreadable value uses the default", false, 295*time.Second, 300*time.Second) // Hermes: int() fails, 300
+	check("zero clarify waits without limit", true, -1, -1)
+	write("approvals:\n  timeout: 60\t# tab comment\nclarify:\n  timeout: \"90\" # quoted\n")
+	check("tab comment", false, 55*time.Second, 60*time.Second)
+	check("quoted value with a comment", true, 85*time.Second, 90*time.Second)
+	write("approvals:\n  timeout: 0\nclarify:\n  timeout: soon\nagent:\n  clarify_timeout: 120\n")
+	check("zero approval: Hermes gives up at once", false, time.Second, 0)
+	check("unreadable clarify.timeout still wins, as in Hermes", true, 3595*time.Second, 3600*time.Second)
+}
+
+func TestYamlValueKeepsHashInsideQuotes(t *testing.T) {
+	for in, want := range map[string]string{
+		` "Team # 2" # note`: "Team # 2",
+		` 'a#b'`:             "a#b",
+		" 60\t# tab":         "60",
+		" x#y # z":           "x#y",
+	} {
+		if got := yamlValue(in); got != want {
+			t.Errorf("yamlValue(%q) = %q, want %q", in, got, want)
+		}
+	}
 }
