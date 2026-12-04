@@ -102,6 +102,12 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		if !ok {
 			continue
 		}
+		if inner, ok := sheetBlocks(typ, key, v); ok {
+			for _, sb := range inner {
+				scanBlock(sb, name, value, at, add)
+			}
+			continue
+		}
 		if path, ok := refIn(v, name); ok {
 			if path = at(path); path != "" {
 				if got, msg := resolve(value, path); hide && (msg == "" && got == nil || pastEnd(value, path)) {
@@ -130,6 +136,28 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 			}
 		}
 	}
+}
+
+// sheetBlocks returns the blocks of a sheet the block opens: link {sheet: [...]} or a button's sheet.
+func sheetBlocks(typ, key string, v json.RawMessage) ([]map[string]json.RawMessage, bool) {
+	var blocks []map[string]json.RawMessage
+	switch {
+	case key == "link":
+		var l struct {
+			Sheet []map[string]json.RawMessage `json:"sheet"`
+		}
+		if json.Unmarshal(v, &l) != nil || l.Sheet == nil {
+			return nil, false
+		}
+		blocks = l.Sheet
+	case typ == "button" && key == "sheet":
+		if json.Unmarshal(v, &blocks) != nil {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	return blocks, true
 }
 
 // pickWarnings checks each pick choice the way the app reads it: blocks below the pick read a key the choice has from the choice.

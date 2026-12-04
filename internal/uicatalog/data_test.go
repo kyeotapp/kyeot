@@ -121,7 +121,8 @@ func TestDataWarningsSayWhere(t *testing.T) {
 		want  string
 	}{
 		"list field key":   {"habits", `{"streak":1,"goals":[{"label":"water","value":1,"goal":2}],"today":[{"name":"water"}]}`, "habits 탭: `habits.today.0`: list 칸은 없는 속성 \"name\""},
-		"list first field": {"reading", `{"today":[{"subtitle":"AI"}],"older":[],"topics":[]}`, "`reading.today.0` 에 title 키가 없다"},
+		"list first field": {"reading", `{"saved":[{"subtitle":"AI"}],"picks":[],"read":[],"rules":[],"topics":[]}`, "`reading.saved.0` 에 title 키가 없다"},
+		"in a link sheet":  {"reading", `{"saved":[],"picks":[],"read":[],"rules":{"label":"x"},"topics":[]}`, "`reading.rules` 자리는 keyvalue 목록(배열)인데 온 값은 객체다"},
 		"missing path":     {"revenue", `{"range":[],"bySource":[]}`, "`revenue.ranges` 가 묶음에 없다. `revenue` 의 키는 bySource, range"},
 		"number slot":      {"project", `{"milestones":[{"label":"beta","value":"half","goal":100}],"week":[]}`, "`project.milestones.0.value` 자리는 숫자인데 온 값은 글이다"},
 		"text slot":        {"project", `{"milestones":[{"label":5,"value":1,"goal":2}],"week":[]}`, "`project.milestones.0.label` 자리는 글인데 온 값은 숫자다"},
