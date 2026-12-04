@@ -25,6 +25,23 @@ func offerOne(b *Bridge, r *run, hermesEnd time.Time) string {
 	return ""
 }
 
+// soon waits until f holds; a timer goroutine can run late on a loaded machine.
+func soon(t *testing.T, what string, f func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !f(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("never happened: %s", what)
+		}
+	}
+}
+
+func expired(b *Bridge, r *run, id string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, ok := r.expired[id]
+	return ok
+}
+
 func queued(b *Bridge, typ string) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -41,7 +58,7 @@ func queued(b *Bridge, typ string) int {
 func TestExpiryWhileDisconnectedIsQueued(t *testing.T) {
 	b := New(Config{ApprovalWait: 20 * time.Millisecond})
 	offerOne(b, &run{id: "r1", approvals: map[string]approval{}}, time.Time{})
-	time.Sleep(150 * time.Millisecond)
+	soon(t, "approval.closed queued", func() bool { return queued(b, "approval.closed") >= 1 })
 	if queued(b, "approval.closed") != 1 {
 		t.Fatalf("queue: %+v", b.pending)
 	}
@@ -63,14 +80,14 @@ func TestAnswerCrossingTheCloseReachesHermes(t *testing.T) {
 	b := New(Config{HermesURL: ts.URL, ApprovalWait: 20 * time.Millisecond})
 	r := &run{id: "r1", approvals: map[string]approval{}}
 	id := offerOne(b, r, time.Time{})
-	time.Sleep(100 * time.Millisecond) // closed on the deck; Hermes waits 5s more
+	soon(t, "closed on the deck", func() bool { return expired(b, r, id) }) // Hermes waits 5s more
 	b.answer(context.Background(), "t", id, "한 번 허용")
 	if got.Load() != 1 {
 		t.Fatalf("hermes calls: %d", got.Load())
 	}
 
 	id2 := offerOne(b, r, time.Now().Add(-time.Second+5*time.Second+30*time.Millisecond))
-	time.Sleep(100 * time.Millisecond)
+	soon(t, "second closed on the deck", func() bool { return expired(b, r, id2) })
 	b.mu.Lock()
 	ap := r.expired[id2]
 	ap.hermesEnd = time.Now().Add(-time.Second) // Hermes already gave up
@@ -86,7 +103,7 @@ func TestAnswerCrossingTheCloseReachesHermes(t *testing.T) {
 func TestReofferKeepsHermesDeadline(t *testing.T) {
 	b := New(Config{ApprovalWait: time.Hour})
 	offerOne(b, &run{id: "r1", approvals: map[string]approval{}}, time.Now().Add(expireEarly+30*time.Millisecond))
-	time.Sleep(200 * time.Millisecond)
+	soon(t, "closed by the first deadline", func() bool { return queued(b, "approval.closed") >= 1 })
 	if queued(b, "approval.closed") != 1 {
 		t.Fatalf("re-offered approval was not closed by the first deadline: %+v", b.pending)
 	}
