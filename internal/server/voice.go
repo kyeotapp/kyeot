@@ -69,3 +69,6 @@ func peakRMS(wav []byte) (rms float64, ok bool) {
 	}
 	return rms, true
 }
+
+// FeatureVoiceOff says /api/transcribe answers 501 because no whisper model is set. Listed only then, so the app can hide the mic.
+const FeatureVoiceOff = "voice.off"

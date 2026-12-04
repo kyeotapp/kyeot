@@ -24,6 +24,7 @@ var Features = []string{
 	"sensor.system",   // system sensor (system bundle: CPU, memory, swap, battery). Refreshes the same way as sensor.network
 	// "sensor.server" is added to /version only while sensors run (sensors.go). The server measures directly and fills and refreshes without an agent
 	// "sensor.server.off" is added only when sensors are off (KYEOT_SENSORS=off). The app shows "off on this kyeot server"
+	// "voice.off" is added only when no whisper model is set (POST /api/transcribe is 501). The app hides the mic
 	"data.warnings",        // bundle warnings: paths and reasons that disagree with the design's $data slots (data.<name>.warnings in the ui response)
 	"rooms.question",       // task.question in the room post list (original first user message). Routine description tied to the room question background
 	"hermes.profiles",      // profiles list of /api/local-hermes, POST /api/local-hermes/connect {profile}

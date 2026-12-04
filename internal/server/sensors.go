@@ -67,10 +67,14 @@ func (s *Server) startSensors() {
 }
 
 func (s *Server) features() []string {
+	out := append(slices.Clone(Features), FeatureSensorServer)
 	if s.hub.sensorRefresh == nil {
-		return append(slices.Clone(Features), FeatureSensorServerOff)
+		out[len(out)-1] = FeatureSensorServerOff
 	}
-	return append(slices.Clone(Features), FeatureSensorServer)
+	if s.opts.WhisperModel == "" {
+		out = append(out, FeatureVoiceOff)
+	}
+	return out
 }
 
 // freshenSensors re-aggregates server bundles older than sensorStale from the records (measuring already runs every 20s). Call outside h.mu.
