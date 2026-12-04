@@ -95,6 +95,11 @@ func (b *Bridge) answer(ctx context.Context, task, id, label string) {
 		b.publishStatus()
 	case se == nil || se.code >= 500: // network or Hermes hiccup: ask again
 		log.Printf("approval %s/%s: %v", task, id, err)
+		if !ap.hermesEnd.IsZero() && time.Until(ap.hermesEnd) <= expireEarly { // too late to ask again before Hermes gives up
+			b.send(protocol.AgentMessage{Type: "message", Task: task, Text: expiredAnswer})
+			b.publishStatus()
+			return
+		}
 		b.send(protocol.AgentMessage{Type: "message", Task: task, Text: "승인을 잠시 전달하지 못했어요. 다시 골라 주세요."})
 		ap.delivered = false
 		b.offerApproval(ctx, task, r, ap, ap.msg)
@@ -143,6 +148,12 @@ func (b *Bridge) supersedeIfWaiting(r *run) bool {
 			return true
 		}
 	}
+	for _, ap := range r.expired { // closed on the deck, Hermes still waits on it
+		if !ap.clarify && time.Now().Before(ap.hermesEnd) {
+			r.superseded = true
+			return true
+		}
+	}
 	return false
 }
 
@@ -159,6 +170,12 @@ func (b *Bridge) denyPending(ctx context.Context, task string, r *run) bool {
 			ids = append(ids, id)
 			delete(r.approvals, id)
 		}
+	}
+	for id, ap := range r.expired { // already closed on the deck; Hermes still needs the deny
+		if !ap.clarify && time.Now().Before(ap.hermesEnd) {
+			pending = append(pending, ap)
+		}
+		delete(r.expired, id)
 	}
 	b.mu.Unlock()
 	for _, id := range ids { // before the deny: the run may end on it, and the stop right after must not wait on the deck

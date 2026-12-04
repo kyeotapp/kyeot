@@ -89,3 +89,35 @@ func TestReofferKeepsHermesDeadline(t *testing.T) {
 		t.Fatalf("re-offered approval was not closed by the first deadline: %+v", b.pending)
 	}
 }
+
+// A failed delivery close to Hermes's deadline is not offered again: the new card would close right away, or before it shows.
+func TestFailedDeliveryNearDeadlineIsNotReoffered(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer ts.Close()
+	b := New(Config{HermesURL: ts.URL})
+	r := &run{id: "r1", approvals: map[string]approval{"ap-1": {choices: map[string]string{"한 번 허용": "once"}, hermesEnd: time.Now().Add(2 * time.Second)}}}
+	b.runs["t"] = r
+	b.answer(context.Background(), "t", "ap-1", "한 번 허용")
+	if len(r.approvals) != 0 || b.pending[len(b.pending)-1].Text != expiredAnswer {
+		t.Fatalf("approvals %v, last queued %+v", r.approvals, b.pending[len(b.pending)-1])
+	}
+}
+
+// A new message or cancel in the seconds between the deck closing an approval and Hermes giving up still denies it to Hermes.
+func TestDenyReachesApprovalClosedOnDeckOnly(t *testing.T) {
+	var denies atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		denies.Add(1)
+		w.Write([]byte(`{}`))
+	}))
+	defer ts.Close()
+	b := New(Config{HermesURL: ts.URL})
+	r := &run{id: "r1", approvals: map[string]approval{}, expired: map[string]approval{"ap-1": {hermesEnd: time.Now().Add(3 * time.Second)}}}
+	if !b.supersedeIfWaiting(r) {
+		t.Fatal("a run Hermes still holds on an approval must be taken over, not steered")
+	}
+	b.denyPending(context.Background(), "t", r)
+	if denies.Load() != 1 || queued(b, "approval.closed") != 0 {
+		t.Fatalf("denies %d, closed sent %d", denies.Load(), queued(b, "approval.closed"))
+	}
+}

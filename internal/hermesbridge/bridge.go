@@ -380,7 +380,7 @@ func (b *Bridge) work(ctx context.Context, key string, ch chan protocol.ServerMe
 }
 
 // send writes on the current connection, returning true if sent. A failed write drops that connection.
-// Unsent replies (message) and task.end are queued and sent right after reconnect; the rest are dropped.
+// Unsent replies (message), task.end and approval.closed are queued and sent right after reconnect; the rest are dropped.
 func (b *Bridge) send(msg protocol.AgentMessage) bool {
 	msg.Text = clipText(msg.Text, maxMessageText)
 	b.mu.Lock()
