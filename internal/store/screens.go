@@ -124,12 +124,9 @@ func (s *Store) pickSlots(agentID string) []PickSlot {
 	return list
 }
 
-// SetPickHidden replaces one slot's hidden keys. An empty list removes the slot; a changed slot moves to the end.
+// SetPickHidden replaces one slot's hidden keys. An empty list stays as a slot, so "all shown again" differs from "never hidden"; a changed slot moves to the end.
 func (s *Store) SetPickHidden(agentID, slot string, keys []string) error {
-	list := slices.DeleteFunc(s.pickSlots(agentID), func(p PickSlot) bool { return p.Slot == slot })
-	if len(keys) > 0 {
-		list = append(list, PickSlot{slot, keys})
-	}
+	list := append(slices.DeleteFunc(s.pickSlots(agentID), func(p PickSlot) bool { return p.Slot == slot }), PickSlot{slot, keys})
 	if len(list) > MaxPickSlots {
 		list = list[len(list)-MaxPickSlots:]
 	}

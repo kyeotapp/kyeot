@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
@@ -41,11 +42,13 @@ func TestPickHiddenSyncsAcrossClients(t *testing.T) {
 		t.Fatalf("hidden after put: %v", p)
 	}
 
-	// another slot does not touch the first; an empty list removes only its own slot
+	// another slot does not touch the first; an empty list stays as its own slot ("all shown again", not "never hidden")
 	h.API("PUT", base+"/pick-hidden", map[string]any{"slot": "apps/0", "hidden": []string{"x"}}, nil)
 	h.API("PUT", base+"/pick-hidden", map[string]any{"slot": "apps/0", "hidden": []string{}}, nil)
-	if p := get(); len(p) != 1 || !slices.Equal(p["pick:apps.list"], []string{"곁 시험"}) {
+	if p := get(); len(p) != 2 || !slices.Equal(p["pick:apps.list"], []string{"곁 시험"}) {
 		t.Fatalf("one slot changed another: %v", p)
+	} else if v, ok := p["apps/0"]; !ok || v == nil || len(v) != 0 {
+		t.Fatalf("an emptied slot should stay as []: %v", p)
 	}
 
 	for _, body := range []map[string]any{
@@ -58,7 +61,7 @@ func TestPickHiddenSyncsAcrossClients(t *testing.T) {
 			t.Fatalf("%v should be 400, got %d", body, s)
 		}
 	}
-	if p := get(); len(p) != 1 {
+	if p := get(); len(p) != 2 {
 		t.Fatalf("a rejected put changed the list: %v", p)
 	}
 	if s := h.API("PUT", "/api/agents/nope/ui/pick-hidden", map[string]any{"slot": "s", "hidden": []string{"a"}}, nil); s != http.StatusNotFound {
@@ -77,5 +80,40 @@ func TestPickHiddenKeepsNewestSlots(t *testing.T) {
 	h.API("GET", base, nil, &ui)
 	if len(ui.Pick) != store.MaxPickSlots || ui.Pick["s0"] != nil || ui.Pick["s1"] != nil || ui.Pick[fmt.Sprintf("s%d", store.MaxPickSlots+1)] == nil {
 		t.Fatalf("the oldest slots should drop first: %d slots", len(ui.Pick))
+	}
+}
+
+// The limits are inclusive: 300 keys, 200-byte keys and slots pass, one more is refused.
+func TestPickHiddenLimits(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	put := func(slot string, keys []string) int {
+		return h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/pick-hidden", map[string]any{"slot": slot, "hidden": keys}, nil)
+	}
+	keys := func(n, size int) []string {
+		out := make([]string, n)
+		for i := range out {
+			k := fmt.Sprintf("%03d", i)
+			out[i] = k + strings.Repeat("k", size-len(k))
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name string
+		slot string
+		keys []string
+		want int
+	}{
+		{"300 keys", "s", keys(300, 3), http.StatusNoContent},
+		{"301 keys", "s", keys(301, 3), http.StatusBadRequest},
+		{"200-byte key", "s", keys(1, 200), http.StatusNoContent},
+		{"201-byte key", "s", keys(1, 201), http.StatusBadRequest},
+		{"200-byte slot", strings.Repeat("s", 200), []string{"a"}, http.StatusNoContent},
+		{"201-byte slot", strings.Repeat("s", 201), []string{"a"}, http.StatusBadRequest},
+		{"300 keys of 200 bytes", "s", keys(300, 200), http.StatusNoContent},
+	} {
+		if got := put(c.slot, c.keys); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
 	}
 }
