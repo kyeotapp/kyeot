@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -233,10 +234,10 @@ func (b *Bridge) offerApproval(ctx context.Context, task string, r *run, ap appr
 		}
 		return
 	}
+	closeIn, hermesIn := b.waitLimits(ap.clarify)
 	b.approval++
 	msg.ID = fmt.Sprintf("ap-%s-%d", b.apPrefix, b.approval)
 	ap.msg = msg
-	closeIn, hermesIn := b.waitLimits(ap.clarify)
 	if hermesIn < 0 { // Hermes waits without limit
 	} else if ap.hermesEnd.IsZero() {
 		ap.hermesEnd = time.Now().Add(hermesIn)
@@ -273,7 +274,7 @@ func (b *Bridge) waitLimits(clarify bool) (closeIn, hermesIn time.Duration) {
 	path := filepath.Join(b.cfg.HermesHome, "config.yaml")
 	if clarify { // clarify.timeout if set (even unreadable), else agent.clarify_timeout; unreadable 3600, <= 0 no limit
 		secs := 3600
-		if n, err := strconv.Atoi(firstNonEmpty(yamlScalar(path, "clarify", "timeout"), yamlScalar(path, "agent", "clarify_timeout"))); err == nil {
+		if n, ok := hermesInt(firstNonEmpty(yamlScalar(path, "clarify", "timeout"), yamlScalar(path, "agent", "clarify_timeout"))); ok {
 			if n <= 0 {
 				return -1, -1
 			}
@@ -282,7 +283,7 @@ func (b *Bridge) waitLimits(clarify bool) (closeIn, hermesIn time.Duration) {
 		hermesIn = time.Duration(secs) * time.Second
 	} else { // unreadable 300, <= 0 gives up at once
 		secs := 300
-		if n, err := strconv.Atoi(yamlScalar(path, "approvals", "timeout")); err == nil {
+		if n, ok := hermesInt(yamlScalar(path, "approvals", "timeout")); ok {
 			secs = max(n, 0)
 		}
 		hermesIn = time.Duration(secs) * time.Second
@@ -291,6 +292,21 @@ func (b *Bridge) waitLimits(clarify bool) (closeIn, hermesIn time.Duration) {
 		return max(hermesIn/2, time.Second), hermesIn
 	}
 	return hermesIn - expireEarly, hermesIn
+}
+
+var yamlFloat = regexp.MustCompile(`^[-+]?[0-9]+\.[0-9]*$`)
+
+// hermesInt reads a number as Python's int() does on what YAML gives: an integer, or a float cut toward zero.
+func hermesInt(raw string) (int, bool) {
+	if n, err := strconv.Atoi(raw); err == nil {
+		return n, true
+	}
+	if yamlFloat.MatchString(raw) {
+		if f, err := strconv.ParseFloat(raw, 64); err == nil {
+			return int(f), true
+		}
+	}
+	return 0, false
 }
 
 // expire closes an approval Hermes no longer waits on. Hermes sends no event when its wait runs out; the run just

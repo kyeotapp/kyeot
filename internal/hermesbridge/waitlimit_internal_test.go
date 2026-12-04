@@ -38,6 +38,26 @@ func TestWaitLimitFollowsHermesConfig(t *testing.T) {
 	write("approvals:\n  timeout: 0\nclarify:\n  timeout: soon\nagent:\n  clarify_timeout: 120\n")
 	check("zero approval: Hermes gives up at once", false, time.Second, 0)
 	check("unreadable clarify.timeout still wins, as in Hermes", true, 3595*time.Second, 3600*time.Second)
+	for _, unset := range []string{"# unset", "null", "~", ""} {
+		write("approvals:\n  timeout: " + unset + "\nclarify:\n  timeout: " + unset + "\nagent:\n  clarify_timeout: 120\n")
+		check("clarify.timeout: "+unset+" falls back to agent.clarify_timeout", true, 115*time.Second, 120*time.Second)
+		check("approvals.timeout: "+unset+" uses the default", false, 295*time.Second, 300*time.Second)
+	}
+	write("approvals:\n  timeout: 90.0\nclarify:\n  timeout: 30.9\n")
+	check("float approvals.timeout is cut as int() does", false, 85*time.Second, 90*time.Second)
+	check("float clarify.timeout is cut as int() does", true, 25*time.Second, 30*time.Second)
+}
+
+func TestModelLineWithOnlyACommentIsEmpty(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("model: # set below\n  default: some-model\n"), 0o600)
+	if got := profileModel(home); got != "some-model" {
+		t.Fatalf("model %q", got)
+	}
+	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("model: ~\n"), 0o600)
+	if got := profileModel(home); got != "" {
+		t.Fatalf("model %q", got)
+	}
 }
 
 func TestYamlValueKeepsHashInsideQuotes(t *testing.T) {
@@ -46,6 +66,9 @@ func TestYamlValueKeepsHashInsideQuotes(t *testing.T) {
 		` 'a#b'`:             "a#b",
 		" 60\t# tab":         "60",
 		" x#y # z":           "x#y",
+		" # unset":           "",
+		" null":              "",
+		` "null"`:            "null",
 	} {
 		if got := yamlValue(in); got != want {
 			t.Errorf("yamlValue(%q) = %q, want %q", in, got, want)
