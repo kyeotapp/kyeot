@@ -29,7 +29,18 @@ type approval struct {
 	generation json.RawMessage
 	msg        protocol.AgentMessage // resent on reconnect if it could not be sent while disconnected
 	delivered  bool
+	hermesEnd  time.Time   // when Hermes stops waiting; a re-offer after a failed delivery keeps it
+	timer      *time.Timer // closes it on the deck before hermesEnd
 }
+
+// stopTimer ends the deck close timer of an approval that was answered or withdrawn.
+func (ap approval) stopTimer() {
+	if ap.timer != nil {
+		ap.timer.Stop()
+	}
+}
+
+const expiredAnswer = "답할 시간이 지나 이 확인 요청은 닫혔어요. 다시 하려면 말로 요청해 주세요. / The time to answer ran out, so this request closed. Please ask again."
 
 const restartedApproval = "연결이 다시 시작되면서 이 확인 요청이 끊겼어요. 같은 일을 다시 맡겨 주세요. / The connection restarted, so this request was lost. Please ask again."
 
@@ -38,11 +49,23 @@ func (b *Bridge) answer(ctx context.Context, task, id, label string) {
 	r := b.runs[task]
 	var ap approval
 	ok := false
+	late := false
 	if r != nil {
 		ap, ok = r.approvals[id]
+		if !ok {
+			ap, late = r.expired[id]
+			delete(r.expired, id)
+		}
 	}
 	_, justEnded := b.ended[task]
 	b.mu.Unlock()
+	if late && time.Now().Before(ap.hermesEnd) { // answered as the deck closed it; Hermes still waits
+		ok = true
+	} else if late {
+		b.send(protocol.AgentMessage{Type: "message", Task: task, Text: expiredAnswer})
+		return
+	}
+	ap.stopTimer()
 	if !ok {
 		log.Printf("unknown approval %s/%s", task, id)
 		if r == nil && !justEnded { // restart made us forget that run; the answer cannot reach Hermes, so close the task rather than leave it running
@@ -131,6 +154,7 @@ func (b *Bridge) denyPending(ctx context.Context, task string, r *run) bool {
 	var ids []string
 	for id, ap := range r.approvals {
 		if !ap.clarify {
+			ap.stopTimer()
 			pending = append(pending, ap)
 			ids = append(ids, id)
 			delete(r.approvals, id)
@@ -195,9 +219,16 @@ func (b *Bridge) offerApproval(ctx context.Context, task string, r *run, ap appr
 	b.approval++
 	msg.ID = fmt.Sprintf("ap-%s-%d", b.apPrefix, b.approval)
 	ap.msg = msg
+	closeIn, hermesIn := b.waitLimits(ap.clarify)
+	if ap.hermesEnd.IsZero() {
+		ap.hermesEnd = time.Now().Add(hermesIn)
+	} else { // re-offered after a failed delivery: Hermes has been waiting since the first offer
+		closeIn = time.Until(ap.hermesEnd) - (hermesIn - closeIn)
+	}
+	id := msg.ID
+	ap.timer = time.AfterFunc(max(closeIn, 0), func() { b.expire(task, r, id) })
 	r.approvals[msg.ID] = ap
 	b.mu.Unlock()
-	time.AfterFunc(b.waitLimit(ap.clarify), func() { b.expire(task, r, msg.ID) })
 	if b.send(msg) {
 		b.mu.Lock()
 		if cur, ok := r.approvals[msg.ID]; ok {
@@ -212,38 +243,40 @@ func (b *Bridge) offerApproval(ctx context.Context, task string, r *run, ap appr
 // expireEarly closes an approval on the deck this long before Hermes gives up on it, so no answer lands after Hermes stopped waiting.
 const expireEarly = 5 * time.Second
 
-// waitLimit is how long the deck keeps an approval open: Hermes's own wait, less expireEarly.
+// waitLimits gives how long the deck keeps an approval open and how long Hermes waits on it; the deck closes expireEarly
+// before Hermes, or halfway when Hermes waits 10 seconds or less. A missing, unreadable or non-positive value uses Hermes's default.
 // Hermes 0.22.4 tools/approval_context.py _get_approval_timeout, tools/clarify_gateway.py resolve_clarify_timeout.
-func (b *Bridge) waitLimit(clarify bool) time.Duration {
-	if clarify && b.cfg.ClarifyWait > 0 {
-		return b.cfg.ClarifyWait
-	}
-	if !clarify && b.cfg.ApprovalWait > 0 {
-		return b.cfg.ApprovalWait
+func (b *Bridge) waitLimits(clarify bool) (closeIn, hermesIn time.Duration) {
+	if override := map[bool]time.Duration{false: b.cfg.ApprovalWait, true: b.cfg.ClarifyWait}[clarify]; override > 0 {
+		return override, override + expireEarly
 	}
 	path := filepath.Join(b.cfg.HermesHome, "config.yaml")
-	secs := 300
+	secs, raw := 300, yamlScalar(path, "approvals", "timeout")
 	if clarify {
-		secs = 3600
-		if v := firstNonEmpty(yamlScalar(path, "clarify", "timeout"), yamlScalar(path, "agent", "clarify_timeout")); v != "" {
-			secs, _ = strconv.Atoi(v)
-		}
-	} else if v := yamlScalar(path, "approvals", "timeout"); v != "" {
-		secs, _ = strconv.Atoi(v)
+		secs, raw = 3600, firstNonEmpty(yamlScalar(path, "clarify", "timeout"), yamlScalar(path, "agent", "clarify_timeout"))
 	}
-	wait := time.Duration(secs) * time.Second
-	if wait <= 2*expireEarly {
-		return max(wait/2, time.Second)
+	if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+		secs = n
 	}
-	return wait - expireEarly
+	hermesIn = time.Duration(secs) * time.Second
+	if hermesIn <= 2*expireEarly {
+		return max(hermesIn/2, time.Second), hermesIn
+	}
+	return hermesIn - expireEarly, hermesIn
 }
 
 // expire closes an approval Hermes no longer waits on. Hermes sends no event when its wait runs out; the run just
 // carries on as if denied, so without this the deck would keep live buttons that Hermes refuses.
 func (b *Bridge) expire(task string, r *run, id string) {
 	b.mu.Lock()
-	_, open := r.approvals[id]
+	ap, open := r.approvals[id]
 	delete(r.approvals, id)
+	if open {
+		if r.expired == nil {
+			r.expired = map[string]approval{}
+		}
+		r.expired[id] = ap
+	}
 	b.mu.Unlock()
 	if !open {
 		return

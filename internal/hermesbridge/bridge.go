@@ -70,8 +70,9 @@ const (
 type run struct {
 	id         string
 	approvals  map[string]approval
-	superseded bool // taken over by a new run after 409
-	closed     bool // the bridge already ended the task; the stream reports nothing more
+	expired    map[string]approval // closed on the deck shortly before Hermes gives up; an answer that crossed the close still reaches Hermes in time
+	superseded bool                // taken over by a new run after 409
+	closed     bool                // the bridge already ended the task; the stream reports nothing more
 }
 
 type Bridge struct {
@@ -396,7 +397,7 @@ func (b *Bridge) send(msg protocol.AgentMessage) bool {
 	if conn != nil && b.conn == conn {
 		b.conn = nil // later messages queue too; reconnect (attach) sends them in order
 	}
-	if msg.Type == "message" || msg.Type == "task.end" {
+	if msg.Type == "message" || msg.Type == "task.end" || msg.Type == "approval.closed" {
 		b.pending = trimPending(append(b.pending, msg))
 	}
 	b.mu.Unlock()
@@ -406,7 +407,7 @@ func (b *Bridge) send(msg protocol.AgentMessage) bool {
 	return false
 }
 
-// trimPending drops the oldest replies past maxPending. task.end is kept to the end, since dropping it leaves the task running.
+// trimPending drops the oldest replies past maxPending. task.end and approval.closed are kept, since dropping them leaves the task running or a dead approval live.
 func trimPending(q []protocol.AgentMessage) []protocol.AgentMessage {
 	over := len(q) - maxPending
 	if over <= 0 {
@@ -415,7 +416,7 @@ func trimPending(q []protocol.AgentMessage) []protocol.AgentMessage {
 	log.Printf("too many messages queued while disconnected, dropping the oldest %d", over)
 	out := q[:0]
 	for _, m := range q {
-		if over > 0 && m.Type != "task.end" {
+		if over > 0 && m.Type != "task.end" && m.Type != "approval.closed" {
 			over--
 			continue
 		}

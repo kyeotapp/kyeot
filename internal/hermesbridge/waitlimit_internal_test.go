@@ -10,29 +10,26 @@ import (
 func TestWaitLimitFollowsHermesConfig(t *testing.T) {
 	home := t.TempDir()
 	b := &Bridge{cfg: Config{HermesHome: home}}
-	if got := b.waitLimit(false); got != 295*time.Second {
-		t.Fatalf("default approval: %v", got)
+	check := func(what string, clarify bool, wantClose, wantHermes time.Duration) {
+		t.Helper()
+		if c, h := b.waitLimits(clarify); c != wantClose || h != wantHermes {
+			t.Fatalf("%s: close %v hermes %v, want %v %v", what, c, h, wantClose, wantHermes)
+		}
 	}
-	if got := b.waitLimit(true); got != 3595*time.Second {
-		t.Fatalf("default clarify: %v", got)
+	write := func(cfg string) {
+		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	cfg := "approvals:\n  mode: manual\n  timeout: 60\nagent:\n  clarify_timeout: 120\n"
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := b.waitLimit(false); got != 55*time.Second {
-		t.Fatalf("approvals.timeout 60: %v", got)
-	}
-	if got := b.waitLimit(true); got != 115*time.Second {
-		t.Fatalf("agent.clarify_timeout 120: %v", got)
-	}
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("approvals:\n  timeout: 8\nclarify:\n  timeout: 30\nagent:\n  clarify_timeout: 120\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := b.waitLimit(false); got != 4*time.Second {
-		t.Fatalf("short limit closes at half: %v", got)
-	}
-	if got := b.waitLimit(true); got != 25*time.Second {
-		t.Fatalf("clarify.timeout wins: %v", got)
-	}
+	check("default approval", false, 295*time.Second, 300*time.Second)
+	check("default clarify", true, 3595*time.Second, 3600*time.Second)
+	write("approvals:\n  mode: manual\n  timeout: 60 # one minute\nagent:\n  clarify_timeout: 120\n")
+	check("approvals.timeout with a comment", false, 55*time.Second, 60*time.Second)
+	check("agent.clarify_timeout", true, 115*time.Second, 120*time.Second)
+	write("approvals:\n  timeout: 8\nclarify:\n  timeout: 30\nagent:\n  clarify_timeout: 120\n")
+	check("short limit closes at half", false, 4*time.Second, 8*time.Second)
+	check("clarify.timeout wins", true, 25*time.Second, 30*time.Second)
+	write("approvals:\n  timeout: five minutes\nclarify:\n  timeout: 0\n")
+	check("unreadable value uses the default", false, 295*time.Second, 300*time.Second)
+	check("zero uses the default", true, 3595*time.Second, 3600*time.Second)
 }

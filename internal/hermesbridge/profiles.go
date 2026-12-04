@@ -138,6 +138,9 @@ func yamlScalar(path, section, key string) string {
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
 		k, v, _ := strings.Cut(trimmed, ":")
+		if i := strings.Index(v, " #"); i >= 0 && !strings.ContainsAny(v[:i], `"'`) { // trailing comment
+			v = v[:i]
+		}
 		v = strings.Trim(strings.TrimSpace(v), `"'`)
 		switch {
 		case indent == 0 && section == "" && k == key:
