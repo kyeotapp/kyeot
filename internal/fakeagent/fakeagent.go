@@ -146,6 +146,23 @@ func (a *Agent) Run(ctx context.Context) error {
 						"항상 허용": "앞으로 모든 대화에서 같은 종류의 명령을 묻지 않아요. Hermes 설정에 남아요"}})
 				continue
 			}
+			if strings.Contains(msg.Text, "만료 승인") { // like the Hermes bridge when its approval wait runs out: the request closes, the work goes on
+				send(protocol.AgentMessage{Type: "status", State: "blocked"})
+				send(protocol.AgentMessage{Type: "approval", Task: msg.Task, ID: "exp-1", Question: "오래된 파일을 지울까요?", Options: []string{"승인", "거절"}})
+				go func(task string) {
+					time.Sleep(1500 * time.Millisecond)
+					send(protocol.AgentMessage{Type: "approval.closed", Task: task, ID: "exp-1", Reason: protocol.ApprovalExpired})
+					send(protocol.AgentMessage{Type: "message", Task: task, Text: "답이 없어 지우지 않았어요"})
+					send(protocol.AgentMessage{Type: "task.end", Task: task, Result: protocol.TaskDone})
+					send(protocol.AgentMessage{Type: "status", State: "idle"})
+				}(msg.Task)
+				continue
+			}
+			if strings.Contains(msg.Text, "두 기기 승인") {
+				send(protocol.AgentMessage{Type: "status", State: "blocked"})
+				send(protocol.AgentMessage{Type: "approval", Task: msg.Task, ID: "two-1", Question: "둘 중 하나만 답하면 돼요", Options: []string{"승인", "거절"}})
+				continue
+			}
 			if strings.Contains(msg.Text, "안 끝나는 도구") { // a tool that never finishes, as if stuck on a Mac confirmation dialog; ended by cancel
 				a.partial.Store(msg.Task, "도구를 멈췄어요")
 				send(protocol.AgentMessage{Type: "status", State: "working"})

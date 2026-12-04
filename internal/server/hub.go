@@ -185,11 +185,30 @@ func (h *hub) publishTask(ownerID string, t protocol.Task) {
 }
 
 func (h *hub) moveTask(ownerID, taskID, state string) error {
+	if protocol.TaskFinished(state) { // an approval left open would come back live when the task reopens
+		if err := h.closeApprovals(ownerID, taskID, protocol.ApprovalEnded); err != nil {
+			return err
+		}
+	}
 	t, err := h.store.SetTaskState(taskID, state)
 	if err != nil {
 		return err
 	}
 	h.publishTask(ownerID, t)
+	return nil
+}
+
+// closeApprovals records approval.closed for each approval of the task still open.
+func (h *hub) closeApprovals(ownerID, taskID, reason string) error {
+	ids, err := h.store.OpenApprovalIDs(taskID)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := h.record(ownerID, taskID, "server", "approval.closed", map[string]string{"id": id, "reason": reason}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -360,6 +379,9 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		}
 		return h.record(a.OwnerID, task.ID, "agent", "reaction", map[string]any{"target": target, "emoji": msg.Emoji, "on": true})
 	}
+	if msg.Type == "approval.closed" {
+		return h.agentClosedApproval(a.OwnerID, task, msg)
+	}
 	if msg.Type == "approval" && msg.ID != "" {
 		dup, err := h.store.SameApprovalPending(task.ID, msg.ID, payload)
 		if err != nil || dup {
@@ -393,6 +415,26 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		if msg.Result == protocol.TaskDone || msg.Result == protocol.TaskFailed {
 			h.notify(a, task.ID, h.store.LastAgentText(task.ID), false)
 		}
+	}
+	return nil
+}
+
+// agentClosedApproval records that the agent stopped waiting on an approval (its time limit passed, or it moved on).
+// Ignored if that approval is already closed. A waiting task with nothing left to answer goes back to running.
+func (h *hub) agentClosedApproval(ownerID string, task store.OwnedTask, msg protocol.AgentMessage) error {
+	ids, err := h.store.OpenApprovalIDs(task.ID)
+	if err != nil || !slices.Contains(ids, msg.ID) {
+		return err
+	}
+	reason := msg.Reason
+	if reason != protocol.ApprovalExpired {
+		reason = protocol.ApprovalWithdrawn
+	}
+	if err := h.record(ownerID, task.ID, "agent", "approval.closed", map[string]string{"id": msg.ID, "reason": reason}); err != nil {
+		return err
+	}
+	if task.State == protocol.TaskWaiting && h.store.UnansweredApprovals(task.ID) == 0 {
+		return h.moveTask(ownerID, task.ID, protocol.TaskRunning)
 	}
 	return nil
 }

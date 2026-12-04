@@ -134,11 +134,13 @@ WHERE t.owner_id = ? AND e.type = 'approval' AND t.state = 'waiting'
   AND NOT ` + approvalClosed + `
 ORDER BY e.id`
 
-// approvalClosed: a later result or newer request with e's id closes e (ids can repeat in a task).
+// approvalClosed: a later result, newer request or approval.closed with e's id closes e (ids can repeat in a task),
+// and so does the end of the turn (task.end, cancel). The app's timeline.ts follows the same rule.
 const approvalClosed = `EXISTS (
     SELECT 1 FROM events r
-    WHERE r.task_id = e.task_id AND r.type IN ('approval_result', 'approval') AND r.id > e.id
-      AND json_extract(r.payload, '$.id') = json_extract(e.payload, '$.id'))`
+    WHERE r.task_id = e.task_id AND r.id > e.id AND (r.type IN ('task.end', 'cancel')
+      OR (r.type IN ('approval_result', 'approval', 'approval.closed')
+        AND json_extract(r.payload, '$.id') = json_extract(e.payload, '$.id'))))`
 
 // LastAgentText is the text of the task's last agent message; empty string if none.
 func (s *Store) LastAgentText(taskID string) string {

@@ -58,6 +58,25 @@ func (s *Store) UnansweredApprovals(taskID string) int {
 	return n
 }
 
+// OpenApprovalIDs lists the ids of the task's approvals not yet closed, regardless of task state.
+func (s *Store) OpenApprovalIDs(taskID string) ([]string, error) {
+	rows, err := s.db.Query(`SELECT json_extract(e.payload, '$.id') FROM events e WHERE e.task_id = ? AND e.type = 'approval'
+		AND NOT `+approvalClosed+` ORDER BY e.id`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id sql.NullString
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id.String)
+	}
+	return ids, rows.Err()
+}
+
 // SameApprovalPending reports whether an unanswered approval with the same id and content already exists; filters approvals resent on reconnect.
 func (s *Store) SameApprovalPending(taskID, id string, payload []byte) (bool, error) {
 	var n int

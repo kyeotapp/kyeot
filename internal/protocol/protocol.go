@@ -28,6 +28,8 @@ type AgentMessage struct {
 	URL      string   `json:"url,omitempty"`
 	Kind     string   `json:"kind,omitempty"`
 	Result   string   `json:"result,omitempty"`
+	// approval.closed — why the agent stopped waiting: expired (its own time limit) or withdrawn
+	Reason string `json:"reason,omitempty"`
 	// approval — one-line summary, the raw request, what changes, scope per button. Without them the screen uses only question
 	Context string            `json:"context,omitempty"`
 	Request string            `json:"request,omitempty"`
@@ -296,6 +298,11 @@ const (
 	TaskFailed    = "failed"
 	TaskCancelled = "cancelled"
 
+	// approval.closed reasons. The server writes ended when a task finishes with an approval unanswered
+	ApprovalExpired   = "expired"
+	ApprovalWithdrawn = "withdrawn"
+	ApprovalEnded     = "ended"
+
 	AgentOffline = "offline"
 	AgentIdle    = "idle"
 )
@@ -305,31 +312,32 @@ func TaskFinished(state string) bool {
 }
 
 var required = map[string][]string{
-	"status":         {"state"},
-	"hello":          {},
-	"task.open":      {"task", "title"},
-	"task.title":     {"task", "title"},
-	"message":        {"task", "text"},
-	"tool":           {"task", "call", "phase", "name", "summary"},
-	"approval":       {"task", "id", "question"},
-	"artifact":       {"task", "name", "url"},
-	"task.end":       {"task", "result"},
-	"routine.run":    {"routine", "run"}, // text is required unless quiet (below)
-	"report":         {},
-	"reaction":       {"task", "emoji"},
-	"draft":          {"task", "text"},
-	"room.create":    {"name"},
-	"room.rename":    {"id", "name"},
-	"ui.put":         {},
-	"ui.remove":      {"id"},
-	"ui.layout":      {},
-	"ui.list":        {},
-	"ui.part.put":    {},
-	"ui.part.remove": {"id"},
-	"ui.versions":    {"id"},
-	"ui.revert":      {"id"},
-	"data.put":       {"name"},
-	"data.remove":    {"name"},
+	"status":          {"state"},
+	"hello":           {},
+	"task.open":       {"task", "title"},
+	"task.title":      {"task", "title"},
+	"message":         {"task", "text"},
+	"tool":            {"task", "call", "phase", "name", "summary"},
+	"approval":        {"task", "id", "question"},
+	"approval.closed": {"task", "id"},
+	"artifact":        {"task", "name", "url"},
+	"task.end":        {"task", "result"},
+	"routine.run":     {"routine", "run"}, // text is required unless quiet (below)
+	"report":          {},
+	"reaction":        {"task", "emoji"},
+	"draft":           {"task", "text"},
+	"room.create":     {"name"},
+	"room.rename":     {"id", "name"},
+	"ui.put":          {},
+	"ui.remove":       {"id"},
+	"ui.layout":       {},
+	"ui.list":         {},
+	"ui.part.put":     {},
+	"ui.part.remove":  {"id"},
+	"ui.versions":     {"id"},
+	"ui.revert":       {"id"},
+	"data.put":        {"name"},
+	"data.remove":     {"name"},
 }
 
 // Places are the place values of ui.put.

@@ -309,8 +309,17 @@ func (h *hub) UnlinkAgent(ownerID, agentID string) error {
 	if err != nil {
 		return err
 	}
+	open, err := h.store.OpenTasks(agentID)
+	if err != nil {
+		return err
+	}
 	if err := h.store.UnlinkAgent(agentID); err != nil {
 		return err
+	}
+	for _, t := range open { // nobody can answer them now; left open they would come back live on restore
+		if err := h.moveTask(t.OwnerID, t.ID, protocol.TaskFailed); err != nil {
+			return err
+		}
 	}
 	for _, r := range rooms {
 		if r.AgentID != agentID || r.Shared {
