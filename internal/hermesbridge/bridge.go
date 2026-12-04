@@ -44,6 +44,8 @@ type Config struct {
 	UIKey             string                              // screen address key (/h/<key>) of a non-default profile
 	UIProfile         bool                                // non-default profile; does not attach without a key
 	UITimeout         time.Duration                       // how long the local address waits for the deck reply (default 5s)
+	ApprovalWait      time.Duration                       // for tests; empty reads Hermes approvals.timeout (default 300s)
+	ClarifyWait       time.Duration                       // for tests; empty reads Hermes clarify.timeout, agent.clarify_timeout (default 3600s)
 	TitleDelays       []time.Duration                     // when to re-read the title after a conversation ends (default 3s, 15s, 60s)
 	PingEvery         time.Duration                       // deck connection check interval (default 30s)
 	SensorDir         string                              // sensor record folder (sensors in the data folder); empty means sensors off
@@ -492,7 +494,7 @@ func (b *Bridge) handle(ctx context.Context, msg protocol.ServerMessage) {
 		r := b.runs[msg.Task]
 		b.mu.Unlock()
 		if r != nil {
-			b.denyPending(ctx, r)
+			b.denyPending(ctx, msg.Task, r)
 			if err := b.hermes.stop(ctx, r.id); err != nil {
 				log.Printf("stop %s: %v", r.id, err)
 			}
@@ -525,7 +527,7 @@ func (b *Bridge) userInput(ctx context.Context, task, text, instructions string)
 	b.mu.Unlock()
 	if r != nil && b.supersedeIfWaiting(r) {
 		// A run parked on an approval cannot take steer, and a new run would queue behind it.
-		b.denyPending(ctx, r)
+		b.denyPending(ctx, task, r)
 		if err := b.hermes.stop(ctx, r.id); err != nil {
 			log.Printf("stop %s: %v", r.id, err)
 		}
@@ -545,7 +547,13 @@ func (b *Bridge) userInput(ctx context.Context, task, text, instructions string)
 	}
 	runID, err := b.hermes.startRun(ctx, text, sessionID(task), instructions)
 	if err != nil {
+		b.mu.Lock()
+		if r != nil && b.runs[task] == r {
+			delete(b.runs, task)
+		}
+		b.mu.Unlock()
 		b.fail(task, "Hermes 실행 실패: "+err.Error())
+		b.publishStatus()
 		return
 	}
 	nr := &run{id: runID, approvals: map[string]approval{}}
@@ -636,7 +644,7 @@ func (b *Bridge) stream(ctx context.Context, task string, self *run) {
 	cur := b.runs[task]
 	replaced := self.superseded || (cur != nil && cur != self)
 	closed := self.closed
-	if cur == self && !closed { // closeRun removes a closed run after its task.end
+	if cur == self && !closed && !self.superseded { // closeRun removes a closed run after its task.end; a superseded run keeps the slot for the run taking over, so no idle shows in between
 		delete(b.runs, task)
 		delete(b.asks, task)
 		now := time.Now()
@@ -655,6 +663,18 @@ func (b *Bridge) stream(ctx context.Context, task string, self *run) {
 	if closed {
 		b.publishStatus()
 		return
+	}
+	if replaced { // nobody can answer what the replaced run still asked; the run taking over reports its own end
+		b.mu.Lock()
+		var left []string
+		for id := range self.approvals {
+			left = append(left, id)
+			delete(self.approvals, id)
+		}
+		b.mu.Unlock()
+		for _, id := range left {
+			b.send(protocol.AgentMessage{Type: "approval.closed", Task: task, ID: id, Reason: protocol.ApprovalWithdrawn})
+		}
 	}
 	if result == "" {
 		result, finalText = protocol.TaskFailed, fmt.Sprintf("Hermes 이벤트 스트림이 끊겼다: %v", err)
