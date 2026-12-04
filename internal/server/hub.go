@@ -404,6 +404,9 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		}
 	}
 	moved, err := h.recordState(a.OwnerID, task.ID, "agent", msg.Type, payload, next)
+	if err == nil && msg.Type == "approval" && protocol.TaskFinished(task.State) { // late for a finished task: nobody can answer it
+		err = h.closeApprovals(a.OwnerID, task.ID, protocol.ApprovalEnded)
+	}
 	if err != nil || next == "" {
 		return err
 	}

@@ -198,3 +198,23 @@ func TestTwoScreensAnswerAtOnce(t *testing.T) {
 		t.Fatalf("codes %v", codes)
 	}
 }
+
+// An approval the agent sent before it saw the cancel arrives on a finished task. It must not come back live when the
+// task reopens, nor keep the task waiting after the next approval is answered.
+func TestLateApprovalOnFinishedTaskStaysClosed(t *testing.T) {
+	r := newLifecycleRig(t)
+	r.h.API("POST", "/api/tasks/"+r.task.ID+"/cancel", nil, nil)
+	r.h.WaitFor(r.c, "cancelled", decktest.TaskState(r.task.ID, "cancelled"))
+	r.ask("ap-late")
+	r.sync()
+	r.h.API("POST", "/api/tasks/"+r.task.ID+"/messages", map[string]string{"text": "again"}, nil)
+	r.ask("ap-3")
+	r.h.WaitFor(r.c, "waiting again", decktest.TaskState(r.task.ID, "waiting"))
+	eqList(t, "pending", r.pending(t), "ap-3")
+	if s := r.answer("ap-3"); s != http.StatusNoContent {
+		t.Fatalf("answer ap-3: %d", s)
+	}
+	if s := r.state(); s != "running" {
+		t.Fatalf("state after answering the only live approval: %s", s)
+	}
+}
