@@ -43,6 +43,10 @@ func (ap approval) stopTimer() {
 
 const expiredAnswer = "답할 시간이 지나 이 확인 요청은 닫혔어요. 다시 하려면 말로 요청해 주세요. / The time to answer ran out, so this request closed. Please ask again."
 
+const undeliveredAnswer = "답을 Hermes 에 전달하지 못했고, 다시 물을 시간도 남지 않아 이 확인 요청을 닫았어요. 필요하면 다시 부탁해 주세요. / Your answer could not reach Hermes and there was no time left to ask again, so this request closed. Please ask again."
+
+const zeroWaitApproval = "Hermes 설정 approvals.timeout 이 0 이라 Hermes 가 이 확인 요청을 바로 거절로 처리했어요. 답을 받으려면 그 값을 늘려 주세요. / Hermes's approvals.timeout is 0, so Hermes treated this request as denied at once. Raise it to answer requests."
+
 const restartedApproval = "연결이 다시 시작되면서 이 확인 요청이 끊겼어요. 같은 일을 다시 맡겨 주세요. / The connection restarted, so this request was lost. Please ask again."
 
 func (b *Bridge) answer(ctx context.Context, task, id, label string) {
@@ -97,7 +101,7 @@ func (b *Bridge) answer(ctx context.Context, task, id, label string) {
 	case se == nil || se.code >= 500: // network or Hermes hiccup: ask again
 		log.Printf("approval %s/%s: %v", task, id, err)
 		if !ap.hermesEnd.IsZero() && time.Until(ap.hermesEnd) <= expireEarly { // too late to ask again before Hermes gives up
-			b.send(protocol.AgentMessage{Type: "message", Task: task, Text: expiredAnswer})
+			b.send(protocol.AgentMessage{Type: "message", Task: task, Text: undeliveredAnswer})
 			b.publishStatus()
 			return
 		}
@@ -235,6 +239,11 @@ func (b *Bridge) offerApproval(ctx context.Context, task string, r *run, ap appr
 		return
 	}
 	closeIn, hermesIn := b.waitLimits(ap.clarify)
+	if hermesIn == 0 { // Hermes already gave up; a card would only take answers it refuses
+		b.mu.Unlock()
+		b.send(protocol.AgentMessage{Type: "message", Task: task, Text: zeroWaitApproval})
+		return
+	}
 	b.approval++
 	msg.ID = fmt.Sprintf("ap-%s-%d", b.apPrefix, b.approval)
 	ap.msg = msg

@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -98,7 +100,7 @@ func TestFailedDeliveryNearDeadlineIsNotReoffered(t *testing.T) {
 	r := &run{id: "r1", approvals: map[string]approval{"ap-1": {choices: map[string]string{"한 번 허용": "once"}, hermesEnd: time.Now().Add(2 * time.Second)}}}
 	b.runs["t"] = r
 	b.answer(context.Background(), "t", "ap-1", "한 번 허용")
-	if len(r.approvals) != 0 || b.pending[len(b.pending)-1].Text != expiredAnswer {
+	if len(r.approvals) != 0 || b.pending[len(b.pending)-1].Text != undeliveredAnswer {
 		t.Fatalf("approvals %v, last queued %+v", r.approvals, b.pending[len(b.pending)-1])
 	}
 }
@@ -119,5 +121,45 @@ func TestDenyReachesApprovalClosedOnDeckOnly(t *testing.T) {
 	b.denyPending(context.Background(), "t", r)
 	if denies.Load() != 1 || queued(b, "approval.closed") != 0 {
 		t.Fatalf("denies %d, closed sent %d", denies.Load(), queued(b, "approval.closed"))
+	}
+}
+
+// With approvals.timeout 0 Hermes denies at once, so no card is shown; the person is told why.
+func TestZeroApprovalWaitOffersNoCard(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("approvals:\n  timeout: 0\n"), 0o600)
+	b := New(Config{HermesHome: home})
+	r := &run{id: "r1", approvals: map[string]approval{}}
+	if id := offerOne(b, r, time.Time{}); id != "" || queued(b, "approval") != 0 || b.pending[len(b.pending)-1].Text != zeroWaitApproval {
+		t.Fatalf("offered %q, queue %+v", id, b.pending)
+	}
+}
+
+// A clarify Hermes waits on without limit never closes on the deck.
+func TestUnlimitedClarifyHasNoTimer(t *testing.T) {
+	home := t.TempDir()
+	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("clarify:\n  timeout: 0\n"), 0o600)
+	b := New(Config{HermesHome: home})
+	r := &run{id: "r1", approvals: map[string]approval{}}
+	b.runs["t"] = r
+	b.offerApproval(context.Background(), "t", r, approval{clarify: true}, protocol.AgentMessage{Type: "approval", Task: "t", Question: "which?", Options: []string{"a"}})
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(r.approvals) != 1 {
+		t.Fatalf("approvals %v", r.approvals)
+	}
+	for _, ap := range r.approvals {
+		if ap.timer != nil || !ap.hermesEnd.IsZero() {
+			t.Fatalf("timer %v, end %v", ap.timer, ap.hermesEnd)
+		}
+	}
+}
+
+// An approval Hermes has already given up on holds nothing: a new message steers the run instead of replacing it.
+func TestExpiredPastHermesDeadlineDoesNotSupersede(t *testing.T) {
+	b := New(Config{})
+	r := &run{id: "r1", approvals: map[string]approval{}, expired: map[string]approval{"ap-1": {hermesEnd: time.Now().Add(-time.Second)}}}
+	if b.supersedeIfWaiting(r) || r.superseded {
+		t.Fatal("a run Hermes no longer holds on an approval was taken over")
 	}
 }
