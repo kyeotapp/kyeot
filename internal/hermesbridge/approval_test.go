@@ -79,7 +79,7 @@ func TestBridgeEndsTaskWhenHermesRefusesApproval(t *testing.T) {
 	h.WaitFor(c, "explained", eventWith(task.ID, "message", "작업을 멈췄어요"))
 	h.WaitFor(c, "task failed", decktest.TaskState(task.ID, "failed"))
 	h.WaitFor(c, "bridge idle", decktest.AgentState(agent.Agent.ID, "idle"))
-	if _, _, stops := hermes.snapshot(); len(stops) != 1 || stops[0] != "run_1" {
+	if stops := hermes.waitStops(t, 1); len(stops) != 1 || stops[0] != "run_1" {
 		t.Fatalf("stops: %v", stops)
 	}
 }
@@ -90,7 +90,7 @@ func TestBridgeEndsTaskOnStaleGeneration(t *testing.T) {
 	h.API("POST", "/api/tasks/"+task.ID+"/approvals/"+id, map[string]string{"choice": "한 번 허용"}, nil)
 	h.WaitFor(c, "explained", eventWith(task.ID, "message", "지나간 실행"))
 	h.WaitFor(c, "task failed", decktest.TaskState(task.ID, "failed"))
-	if _, _, stops := hermes.snapshot(); len(stops) != 1 {
+	if stops := hermes.waitStops(t, 1); len(stops) != 1 {
 		t.Fatalf("stops: %v", stops)
 	}
 }
@@ -119,7 +119,8 @@ func TestBridgeCancelWhileWaitingDeniesAndStops(t *testing.T) {
 	h.API("POST", "/api/tasks/"+task.ID+"/cancel", nil, nil)
 	h.WaitFor(c, "task cancelled", decktest.TaskState(task.ID, "cancelled"))
 	h.WaitFor(c, "bridge idle", decktest.AgentState(agent.Agent.ID, "idle"))
-	_, approvals, stops := hermes.snapshot()
+	stops := hermes.waitStops(t, 1)
+	_, approvals, _ := hermes.snapshot()
 	if len(approvals) != 1 || approvals[0]["choice"] != "deny" || len(stops) != 1 {
 		t.Fatalf("approvals: %v stops: %v", approvals, stops)
 	}

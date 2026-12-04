@@ -151,11 +151,11 @@ func TestUIRouterProfileWithoutKeyCannotTakeDefault(t *testing.T) {
 	prof := h.CreateAgent("Agent B")
 	b := hermesbridge.New(hermesbridge.Config{DeckURL: h.URL, AgentToken: prof.Token, HermesURL: hermesURL, HermesKey: hermesKey,
 		UIAddr: "127.0.0.1:0", UIRouter: r, UIProfile: true, UITimeout: 2 * time.Second})
+	c := h.ConnectClient() // before the bridge: a late screen gets no replay of its idle
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { b.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	c := h.ConnectClient()
 	h.WaitFor(c, "profile idle", decktest.AgentState(prof.Agent.ID, "idle"))
 	var res uiReply
 	if s := call(t, "POST", base+"/ui/put", revenue("home"), &res); s != http.StatusOK || !res.OK {

@@ -239,6 +239,17 @@ func (f *fakeHermes) snapshot() (sessions []string, approvals []map[string]any, 
 	return append([]string(nil), f.sessions...), append([]map[string]any(nil), f.approvals...), append([]string(nil), f.stops...)
 }
 
+// waitStops waits for n stop calls. The bridge reports a task's end before it stops the run on Hermes.
+func (f *fakeHermes) waitStops(t *testing.T, n int) []string {
+	t.Helper()
+	for deadline := time.Now().Add(decktest.WaitLimit); ; time.Sleep(10 * time.Millisecond) {
+		_, _, stops := f.snapshot()
+		if len(stops) >= n || time.Now().After(deadline) {
+			return stops
+		}
+	}
+}
+
 func startBridge(t *testing.T, h *decktest.Harness, hermesURL, key string) decktest.Created {
 	return startBridgeWith(t, h, hermesbridge.Config{HermesURL: hermesURL, HermesKey: key})
 }
@@ -342,7 +353,7 @@ func TestBridgeCancelStopsHermesRun(t *testing.T) {
 	h.API("POST", "/api/tasks/"+task.ID+"/cancel", nil, nil)
 	h.WaitFor(c, "idle after cancel", decktest.AgentState(agent.Agent.ID, "idle"))
 
-	if _, _, stops := hermes.snapshot(); len(stops) != 1 || stops[0] != "run_1" {
+	if stops := hermes.waitStops(t, 1); len(stops) != 1 || stops[0] != "run_1" {
 		t.Fatalf("stops: %v", stops)
 	}
 }
@@ -409,9 +420,10 @@ func TestBridgeForwardsRoutinesAndReport(t *testing.T) {
 	home := t.TempDir()
 	os.MkdirAll(filepath.Join(home, "cron", "output", "job1"), 0o755)
 	os.WriteFile(filepath.Join(home, "cron", "jobs.json"), []byte(`{"jobs":[{"id":"job1","name":"contest-alert","schedule":{"kind":"cron","expr":"0 9 * * 1"}}]}`), 0o644)
-	write := func(at time.Time, text string) {
-		name := at.Format("2006-01-02_15-04-05") + ".md"
-		os.WriteFile(filepath.Join(home, "cron", "output", "job1", name), []byte("# Cron Job: contest-alert\n\n---\n\n"+text), 0o644)
+	write := func(at time.Time, text string) { // whole file at once, as Hermes's atomic_write_text: the bridge polls every 100ms
+		name := filepath.Join(home, "cron", "output", "job1", at.Format("2006-01-02_15-04-05")+".md")
+		os.WriteFile(name+".tmp", []byte("# Cron Job: contest-alert\n\n---\n\n"+text), 0o644)
+		os.Rename(name+".tmp", name)
 	}
 	write(time.Now().Add(-time.Hour), "past result")
 
@@ -630,15 +642,16 @@ func TestBridgeRunRoutineOutlivesMinuteAndReportsFailure(t *testing.T) {
 [ "$1 $2" = "cron run" ] || exit 0
 m=$(cat `+mode+`)
 case "$m" in
-ok) sleep 2; printf '# Cron Job: contest-alert\n\n---\n\nlong run result text' > "`+out+`/$(date +%Y-%m-%d_%H-%M-%S).md"; exit 0;;
+ok) sleep 2; f="`+out+`/$(date +%Y-%m-%d_%H-%M-%S).md"; printf '# Cron Job: contest-alert\n\n---\n\nlong run result text' > "$f.tmp"; mv "$f.tmp" "$f"; exit 0;;
 fail) sleep 2; echo "could not find JSON in Haiku response (rc=1)" >&2; exit 1;;
-slow) sleep 30;;
+slow) sleep 60;;
 esac
 `), 0o755)
 
+	const limit = 8 * time.Second // far above the 2s runs: spawning a fresh script can take a second on a loaded machine
 	c := h.ConnectClient()
 	agent := startBridgeWith(t, h, hermesbridge.Config{HermesURL: hermesURL, HermesKey: hermesKey, HermesHome: home, HermesBin: bin,
-		RunsEvery: 100 * time.Millisecond, RoutineRunTimeout: 3 * time.Second})
+		RunsEvery: 100 * time.Millisecond, RoutineRunTimeout: limit})
 	h.WaitFor(c, "idle", decktest.AgentState(agent.Agent.ID, "idle"))
 	trigger := func() {
 		t.Helper()
@@ -653,9 +666,9 @@ esac
 		}
 	}
 	seen := map[string]bool{}
-	waitRun := func(what, text, state string) { // the run takes seconds, so watch the API instead of WaitFor(2s)
+	waitRun := func(what, text, state string, takes time.Duration) { // the run takes seconds, so watch the API instead of WaitFor(2s)
 		t.Helper()
-		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(takes + decktest.WaitLimit); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 			var tasks []protocol.Task
 			h.API("GET", "/api/tasks?agent="+agent.Agent.ID, nil, &tasks)
 			for _, task := range tasks {
@@ -681,20 +694,20 @@ esac
 	// (1) a run longer than a short fixed limit (the old 1 minute) is not killed and its result arrives
 	os.WriteFile(mode, []byte("ok"), 0o644)
 	trigger()
-	waitRun("long run result", "long run result text", "done")
+	waitRun("long run result", "long run result text", "done", 2*time.Second)
 
 	// (2) a failure is failed with stderr, (3) pressing again while running is rejected
 	os.WriteFile(mode, []byte("fail"), 0o644)
 	trigger()
 	time.Sleep(300 * time.Millisecond)
 	trigger()
-	waitRun("busy", "이미 돌고 있어요", "failed")
-	waitRun("failure", "could not find JSON", "failed")
+	waitRun("busy", "이미 돌고 있어요", "failed", 0)
+	waitRun("failure", "could not find JSON", "failed", 2*time.Second)
 
 	// (4) being killed at the time limit is reported as failed
 	os.WriteFile(mode, []byte("slow"), 0o644)
 	trigger()
-	waitRun("timeout", "끝나지 않아 멈췄어요", "failed")
+	waitRun("timeout", "끝나지 않아 멈췄어요", "failed", limit+5*time.Second) // then WaitDelay for the orphaned sleep
 }
 
 // Only a bridge that opened the screen address adds the deck-ui skill note to the first input; a profile without the screen address cannot reach the skill address.
