@@ -341,7 +341,7 @@ func TestManyAgentsCrossAccessRejected(t *testing.T) {
 		return [][3]string{
 			{"GET", a + "/ui", ""}, {"GET", a + "/report", ""}, {"GET", a + "/routines", ""},
 			{"POST", a + "/ui/screens", `{"version":1,"id":"x","title":"t","icon":"i","blocks":[{"type":"divider"}]}`},
-			{"DELETE", a + "/ui/data/b", ""}, {"PUT", a + "/ui/tabs", `{"tabs":[]}`}, {"PUT", a + "/ui/hidden", `{"hidden":[]}`}, {"PUT", a + "/ui/order", `{"order":[]}`},
+			{"DELETE", a + "/ui/data/b", ""}, {"PUT", a + "/ui/tabs", `{"tabs":[]}`}, {"PUT", a + "/ui/hidden", `{"hidden":[]}`}, {"PUT", a + "/ui/order", `{"order":[]}`}, {"PUT", a + "/ui/pick-hidden", `{"slot":"s","hidden":["k"]}`},
 			{"PUT", a + "/avatar", `{"avatar":"preset:cat"}`}, {"POST", a + "/token", ""}, {"DELETE", a, ""},
 			{"POST", a + "/routines", `{"name":"n","schedule":"every 2h","prompt":"p"}`}, {"POST", a + "/routines/r/run", ""},
 			{"POST", a + "/data/b/refresh", ""}, {"POST", a + "/pair", ""},

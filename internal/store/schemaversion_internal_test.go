@@ -20,15 +20,16 @@ import (
 
 // This test breaks when the schema definition changes. Bump SchemaVersion by 1 and add the new fingerprint to the table below.
 var schemaFingerprints = map[int]string{
-	1: "551f8744f7298a06",
-	2: "ea26ec2bfb225b48", // list_groups, list_prefs
-	3: "44461817d7e82e51", // server_state
-	4: "950b225382ef7a29", // ui_parts
-	5: "14fe106bb134cad7", // ui_layouts.off_order
-	6: "72c9578ec79e38b0", // link_previews
-	7: "0f1b3632b1dd7ae6", // owners.avatar
-	8: "005b6359551fbfcd", // room_reports, blocks, owners.terms_*, rooms.filter_off, room_messages.removed_at
-	9: "a60e6b9221913349", // list_prefs.group_pos
+	1:  "551f8744f7298a06",
+	2:  "ea26ec2bfb225b48", // list_groups, list_prefs
+	3:  "44461817d7e82e51", // server_state
+	4:  "950b225382ef7a29", // ui_parts
+	5:  "14fe106bb134cad7", // ui_layouts.off_order
+	6:  "72c9578ec79e38b0", // link_previews
+	7:  "0f1b3632b1dd7ae6", // owners.avatar
+	8:  "005b6359551fbfcd", // room_reports, blocks, owners.terms_*, rooms.filter_off, room_messages.removed_at
+	9:  "a60e6b9221913349", // list_prefs.group_pos
+	10: "ae0e530eb3262b76", // ui_layouts.pick_hidden
 }
 
 func schemaFingerprint() string {
@@ -52,7 +53,8 @@ func TestSchemaVersionFollowsDefinitions(t *testing.T) {
 
 // Fingerprint of the data-fix function bodies run on upgrade, measured from 9. When it changes, bump SchemaVersion by 1 and add the new fingerprint.
 var dataFixFingerprints = map[int]string{
-	9: "ae6316d61e0454f2",
+	9:  "ae6316d61e0454f2",
+	10: "ae6316d61e0454f2",
 }
 
 var dataFixFuncs = []string{"migrate", "migrateUploadsUsed", "uniqueRuns", "scanStrings", "DefaultAvatar"}

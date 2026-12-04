@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
 )
@@ -94,6 +95,51 @@ func (s *Store) OffOrder(agentID string) []string { return s.layoutList(agentID,
 
 func (s *Store) SetOffOrder(agentID string, ids []string) error {
 	return s.setLayoutList(agentID, "off_order", ids)
+}
+
+// MaxPickSlots is how many pick lists keep hidden choices per agent. The least recently changed drops first.
+const MaxPickSlots = 60
+
+// PickSlot is one pick list's hidden choice keys.
+type PickSlot struct {
+	Slot   string   `json:"slot"`
+	Hidden []string `json:"hidden"`
+}
+
+// PickHidden returns hidden pick choices by pick slot.
+func (s *Store) PickHidden(agentID string) map[string][]string {
+	out := map[string][]string{}
+	for _, p := range s.pickSlots(agentID) {
+		out[p.Slot] = p.Hidden
+	}
+	return out
+}
+
+func (s *Store) pickSlots(agentID string) []PickSlot {
+	var raw string
+	list := []PickSlot{}
+	if s.db.QueryRow(`SELECT pick_hidden FROM ui_layouts WHERE agent_id = ?`, agentID).Scan(&raw) == nil {
+		json.Unmarshal([]byte(raw), &list)
+	}
+	return list
+}
+
+// SetPickHidden replaces one slot's hidden keys. An empty list removes the slot; a changed slot moves to the end.
+func (s *Store) SetPickHidden(agentID, slot string, keys []string) error {
+	list := slices.DeleteFunc(s.pickSlots(agentID), func(p PickSlot) bool { return p.Slot == slot })
+	if len(keys) > 0 {
+		list = append(list, PickSlot{slot, keys})
+	}
+	if len(list) > MaxPickSlots {
+		list = list[len(list)-MaxPickSlots:]
+	}
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO ui_layouts (agent_id, tabs, pick_hidden, updated_at) VALUES (?, '[]', ?, ?)
+		ON CONFLICT(agent_id) DO UPDATE SET pick_hidden = excluded.pick_hidden, updated_at = excluded.updated_at`, agentID, string(raw), now())
+	return err
 }
 
 // col is one of hidden, locked, off_order. Callers pass only fixed literals.

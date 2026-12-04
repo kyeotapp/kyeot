@@ -185,6 +185,7 @@ var addColumns = []struct{ table, column, def string }{
 	{"ui_layouts", "hidden", "TEXT NOT NULL DEFAULT '[]'"},
 	{"ui_layouts", "locked", "TEXT NOT NULL DEFAULT '[]'"},
 	{"ui_layouts", "off_order", "TEXT NOT NULL DEFAULT '[]'"},
+	{"ui_layouts", "pick_hidden", "TEXT NOT NULL DEFAULT '[]'"},
 	{"tasks", "title_source", "TEXT NOT NULL DEFAULT 'auto'"},
 	{"room_members", "role", "TEXT NOT NULL DEFAULT 'member'"},
 	{"tasks", "asked_by", "TEXT NOT NULL DEFAULT ''"},

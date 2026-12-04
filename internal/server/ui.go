@@ -20,8 +20,9 @@ type uiState struct {
 	Hidden  []string                 `json:"hidden"`
 	Locked  []string                 `json:"locked"`
 	Data    map[string]store.DataRow `json:"data"`
-	Parts   []store.ScreenRow        `json:"parts"` // raw assembly parts
-	Order   []string                 `json:"order"` // off-tab order
+	Parts   []store.ScreenRow        `json:"parts"`      // raw assembly parts
+	Order   []string                 `json:"order"`      // off-tab order
+	Pick    map[string][]string      `json:"pickHidden"` // hidden pick choices by pick slot
 }
 
 // The lowercase methods below expect the caller to hold h.mu.
@@ -68,7 +69,7 @@ func (h *hub) ui(agentID string) (uiState, error) {
 		return uiState{}, err
 	}
 	order := slices.DeleteFunc(h.store.OffOrder(agentID), func(id string) bool { return !hasScreen(screens, id) })
-	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order}, nil
+	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID)}, nil
 }
 
 // parts maps an agent's assembly parts by id. Stored parts have already been validated.
@@ -260,6 +261,36 @@ func (h *hub) setOffOrder(ownerID, agentID string, ids []string) error {
 // setLocked replaces the whole list of locked screens. A locked screen can't be deleted by the user or the agent.
 func (h *hub) setLocked(ownerID, agentID string, ids []string) error {
 	return h.setScreenList(ownerID, agentID, ids, h.store.SetLocked)
+}
+
+// Limits for one pick slot's hidden list.
+const (
+	maxPickSlotLen = 200
+	maxPickKeys    = 300
+	maxPickKeyLen  = 200
+)
+
+// setPickHidden replaces the hidden choice keys of one pick slot. Keys are the agent's choice keys, so they are not checked against data.
+func (h *hub) setPickHidden(ownerID, agentID, slot string, keys []string) error {
+	if slot == "" || len(slot) > maxPickSlotLen {
+		return reject(http.StatusBadRequest, "slot must be 1 to 200 bytes")
+	}
+	if len(keys) > maxPickKeys {
+		return reject(http.StatusBadRequest, "too many hidden keys")
+	}
+	for i, k := range keys {
+		if k == "" || len(k) > maxPickKeyLen {
+			return reject(http.StatusBadRequest, "a hidden key must be 1 to 200 bytes")
+		}
+		if slices.Contains(keys[:i], k) {
+			return reject(http.StatusBadRequest, "same key twice "+k)
+		}
+	}
+	if err := h.store.SetPickHidden(agentID, slot, keys); err != nil {
+		return err
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return nil
 }
 
 // setScreenList replaces one whole per-agent screen list and tells the screens.
@@ -627,6 +658,10 @@ func (h *hub) SetHidden(ownerID, agentID string, ids []string) error {
 
 func (h *hub) SetOffOrder(ownerID, agentID string, ids []string) error {
 	return h.ownedUI(ownerID, agentID, func() error { return h.setOffOrder(ownerID, agentID, ids) })
+}
+
+func (h *hub) SetPickHidden(ownerID, agentID, slot string, keys []string) error {
+	return h.ownedUI(ownerID, agentID, func() error { return h.setPickHidden(ownerID, agentID, slot, keys) })
 }
 
 func (h *hub) SetLocked(ownerID, agentID string, ids []string) error {
