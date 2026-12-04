@@ -270,8 +270,9 @@ const (
 	maxPickKeyLen  = 200
 )
 
-// setPickHidden replaces the hidden choice keys of one pick slot. Keys are the agent's choice keys, so they are not checked against data.
-func (h *hub) setPickHidden(ownerID, agentID, slot string, keys []string) error {
+// setPickHidden saves the agent's choice keys under the lock held by ownedUI.
+// An import only fills a slot that no device has saved yet.
+func (h *hub) setPickHidden(ownerID, agentID, slot string, keys []string, importOnly bool) error {
 	if slot == "" || len(slot) > maxPickSlotLen {
 		return reject(http.StatusBadRequest, "slot must be 1 to 200 bytes")
 	}
@@ -284,6 +285,11 @@ func (h *hub) setPickHidden(ownerID, agentID, slot string, keys []string) error 
 		}
 		if slices.Contains(keys[:i], k) {
 			return reject(http.StatusBadRequest, "same key twice "+k)
+		}
+	}
+	if importOnly {
+		if _, exists := h.store.PickHidden(agentID)[slot]; exists {
+			return nil
 		}
 	}
 	if err := h.store.SetPickHidden(agentID, slot, keys); err != nil {
@@ -660,8 +666,8 @@ func (h *hub) SetOffOrder(ownerID, agentID string, ids []string) error {
 	return h.ownedUI(ownerID, agentID, func() error { return h.setOffOrder(ownerID, agentID, ids) })
 }
 
-func (h *hub) SetPickHidden(ownerID, agentID, slot string, keys []string) error {
-	return h.ownedUI(ownerID, agentID, func() error { return h.setPickHidden(ownerID, agentID, slot, keys) })
+func (h *hub) SetPickHidden(ownerID, agentID, slot string, keys []string, importOnly bool) error {
+	return h.ownedUI(ownerID, agentID, func() error { return h.setPickHidden(ownerID, agentID, slot, keys, importOnly) })
 }
 
 func (h *hub) SetLocked(ownerID, agentID string, ids []string) error {

@@ -80,7 +80,7 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		return nil
 	}))
 
-	m.HandleFunc("PUT /api/agents/{id}/ui/pick-hidden", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+	pickHidden := s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Slot   string   `json:"slot"`
 			Hidden []string `json:"hidden"`
@@ -88,12 +88,14 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil || b.Hidden == nil {
 			return reject(http.StatusBadRequest, "slot and hidden are required")
 		}
-		if err := s.hub.SetPickHidden(owner, r.PathValue("id"), b.Slot, b.Hidden); err != nil {
+		if err := s.hub.SetPickHidden(owner, r.PathValue("id"), b.Slot, b.Hidden, r.Method == http.MethodPost); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
-	}))
+	})
+	m.HandleFunc("PUT /api/agents/{id}/ui/pick-hidden", pickHidden)
+	m.HandleFunc("POST /api/agents/{id}/ui/pick-hidden", pickHidden)
 
 	m.HandleFunc("PUT /api/agents/{id}/ui/locked", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {

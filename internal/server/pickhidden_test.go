@@ -69,6 +69,40 @@ func TestPickHiddenSyncsAcrossClients(t *testing.T) {
 	}
 }
 
+// A device can read an absent slot just before another device saves it.
+func TestPickHiddenImportKeepsExistingSlots(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	base := "/api/agents/" + a.Agent.ID + "/ui"
+	write := func(method, slot string, keys []string) {
+		t.Helper()
+		if status := h.API(method, base+"/pick-hidden", map[string]any{"slot": slot, "hidden": keys}, nil); status != http.StatusNoContent {
+			t.Fatalf("%s %s: got %d", method, slot, status)
+		}
+	}
+
+	write("PUT", "current", []string{"latest"})
+	write("PUT", "cleared", []string{})
+	write("POST", "current", []string{"legacy"})
+	write("POST", "cleared", []string{"legacy"})
+	write("POST", "new", []string{"first device"})
+	write("POST", "new", []string{"second device"})
+
+	var ui pickState
+	h.API("GET", base, nil, &ui)
+	if !slices.Equal(ui.Pick["current"], []string{"latest"}) ||
+		ui.Pick["cleared"] == nil || len(ui.Pick["cleared"]) != 0 ||
+		!slices.Equal(ui.Pick["new"], []string{"first device"}) {
+		t.Fatalf("import replaced an existing slot: %v", ui.Pick)
+	}
+
+	write("PUT", "new", []string{"manual change"})
+	h.API("GET", base, nil, &ui)
+	if !slices.Equal(ui.Pick["new"], []string{"manual change"}) {
+		t.Fatalf("ordinary writes must replace a slot: %v", ui.Pick)
+	}
+}
+
 func TestPickHiddenKeepsNewestSlots(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("Agent A")
