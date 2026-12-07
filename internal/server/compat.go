@@ -12,6 +12,7 @@ const (
 
 // Features is what this server can do. Names are never removed (old apps look for them).
 var Features = []string{
+	"model.check",
 	"rooms.share",     // room invite code and participants
 	"users",           // account invites and user management
 	"search.block",    // search screen part

@@ -380,7 +380,7 @@ func (b *Bridge) work(ctx context.Context, key string, ch chan protocol.ServerMe
 }
 
 // send writes on the current connection, returning true if sent. A failed write drops that connection.
-// Unsent replies (message), task.end and approval.closed are queued and sent right after reconnect; the rest are dropped.
+// Unsent replies (message), task.end, approval.closed and model status are queued and sent right after reconnect; the rest are dropped.
 func (b *Bridge) send(msg protocol.AgentMessage) bool {
 	msg.Text = clipText(msg.Text, maxMessageText)
 	b.mu.Lock()
@@ -397,7 +397,10 @@ func (b *Bridge) send(msg protocol.AgentMessage) bool {
 	if conn != nil && b.conn == conn {
 		b.conn = nil // later messages queue too; reconnect (attach) sends them in order
 	}
-	if msg.Type == "message" || msg.Type == "task.end" || msg.Type == "approval.closed" {
+	if msg.Type == "model.auth" && msg.Req == "" {
+		b.pending = slices.DeleteFunc(b.pending, func(queued protocol.AgentMessage) bool { return queued.Type == "model.auth" })
+		b.pending = append(b.pending, msg)
+	} else if msg.Type == "message" || msg.Type == "task.end" || msg.Type == "approval.closed" {
 		b.pending = trimPending(append(b.pending, msg))
 	}
 	b.mu.Unlock()
@@ -459,6 +462,8 @@ func (b *Bridge) publishStatus() {
 
 func (b *Bridge) handle(ctx context.Context, msg protocol.ServerMessage) {
 	switch msg.Type {
+	case "model.check":
+		go b.checkModel(ctx, msg.Req)
 	case "task.start", "user_message":
 		b.mu.Lock()
 		b.asks[msg.Task] = askOf(msg.Text)
@@ -679,6 +684,14 @@ func (b *Bridge) stream(ctx context.Context, task string, self *run) {
 	}
 	if result == "" {
 		result, finalText = protocol.TaskFailed, fmt.Sprintf("Hermes 이벤트 스트림이 끊겼다: %v", err)
+	}
+	if !replaced {
+		switch {
+		case result == protocol.TaskFailed && modelAuthError(finalText):
+			b.send(protocol.AgentMessage{Type: "model.auth", Result: "failed"})
+		case result == protocol.TaskDone:
+			b.send(protocol.AgentMessage{Type: "model.auth", Result: "ok"})
+		}
 	}
 	finalText, extra := takeDirectives(task, finalText)
 	if finalText != "" {

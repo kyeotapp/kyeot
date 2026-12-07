@@ -45,7 +45,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | type | 필드 | 언제 |
 |---|---|---|
 | `status` | `state` (`idle`, `working`, `blocked`) | 에이전트의 상태가 바뀔 때. `blocked` 는 사람의 답을 기다리는 중 |
-| `hello` | 모두 선택. `kind`, `version`, `models` (`[{role, name}]`, 10개까지), `features` 문자열 배열 | 접속 직후 한 번. 앱의 에이전트 정보에 종류와 역할별 모델이 보인다. `role` 은 `chat`, `delegate`, `title` 처럼 영어 키로 보낸다. `features` 는 `routines`, `costs`, `ui`, `routines.run`(루틴 바로 실행, 선택), `routines.manage`(`routine.create`·`routine.toggle`·`routine.remove` 처리. 선언했는데 빠지면 앱이 켜고 끄기를 막는다) 중 쓰는 것. 안 보내도 덱 서버가 받은 메시지로 추론한다. 보내면 빠진 기능은 없다고 보므로 쓰는 것을 다 적는다 |
+| `hello` | 모두 선택. `kind`, `version`, `models` (`[{role, name}]`, 10개까지), `features` 문자열 배열 | 접속 직후 한 번. 앱의 에이전트 정보에 종류와 역할별 모델이 보인다. `role` 은 `chat`, `delegate`, `title` 처럼 영어 키로 보낸다. `features` 는 `routines`, `costs`, `ui`, `routines.run`(루틴 바로 실행, 선택), `model.check`(`model.check` 에 답함, 선택), `routines.manage`(`routine.create`·`routine.toggle`·`routine.remove` 처리. 선언했는데 빠지면 앱이 켜고 끄기를 막는다) 중 쓰는 것. 안 보내도 덱 서버가 받은 메시지로 추론한다. 보내면 빠진 기능은 없다고 보므로 쓰는 것을 다 적는다 |
 | `task.open` | `task`, `title` | 에이전트가 스스로 새 대화를 열 때. `task` 는 에이전트가 정하고, 이미 있는 번호면 `error` 가 온다 |
 | `task.title` | `task`, `title` | 대화 내용으로 제목을 지어 알릴 때. 앞뒤 공백을 빼고 1~80자, 줄바꿈은 공백이 된다. 사용자가 앱에서 바꾼 제목은 덮지 않고 조용히 무시한다 |
 | `message` | `task`, `text` | 답을 보낼 때. 마크다운의 제목, 목록, 코드, 인용, 굵게, 링크를 그린다 |
@@ -54,6 +54,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `approval` | `task`, `id`, `question`, `options` 문자열 배열, (`kind`) | 사람에게 확인받을 때. 대화가 `waiting` 으로 바뀐다. `kind` 가 `choice` 면 확인 버튼 대신 대화 안에 번호 목록으로 그린다. 같은 대화에서 `id` 를 다시 보내면 앞의 열린 요청을 대신한다 |
 | `approval.closed` | `task`, `id`, (`reason`: `expired`, `withdrawn`) | 선택. 열린 `approval` 을 답 없이 더 기다리지 않을 때(제 시간 한도가 지났거나 다른 일로 넘어감). 앱은 살아 있는 버튼 대신 닫힌 요청으로 그린다. 차례를 끝내면(`task.end`) 열린 요청도 닫히므로, 끝날 때까지 기다리기만 하는 에이전트는 보내지 않아도 된다 |
 | `artifact` | `task`, `name`, `url` | 만든 파일이나 페이지를 보여 줄 때 |
+| `model.auth` | `result`(`ok`, `failed`, `unknown`), (`req`) | 모델 인증 상태를 알릴 때. 확인 요청에 답할 때는 받은 `req` 를 그대로 붙인다. `unknown` 은 마지막으로 확인된 상태를 바꾸지 않는다 |
 | `task.end` | `task`, `result` (`done`, `failed`, `cancelled`) | **매 답 끝에 반드시.** 대화 한 번을 끝낼 때. 이미 끝났거나 사용자가 취소한 대화의 상태는 바꾸지 않는다. 안 보내면 대화가 진행 중으로 남는다(「최소 계약」의 보완 규칙 참고) |
 | `reaction` | `task`, `emoji` (16바이트 이하) | 사용자의 마지막 말에 이모지를 달 때 |
 | `routine.run` | `routine`, `run`, `text`, (`routineName`, `at` 밀리초, `ok`, `quiet`) | 예약 작업(루틴)이 한 번 돈 결과를 끝난 대화로 남길 때. 같은 `routine` 과 `run` 은 한 번만 저장되므로 재접속 때 다시 보내도 된다. 돌지 못했으면 `ok: false` 와 이유를 `text` 에 담는다 — 실패한 실행으로 남는다. 보낼 글 없이 끝났으면 `quiet: true` 로 보내고 `text` 는 비워도 된다 — 대화가 되지 않고 루틴의 실행 이력에만 남는다 |
@@ -108,6 +109,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `approval_result` | `task`, `id`, `choice` | 사용자가 `approval` 에 답했을 때. `choice` 는 보낸 `options` 중 하나 그대로다 |
 | `cancel` | `task` | 사용자가 대화를 멈췄을 때 |
 | `routine.create` | `name`, `schedule`, `text` | 사용자가 앱에서 루틴을 만들었을 때. `text` 는 루틴이 할 일이다 |
+| `model.check` | `req` | 선택 기능. 사용자가 모델 연결을 다시 확인할 때. `hello` 의 `features` 에 `model.check` 를 넣은 에이전트에만 보내고, 에이전트는 가볍게 확인한 뒤 `model.auth` 로 답한다 |
 | `routine.toggle` | `routine`, `on` 참거짓 | 사용자가 루틴을 켜거나 껐을 때 |
 | `routine.remove` | `routine` | 사용자가 루틴을 지웠을 때 |
 | `routine.trigger` | `routine` | 사용자가 화면의 갱신 버튼으로 루틴을 지금 한 번 돌리라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `routines.run` 을 넣은 에이전트에게만 온다. 돌린 결과는 평소처럼 `routine.run` 으로 보낸다 |

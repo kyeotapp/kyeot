@@ -9,6 +9,7 @@ import (
 
 func (s *Server) agentRoutes() {
 	m := s.mux
+	m.HandleFunc("POST /api/agents/{id}/model-check", s.api(s.modelCheck))
 
 	m.HandleFunc("GET /api/agents", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		agents, err := s.store.Agents(owner)

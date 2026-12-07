@@ -123,7 +123,7 @@ func (s *Store) SetAgentInfo(agentID string, info protocol.AgentInfo) (protocol.
 	if err != nil {
 		return protocol.Agent{}, err
 	}
-	if _, err := s.db.Exec(`UPDATE agents SET info = ? WHERE id = ?`, string(b), agentID); err != nil {
+	if _, err := s.db.Exec(`UPDATE agents SET info = json_patch(?, json_object('modelAuth', json_extract(NULLIF(info, ''), '$.modelAuth'))) WHERE id = ?`, string(b), agentID); err != nil {
 		return protocol.Agent{}, err
 	}
 	return s.Agent(agentID)
@@ -195,4 +195,11 @@ func (s *Store) Report(agentID string) (json.RawMessage, int64) {
 		return nil, 0
 	}
 	return json.RawMessage(raw.String), at.Int64
+}
+
+func (s *Store) SetModelAuth(agentID, ownerID, state string) error {
+	_, err := s.db.Exec(`UPDATE agents SET info = json_set(COALESCE(NULLIF(info, ''), '{}'), '$.modelAuth', ?)
+		WHERE id = ? AND owner_id = ? AND removed_at IS NULL
+		AND json_extract(COALESCE(NULLIF(info, ''), '{}'), '$.modelAuth') IS NOT ?`, state, agentID, ownerID, state)
+	return err
 }

@@ -242,18 +242,20 @@ type Agent struct {
 
 // Agent feature names. report and declared are the basis for judging a feature absent — it counts as absent only once a report was received or features were declared in hello
 const (
-	FeatureRoutines = "routines"
-	FeatureCosts    = "costs"
-	FeatureUI       = "ui"
-	FeatureReport   = "report"   // a report was received at least once
-	FeatureDeclared = "declared" // declared via hello's features
+	FeatureRoutines   = "routines"
+	FeatureCosts      = "costs"
+	FeatureUI         = "ui"
+	FeatureReport     = "report" // a report was received at least once
+	FeatureModelCheck = "model.check"
+	FeatureDeclared   = "declared" // declared via hello's features
 )
 
 // AgentInfo holds the agent kind and the models it uses. There can be several models, one per role (chat, delegate, title, etc.).
 type AgentInfo struct {
-	Kind    string       `json:"kind,omitempty"`
-	Version string       `json:"version,omitempty"`
-	Models  []AgentModel `json:"models,omitempty"`
+	ModelAuth string       `json:"modelAuth,omitempty"`
+	Kind      string       `json:"kind,omitempty"`
+	Version   string       `json:"version,omitempty"`
+	Models    []AgentModel `json:"models,omitempty"`
 }
 
 type AgentModel struct {
@@ -322,6 +324,7 @@ var required = map[string][]string{
 	"approval.closed": {"task", "id"},
 	"artifact":        {"task", "name", "url"},
 	"task.end":        {"task", "result"},
+	"model.auth":      {},
 	"routine.run":     {"routine", "run"}, // text is required unless quiet (below)
 	"report":          {},
 	"reaction":        {"task", "emoji"},

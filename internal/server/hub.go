@@ -62,6 +62,8 @@ type hub struct {
 	sensorWait    time.Duration
 	sensorStop    <-chan struct{} // closed when the server closes. Ends refresh waits
 
+	modelChecks map[string]*modelCheck
+
 	featureWarned map[string]bool // agents whose unknown hello feature names were already logged as dropped
 }
 
@@ -265,6 +267,8 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		return nil
 	}
 	switch msg.Type {
+	case "model.auth":
+		return h.recordModelAuth(a, msg)
 	case "status":
 		if msg.State == protocol.AgentIdle {
 			h.agentIdle(a)
@@ -444,6 +448,7 @@ func (h *hub) agentClosedApproval(ownerID string, task store.OwnedTask, msg prot
 
 // agentFeatureNames are the agent feature names the server understands. Every name the app reads from agent.features must be here.
 var agentFeatureNames = []string{
+	protocol.FeatureModelCheck,
 	protocol.FeatureRoutines, protocol.FeatureCosts, protocol.FeatureUI, protocol.FeatureReport, protocol.FeatureDeclared,
 	protocol.FeatureRunRoutine, protocol.FeatureDataRefresh, protocol.FeatureSensorNetwork, protocol.FeatureSensorDisk,
 	protocol.FeatureSensorSystem, protocol.FeatureManageRoutines,

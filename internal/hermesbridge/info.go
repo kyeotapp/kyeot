@@ -90,5 +90,6 @@ func (b *Bridge) sendHello(ctx context.Context) {
 			info.Features = append(info.Features, s.feature)
 		}
 	}
+	info.Features = append(info.Features, protocol.FeatureModelCheck)
 	b.send(info)
 }

@@ -97,7 +97,10 @@ func newFakeHermes(t *testing.T) (*fakeHermes, string) {
 		if strings.Contains(body["input"], "slow start") { // blocking the read loop prevents answering the server ping
 			time.Sleep(600 * time.Millisecond)
 		}
-		if strings.Contains(body["input"], "subagent") {
+		if _, failure, ok := strings.Cut(body["input"], "fail with: "); ok { // the run fails with this error text
+			failure, _, _ = strings.Cut(failure, "\n")
+			ch <- ev(id, "run.failed", map[string]any{"error": failure})
+		} else if strings.Contains(body["input"], "subagent") {
 			ch <- ev(id, "subagent.start", map[string]any{"subagent_id": "sa1", "goal": "research"})
 			ch <- ev(id, "subagent.complete", map[string]any{"subagent_id": "sa1", "status": "failed", "summary": "blocked"})
 			ch <- ev(id, "run.completed", map[string]any{"output": "done"})
