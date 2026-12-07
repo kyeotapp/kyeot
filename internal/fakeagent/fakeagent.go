@@ -67,6 +67,14 @@ func (a *Agent) Run(ctx context.Context) error {
 		switch msg.Type {
 		case "task.start":
 			if msg.Quiet { // a checklist tick nobody reads: just note it
+				if title, ok := quoted(msg.Text); ok && strings.Contains(msg.Text, "지워 줘") { // list.remove: drop that row and put the bundle again
+					for name, data := range a.Bundles {
+						if next, changed := dropTitled(data, title); changed {
+							a.Bundles[name] = next
+							send(protocol.AgentMessage{Type: "data.put", Name: name, Data: next})
+						}
+					}
+				}
 				send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "OK"})
 				send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 				continue
@@ -261,3 +269,51 @@ const longAnswer = "검증 결과를 정리해요. 한 단계는 막혀서 못 �
 	"- 달 목록을 실제로 읽었는지는 로그가 없어서 조용히 넘어갔어요.\n\n" +
 	"```\npython3 watch.py --once --verbose\n```\n\n" +
 	"다음에 돌 때 로그를 남기게 해 둘게요.\n\n마지막 줄 표식: 접힘 끝"
+
+// quoted is the text between the first 「 and the next 」.
+func quoted(s string) (string, bool) {
+	_, rest, ok := strings.Cut(s, "「")
+	if !ok {
+		return "", false
+	}
+	title, _, ok := strings.Cut(rest, "」")
+	return title, ok
+}
+
+// dropTitled removes every object whose title is title from every array in a bundle, at any depth.
+func dropTitled(data json.RawMessage, title string) (json.RawMessage, bool) {
+	var v any
+	if json.Unmarshal(data, &v) != nil {
+		return data, false
+	}
+	changed := false
+	var walk func(any) any
+	walk = func(x any) any {
+		switch t := x.(type) {
+		case []any:
+			out := t[:0]
+			for _, e := range t {
+				if m, ok := e.(map[string]any); ok && m["title"] == title {
+					changed = true
+					continue
+				}
+				out = append(out, walk(e))
+			}
+			return out
+		case map[string]any:
+			for k, e := range t {
+				t[k] = walk(e)
+			}
+		}
+		return x
+	}
+	v = walk(v)
+	if !changed {
+		return data, false
+	}
+	next, err := json.Marshal(v)
+	if err != nil {
+		return data, false
+	}
+	return next, true
+}

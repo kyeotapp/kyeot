@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -42,6 +43,11 @@ func validateBlock(raw json.RawMessage) error {
 	}
 	if typ == "button" {
 		return checkButton(fields)
+	}
+	if typ == "list" {
+		if err := checkListRemove(fields["remove"]); err != nil {
+			return err
+		}
 	}
 	if typ == "agenda" && !isDataRef(fields["items"]) {
 		var a []json.RawMessage
@@ -664,4 +670,16 @@ func isDataRef(v json.RawMessage) bool {
 func between(s string, lo, hi int) bool {
 	n := utf8.RuneCountInString(s)
 	return n >= lo && n <= hi
+}
+
+// checkListRemove needs {title} in list.remove: it is the only way the agent learns which row went.
+func checkListRemove(raw json.RawMessage) error {
+	var say string
+	if raw == nil || json.Unmarshal(raw, &say) != nil {
+		return nil
+	}
+	if !strings.Contains(say, "{title}") {
+		return fmt.Errorf("list.remove 에 {title} 이 없다. 어느 줄을 지웠는지 알 수 없다")
+	}
+	return nil
 }

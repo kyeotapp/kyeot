@@ -4568,7 +4568,7 @@
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
-  "shape": "`picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[{label,value}]`, `topics[{key,label,picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
+  "shape": "`picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[{label,value}]`, `topics[{key,label,picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
   "spec": {
    "version": 1,
    "id": "reading",
@@ -4618,7 +4618,8 @@
      "items": {
       "$data": "reading.saved"
      },
-     "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요"
+     "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
+     "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
     },
     {
      "type": "list",
@@ -4626,17 +4627,50 @@
      "hideWhenEmpty": true,
      "items": {
       "$data": "reading.read"
-     }
+     },
+     "link": {
+      "to": "reading-read"
+     },
+     "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
     },
     {
      "type": "button",
      "label": "링크 저장 시작하기",
      "kind": "primary",
      "hideWhenData": "reading",
-     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, quiet true)]}}. 읽었다는 말을 받으면 그 글을 read 맨 앞으로 옮기고 read 는 최근 10개만. rules 에 {label, value} 로 추천할 주제, 출처, 시각만 넣어. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. read 는 최근 3개만, archive 는 지우지 않고 쌓아. rules 에 {label, value} 로 추천할 주제, 출처, 시각만 넣어. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
     }
    ]
   },
+  "screens": [
+   {
+    "version": 1,
+    "id": "reading-read",
+    "title": "읽은 글",
+    "icon": "book",
+    "blocks": [
+     {
+      "type": "search",
+      "placeholder": "제목, 출처로 찾기"
+     },
+     {
+      "type": "pick",
+      "label": "주제",
+      "items": {
+       "$data": "reading.topics"
+      }
+     },
+     {
+      "type": "list",
+      "items": {
+       "$data": "reading.archive"
+      },
+      "emptyText": "읽었다고 한 글이 여기에 쌓여요",
+      "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+     }
+    ]
+   }
+  ],
   "value": {
    "picks": [
     {
@@ -4799,7 +4833,7 @@
    "read": [
     {
      "title": "알림 봇을 한 프로세스로 합친 이야기",
-     "subtitle": "개발, 11/28",
+     "subtitle": "개발, 11/28 읽음",
      "link": {
       "title": "알림 봇을 한 프로세스로 합친 이야기",
       "sheet": [
@@ -4812,6 +4846,65 @@
         "title": "원문 열기",
         "subtitle": "example.com/dev/one-bot",
         "url": "https://example.com/dev/one-bot"
+       }
+      ]
+     }
+    }
+   ],
+   "archive": [
+    {
+     "title": "알림 봇을 한 프로세스로 합친 이야기",
+     "subtitle": "개발, 11/28 읽음",
+     "link": {
+      "title": "알림 봇을 한 프로세스로 합친 이야기",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/dev/one-bot",
+        "url": "https://example.com/dev/one-bot"
+       }
+      ]
+     }
+    },
+    {
+     "title": "캐시 무효화가 어려운 이유",
+     "subtitle": "개발, 11/20 읽음",
+     "link": {
+      "title": "캐시 무효화가 어려운 이유",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "언제 지울지 정하는 규칙 세 가지를 사례로 비교한 글이에요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/dev/cache-invalidation",
+        "url": "https://example.com/dev/cache-invalidation"
+       }
+      ]
+     }
+    },
+    {
+     "title": "금리와 환율이 같이 움직이지 않는 때",
+     "subtitle": "경제, 11/14 읽음",
+     "link": {
+      "title": "금리와 환율이 같이 움직이지 않는 때",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "금리를 올려도 환율이 오른 세 번의 시기를 짚은 글이에요"
+       },
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/econ/rate-fx",
+        "url": "https://example.com/econ/rate-fx"
        }
       ]
      }
@@ -5000,7 +5093,7 @@
      "read": [
       {
        "title": "알림 봇을 한 프로세스로 합친 이야기",
-       "subtitle": "개발, 11/28",
+       "subtitle": "개발, 11/28 읽음",
        "link": {
         "title": "알림 봇을 한 프로세스로 합친 이야기",
         "sheet": [
@@ -5013,6 +5106,65 @@
           "title": "원문 열기",
           "subtitle": "example.com/dev/one-bot",
           "url": "https://example.com/dev/one-bot"
+         }
+        ]
+       }
+      }
+     ],
+     "archive": [
+      {
+       "title": "알림 봇을 한 프로세스로 합친 이야기",
+       "subtitle": "개발, 11/28 읽음",
+       "link": {
+        "title": "알림 봇을 한 프로세스로 합친 이야기",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/one-bot",
+          "url": "https://example.com/dev/one-bot"
+         }
+        ]
+       }
+      },
+      {
+       "title": "캐시 무효화가 어려운 이유",
+       "subtitle": "개발, 11/20 읽음",
+       "link": {
+        "title": "캐시 무효화가 어려운 이유",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "언제 지울지 정하는 규칙 세 가지를 사례로 비교한 글이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/cache-invalidation",
+          "url": "https://example.com/dev/cache-invalidation"
+         }
+        ]
+       }
+      },
+      {
+       "title": "금리와 환율이 같이 움직이지 않는 때",
+       "subtitle": "경제, 11/14 읽음",
+       "link": {
+        "title": "금리와 환율이 같이 움직이지 않는 때",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "금리를 올려도 환율이 오른 세 번의 시기를 짚은 글이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/econ/rate-fx",
+          "url": "https://example.com/econ/rate-fx"
          }
         ]
        }
@@ -5086,7 +5238,8 @@
        }
       }
      ],
-     "read": []
+     "read": [],
+     "archive": []
     },
     {
      "key": "dev",
@@ -5158,7 +5311,7 @@
      "read": [
       {
        "title": "알림 봇을 한 프로세스로 합친 이야기",
-       "subtitle": "개발, 11/28",
+       "subtitle": "개발, 11/28 읽음",
        "link": {
         "title": "알림 봇을 한 프로세스로 합친 이야기",
         "sheet": [
@@ -5171,6 +5324,46 @@
           "title": "원문 열기",
           "subtitle": "example.com/dev/one-bot",
           "url": "https://example.com/dev/one-bot"
+         }
+        ]
+       }
+      }
+     ],
+     "archive": [
+      {
+       "title": "알림 봇을 한 프로세스로 합친 이야기",
+       "subtitle": "개발, 11/28 읽음",
+       "link": {
+        "title": "알림 봇을 한 프로세스로 합친 이야기",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/one-bot",
+          "url": "https://example.com/dev/one-bot"
+         }
+        ]
+       }
+      },
+      {
+       "title": "캐시 무효화가 어려운 이유",
+       "subtitle": "개발, 11/20 읽음",
+       "link": {
+        "title": "캐시 무효화가 어려운 이유",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "언제 지울지 정하는 규칙 세 가지를 사례로 비교한 글이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/dev/cache-invalidation",
+          "url": "https://example.com/dev/cache-invalidation"
          }
         ]
        }
@@ -5217,7 +5410,28 @@
       }
      ],
      "saved": [],
-     "read": []
+     "read": [],
+     "archive": [
+      {
+       "title": "금리와 환율이 같이 움직이지 않는 때",
+       "subtitle": "경제, 11/14 읽음",
+       "link": {
+        "title": "금리와 환율이 같이 움직이지 않는 때",
+        "sheet": [
+         {
+          "type": "text",
+          "text": "금리를 올려도 환율이 오른 세 번의 시기를 짚은 글이에요"
+         },
+         {
+          "type": "link",
+          "title": "원문 열기",
+          "subtitle": "example.com/econ/rate-fx",
+          "url": "https://example.com/econ/rate-fx"
+         }
+        ]
+       }
+      }
+     ]
     }
    ]
   }
