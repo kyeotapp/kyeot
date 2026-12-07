@@ -186,6 +186,16 @@ func (s *Store) PutData(agentID, name string, value json.RawMessage, warnings []
 	return err
 }
 
+// SetDataWarnings replaces only a bundle's warnings; the value and its update time stay.
+func (s *Store) SetDataWarnings(agentID, name string, warnings []protocol.DataWarning) error {
+	w, err := json.Marshal(warnings)
+	if err != nil || warnings == nil {
+		w = []byte("[]")
+	}
+	_, err = s.db.Exec(`UPDATE ui_data SET warnings = ? WHERE agent_id = ? AND name = ?`, string(w), agentID, name)
+	return err
+}
+
 func (s *Store) RemoveData(agentID, name string) error {
 	_, err := s.db.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
 	return err

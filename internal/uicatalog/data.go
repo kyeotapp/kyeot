@@ -9,7 +9,11 @@ import (
 )
 
 // DataWarning is why a Path slot read by tab Screen's spec disagrees with the bundle.
-type DataWarning struct{ Screen, Path, Reason string }
+// AgentOnly marks a list slot whose last key is missing: the app draws it as an empty list, so only the agent is told.
+type DataWarning struct {
+	Screen, Path, Reason string
+	AgentOnly            bool
+}
 
 func (w DataWarning) String() string { return w.Screen + " 탭: " + w.Reason }
 
@@ -20,8 +24,8 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 		return nil
 	}
 	var out []DataWarning
-	add := func(screen, path, msg string) {
-		w := DataWarning{screen, path, msg}
+	add := func(screen, path, msg string, agentOnly bool) {
+		w := DataWarning{Screen: screen, Path: path, Reason: msg, AgentOnly: agentOnly}
 		if len(out) < maxWarnings && !slices.Contains(out, w) {
 			out = append(out, w)
 		}
@@ -49,10 +53,10 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 	}
 	for _, s := range list {
 		for _, b := range s.Blocks {
-			scanBlock(b, name, value, func(path string) string { return path }, func(path, msg string) { add(s.ID, path, msg) })
+			scanBlock(b, name, value, func(path string) string { return path }, func(path, msg string, agentOnly bool) { add(s.ID, path, msg, agentOnly) })
 		}
 		for _, w := range pickWarnings(s.Blocks, name, value, shared) {
-			add(s.ID, w[0], w[1])
+			add(s.ID, w.Path, w.Reason, w.AgentOnly)
 		}
 	}
 	return out
@@ -90,7 +94,7 @@ func pickReads(blocks []map[string]json.RawMessage, name string) (string, map[st
 }
 
 // scanBlock checks every slot of one block that points at the bundle; at maps a slot path to the path to check, "" to skip.
-func scanBlock(b map[string]json.RawMessage, name string, value any, at func(string) string, add func(path, msg string)) {
+func scanBlock(b map[string]json.RawMessage, name string, value any, at func(string) string, add func(path, msg string, agentOnly bool)) {
 	var typ string
 	json.Unmarshal(b["type"], &typ)
 	if _, ok := cat.Components[typ]; !ok {
@@ -114,7 +118,7 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
-					add(path, msg)
+					add(path, msg, p.Kind == "items" && lastKeyMissing(value, path))
 				}
 			}
 			continue
@@ -129,7 +133,7 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 				if path, ok := refIn(fv, name); ok {
 					if path = at(path); path != "" {
 						if msg := checkData(value, path, prop{Kind: "scalar"}, typ, ""); msg != "" {
-							add(path, msg)
+							add(path, msg, false)
 						}
 					}
 				}
@@ -163,7 +167,7 @@ func sheetBlocks(typ, key string, v json.RawMessage) ([]map[string]json.RawMessa
 // pickWarnings checks each pick choice the way the app reads it: blocks below the pick read a key the choice has from the choice.
 // A key no block below reads is warned about (a misspelt key would silently fall back to the first app's value).
 // A key counts as read when any screen picking from the same list reads it, since the app shares the pick between those screens.
-func pickWarnings(blocks []map[string]json.RawMessage, name string, value any, shared map[string]map[string]bool) [][2]string {
+func pickWarnings(blocks []map[string]json.RawMessage, name string, value any, shared map[string]map[string]bool) []DataWarning {
 	at := pickAt(blocks, name)
 	if at < 0 {
 		return nil
@@ -175,7 +179,7 @@ func pickWarnings(blocks []map[string]json.RawMessage, name string, value any, s
 	if read == nil {
 		_, read = pickReads(blocks, name)
 	}
-	var out [][2]string
+	var out []DataWarning
 	for i, el := range list {
 		choice, ok := el.(map[string]any)
 		if !ok {
@@ -184,7 +188,7 @@ func pickWarnings(blocks []map[string]json.RawMessage, name string, value any, s
 		base := fmt.Sprintf("%s.%d", itemsPath, i)
 		for _, k := range sortedKeys(choice) {
 			if k != "key" && k != "label" && !read[k] {
-				out = append(out, [2]string{base + "." + k, fmt.Sprintf("`%s.%s` 는 pick 아래 부품이 읽지 않는 키다. 읽는 키는 %s", base, k, strings.Join(sortedKeys(read), ", "))})
+				out = append(out, DataWarning{Path: base + "." + k, Reason: fmt.Sprintf("`%s.%s` 는 pick 아래 부품이 읽지 않는 키다. 읽는 키는 %s", base, k, strings.Join(sortedKeys(read), ", "))})
 			}
 		}
 		for _, b := range blocks[at+1:] {
@@ -197,7 +201,9 @@ func pickWarnings(blocks []map[string]json.RawMessage, name string, value any, s
 					return ""
 				}
 				return base + "." + strings.Join(seg[1:], ".")
-			}, func(path, msg string) { out = append(out, [2]string{path, msg}) })
+			}, func(path, msg string, agentOnly bool) {
+				out = append(out, DataWarning{Path: path, Reason: msg, AgentOnly: agentOnly})
+			})
 		}
 	}
 	return out
@@ -354,6 +360,24 @@ func resolve(value any, path string) (any, string) {
 		}
 	}
 	return cur, ""
+}
+
+// lastKeyMissing reports whether path reaches an object that lacks only its last key.
+func lastKeyMissing(value any, path string) bool {
+	i := strings.LastIndex(path, ".")
+	if i < 0 {
+		return false
+	}
+	parent, msg := resolve(value, path[:i])
+	if msg != "" {
+		return false
+	}
+	o, ok := parent.(map[string]any)
+	if !ok {
+		return false
+	}
+	_, has := o[path[i+1:]]
+	return !has
 }
 
 // pastEnd reports whether path stops at a list index the list is too short for.
