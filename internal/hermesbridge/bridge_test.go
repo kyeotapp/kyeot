@@ -26,6 +26,7 @@ const hermesKey = "fake-hermes-key-0123456789"
 // The first input runs one tool, asks for approval and completes once approved; later inputs complete right away.
 type fakeHermes struct {
 	mu        sync.Mutex
+	held      []string // runs started with "hold": open until the test sends their events
 	runs      map[string]chan string
 	sessions  []string
 	inputs    []string
@@ -97,7 +98,11 @@ func newFakeHermes(t *testing.T) (*fakeHermes, string) {
 		if strings.Contains(body["input"], "slow start") { // blocking the read loop prevents answering the server ping
 			time.Sleep(600 * time.Millisecond)
 		}
-		if _, failure, ok := strings.Cut(body["input"], "fail with: "); ok { // the run fails with this error text
+		if strings.HasPrefix(body["input"], "hold") {
+			f.mu.Lock()
+			f.held = append(f.held, id)
+			f.mu.Unlock()
+		} else if _, failure, ok := strings.Cut(body["input"], "fail with: "); ok { // the run fails with this error text
 			failure, _, _ = strings.Cut(failure, "\n")
 			ch <- ev(id, "run.failed", map[string]any{"error": failure})
 		} else if strings.Contains(body["input"], "subagent") {

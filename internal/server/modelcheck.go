@@ -88,8 +88,8 @@ func (h *hub) recordModelAuth(a store.AgentAuth, msg protocol.AgentMessage) erro
 			h.toClients(a.OwnerID, protocol.ClientMessage{Type: "agent", Agent: &agent})
 		}
 	case "unknown":
-	default:
-		return nil
+	default: // an answer the server cannot read still ends the waiting check
+		msg.Result = "unknown"
 	}
 	if msg.Req != "" {
 		select {

@@ -2,9 +2,12 @@ package hermesbridge_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
+	"github.com/kyeotapp/kyeot/internal/hermesbridge"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 )
 
@@ -60,4 +63,58 @@ func TestBridgeMarksModelAuthOnlyForAuthFailures(t *testing.T) {
 			t.Fatalf("after %q: modelAuth = %q, want %q", s.text, got, s.want)
 		}
 	}
+}
+
+func TestBridgeHelloOffersModelCheck(t *testing.T) {
+	h := decktest.New(t)
+	_, hermesURL := newFakeHermes(t)
+	c := h.ConnectClient()
+	agent := startBridgeWith(t, h, hermesbridge.Config{HermesURL: hermesURL, HermesKey: hermesKey, HermesHome: t.TempDir()})
+	h.WaitFor(c, "idle", decktest.AgentState(agent.Agent.ID, "idle"))
+	var features []string
+	for deadline := time.Now().Add(decktest.WaitLimit); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		var agents []protocol.Agent
+		h.API("GET", "/api/agents", nil, &agents)
+		for _, a := range agents {
+			if a.ID == agent.Agent.ID {
+				features = a.Features
+			}
+		}
+		if slices.Contains(features, protocol.FeatureModelCheck) {
+			return
+		}
+	}
+	t.Fatalf("features %v lack %s", features, protocol.FeatureModelCheck)
+}
+
+// A run that a newer run took over does not report the model status when it ends late.
+func TestBridgeReplacedRunDoesNotReportModelAuth(t *testing.T) {
+	h := decktest.New(t)
+	f, hermesURL := newFakeHermes(t)
+	c := h.ConnectClient()
+	agent := startBridge(t, h, hermesURL, hermesKey)
+	h.WaitFor(c, "idle", decktest.AgentState(agent.Agent.ID, "idle"))
+
+	var task protocol.Task
+	h.API("POST", "/api/tasks", map[string]string{"agentId": agent.Agent.ID, "text": "hold on"}, &task)
+	var held string
+	for deadline := time.Now().Add(decktest.WaitLimit); held == "" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		f.mu.Lock()
+		if len(f.held) > 0 {
+			held = f.held[0]
+		}
+		f.mu.Unlock()
+	}
+	if held == "" {
+		t.Fatal("held run never started")
+	}
+	h.API("POST", "/api/tasks/"+task.ID+"/messages", map[string]string{"text": "carry on"}, nil) // steer 409: a new run takes over
+	h.WaitFor(c, "new run done", decktest.TaskState(task.ID, "done"))
+	f.mu.Lock()
+	ch := f.runs[held]
+	f.mu.Unlock()
+	ch <- ev(held, "run.failed", map[string]any{"error": "Error code: 401 - invalid x-api-key"})
+	h.Quiet(c, "replaced run reports model failure", time.Second, func(m protocol.ClientMessage) bool {
+		return m.Agent != nil && m.Agent.ID == agent.Agent.ID && m.Agent.Info != nil && m.Agent.Info.ModelAuth == "failed"
+	})
 }
