@@ -4584,10 +4584,32 @@
     },
     {
      "type": "list",
-     "title": "오늘의 추천",
-     "hideWhenEmpty": true,
+     "title": "추천 기준",
      "items": {
       "$data": "reading.picks"
+     },
+     "emptyText": "추천 기준에 맞는 글이 아직 없어요",
+     "link": {
+      "title": "추천 기준",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "에이전트가 가져올 글의 주제, 출처, 추천 시각을 정해요."
+       },
+       {
+        "type": "keyvalue",
+        "items": {
+         "$data": "reading.rules"
+        },
+        "hideWhenEmpty": true
+       },
+       {
+        "type": "button",
+        "label": "기준 바꾸기",
+        "kind": "tonal",
+        "say": "에이전트가 가져오는 읽을거리의 추천 기준을 바꾸고 싶어. 추천할 주제, 출처, 시각을 먼저 물어봐 줘. 합의한 추천 기준만 reading.rules에 반영하고 저장한 글은 그대로 둬."
+       }
+      ]
      }
     },
     {
@@ -4596,24 +4618,7 @@
      "items": {
       "$data": "reading.saved"
      },
-     "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
-     "link": {
-      "title": "읽을거리 기준",
-      "sheet": [
-       {
-        "type": "keyvalue",
-        "items": {
-         "$data": "reading.rules"
-        }
-       },
-       {
-        "type": "button",
-        "label": "기준 바꾸기",
-        "kind": "tonal",
-        "say": "읽을거리 기준을 바꾸고 싶어. 지금 기준을 보여 주고 무엇을 바꿀지 물어봐 줘"
-       }
-      ]
-     }
+     "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요"
     },
     {
      "type": "list",
@@ -4628,13 +4633,7 @@
      "label": "링크 저장 시작하기",
      "kind": "primary",
      "hideWhenData": "reading",
-     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, quiet true)]}}. 읽었다는 말을 받으면 그 글을 read 맨 앞으로 옮기고 read 는 최근 10개만. rules 에 {label, value} 로 주제, 링크를 받으면 할 일, 추천 출처, 고르는 법, 언제를 넣어. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
-    },
-    {
-     "type": "button",
-     "label": "매일 읽을거리 추천받기",
-     "hideWhenData": "reading-routine",
-     "say": "매일 아침 읽을 만한 글을 골라 주는 루틴을 만들어 줘. 출처와 시각을 먼저 물어봐 줘. 돌 때마다 reading 의 picks 를 3~4개로 덮어쓰고, 줄마다 subtitle 에 고른 이유, sheet 에 요약, 원문 link, 「저장하기」 button(say 는 「제목」 저장해 줘, quiet true, kind primary)과 「읽었어요」 button 을 넣어. 저장해 달라는 말을 받으면 그 글을 picks 에서 saved 맨 앞으로 옮겨. 처음 돌 때 reading-routine 묶음을 {\"on\": true} 로 올리고 rules 의 추천 출처, 고르는 법, 언제를 채워 줘"
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, quiet true)]}}. 읽었다는 말을 받으면 그 글을 read 맨 앞으로 옮기고 read 는 최근 10개만. rules 에 {label, value} 로 추천할 주제, 출처, 시각만 넣어. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
     }
    ]
   },
@@ -4822,10 +4821,6 @@
     {
      "label": "주제",
      "value": "AI, 개발, 경제"
-    },
-    {
-     "label": "링크를 받으면",
-     "value": "세 줄로 요약하고 주제를 붙여 저장"
     },
     {
      "label": "추천 출처",
