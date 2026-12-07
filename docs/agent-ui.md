@@ -61,7 +61,7 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `link` | A card that opens in the browser when tapped | Title, URL |
 | `search` | Search box. Filters list parts on the same screen (`list`, `table`, `rank`, `badges`, `checklist`, `timeline`, `keyvalue`, `status`, `connections`) inside the app by the text the user types | Placeholder text, the `title` of the list to filter, field names to search |
 | `pick` | Switches the same screen between several subjects (several apps, several accounts). Up to 5 draw as a segmented control, 6 or more as a chip row that scrolls sideways. A `$data` below it that points at the same bundle reads the picked choice's key of the same name first and falls back to the outer value. Keep the first choice's values at the outer keys so older apps and servers draw that one. One per screen | 2 to 20 `{key, label, ...values}`, `label` read aloud |
-| `button` | Opens a draft of a fixed message to the agent when tapped (it goes only when the user sends it; `quiet` sends it as a hidden task; a `refresh` button's `say` is the exception and goes at once), or opens a detail screen (`open`) or sheet (`as: "sheet"`, `sheet`) | Label, message to send |
+| `button` | Opens a draft of a fixed message to the agent when tapped (it goes only when the user sends it; `quiet` with an `undo` sends it as a hidden task at once and offers the undo, `quiet` without an `undo` asks first; a `refresh` button's `say` is the exception and goes at once), or opens a detail screen (`open`) or sheet (`as: "sheet"`, `sheet`) | Label, message to send |
 | `divider` | Divider line | None |
 
 Charts are drawn with the app's basic views only, without SVG. No native dependency was added, so the phone's development build does not need to be rebuilt.
@@ -191,7 +191,7 @@ Second, sandboxed parts. A part written by the agent in HTML and JavaScript is d
 | Stage | Done when | Touches |
 |---|---|---|
 | 1 | Rooms, Routines, and Costs are drawn from template screen specs, tabs change per agent, and Edit tabs lets the user pick visible tabs and templates. When the user says "Make a Revenue tab," the agent builds it with basic parts and numbers written directly | App (part registration, drawing, tab slots, Edit tabs, templates), server (storage, validation, versions, catalog), bridge (address inside the Mac), skill |
-| 2 | "Refresh it every morning" works, specs reference deck data directly, and tapping a button sends a message to the agent | Server (data bundles), app (`$data` resolution, update time) |
+| 2 | "Refresh it every morning" works, specs reference deck data directly, and tapping a button opens a message to the agent (a draft the user sends, or a hidden task) | Server (data bundles), app (`$data` resolution, update time) |
 | 3 | Composite parts, then sandboxed parts | App, server, catalog |
 
 The first test screen for stage 1 is a real Revenue tab. Where the revenue data comes from (App Store Connect, an ad dashboard, manual entry) is decided in conversation with the agent. In stage 1, the user can also give the numbers directly in conversation.
