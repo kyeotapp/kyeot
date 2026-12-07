@@ -11,7 +11,8 @@ func TestMissingListKeyIsAgentOnly(t *testing.T) {
 		{"type":"list","items":{"$data":"reading.picks"}},
 		{"type":"list","items":{"$data":"reading.box.items"}},
 		{"type":"list","items":{"$data":"reading.saved"}},
-		{"type":"stat","label":"n","value":{"$data":"reading.count"}}]}`)
+		{"type":"stat","label":"n","value":{"$data":"reading.count"}},
+		{"type":"keyvalue","hideWhenEmpty":true,"items":{"$data":"reading.rules"}}]}`)
 	raw := []byte(`{"today":[],"saved":"not a list"}`)
 	got := map[string]bool{}
 	for _, w := range DataWarnings([]json.RawMessage{spec}, "reading", raw) {
@@ -22,6 +23,7 @@ func TestMissingListKeyIsAgentOnly(t *testing.T) {
 		"reading.box.items": false, // a middle key is missing
 		"reading.saved":     false, // wrong kind
 		"reading.count":     false, // not a list slot
+		"reading.rules":     true,  // a block that hides when empty
 	}
 	for p, ao := range want {
 		if g, ok := got[p]; !ok || g != ao {

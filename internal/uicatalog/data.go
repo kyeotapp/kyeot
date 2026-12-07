@@ -9,7 +9,7 @@ import (
 )
 
 // DataWarning is why a Path slot read by tab Screen's spec disagrees with the bundle.
-// AgentOnly marks a list component's items whose last key is missing: the app draws its empty text, so only the agent is told.
+// AgentOnly marks a slot whose last key is missing where the app draws the empty text of a list or hides the block, so only the agent is told.
 type DataWarning struct {
 	Screen, Path, Reason string
 	AgentOnly            bool
@@ -134,7 +134,7 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
-					add(path, msg, typ == "list" && key == "items" && lastKeyMissing(value, path))
+					add(path, msg, (hide || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden
 				}
 			}
 			continue
