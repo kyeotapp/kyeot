@@ -4692,18 +4692,18 @@
        {
         "type": "button",
         "label": "저장하기",
-        "say": "이 글 저장해 줘",
+        "say": "「에이전트 메모리 설계 정리」 저장해 줘",
         "quiet": true,
         "kind": "primary",
-        "undo": "방금 저장한 글 취소해 줘"
+        "undo": "「에이전트 메모리 설계 정리」 저장 취소해 줘"
        },
        {
         "type": "button",
         "label": "읽었어요",
-        "say": "이 글 읽었어",
+        "say": "「에이전트 메모리 설계 정리」 읽었어",
         "quiet": true,
         "kind": "tonal",
-        "undo": "방금 읽음 표시 취소해 줘"
+        "undo": "「에이전트 메모리 설계 정리」 읽음 표시 취소해 줘"
        }
       ]
      }
@@ -4727,18 +4727,18 @@
        {
         "type": "button",
         "label": "저장하기",
-        "say": "이 글 저장해 줘",
+        "say": "「iOS 27 위젯 변경점」 저장해 줘",
         "quiet": true,
         "kind": "primary",
-        "undo": "방금 저장한 글 취소해 줘"
+        "undo": "「iOS 27 위젯 변경점」 저장 취소해 줘"
        },
        {
         "type": "button",
         "label": "읽었어요",
-        "say": "이 글 읽었어",
+        "say": "「iOS 27 위젯 변경점」 읽었어",
         "quiet": true,
         "kind": "tonal",
-        "undo": "방금 읽음 표시 취소해 줘"
+        "undo": "「iOS 27 위젯 변경점」 읽음 표시 취소해 줘"
        }
       ]
      }
@@ -4762,18 +4762,18 @@
        {
         "type": "button",
         "label": "저장하기",
-        "say": "이 글 저장해 줘",
+        "say": "「금리 동결 뒤 환율 전망」 저장해 줘",
         "quiet": true,
         "kind": "primary",
-        "undo": "방금 저장한 글 취소해 줘"
+        "undo": "「금리 동결 뒤 환율 전망」 저장 취소해 줘"
        },
        {
         "type": "button",
         "label": "읽었어요",
-        "say": "이 글 읽었어",
+        "say": "「금리 동결 뒤 환율 전망」 읽었어",
         "quiet": true,
         "kind": "tonal",
-        "undo": "방금 읽음 표시 취소해 줘"
+        "undo": "「금리 동결 뒤 환율 전망」 읽음 표시 취소해 줘"
        }
       ]
      }
@@ -4799,10 +4799,10 @@
        {
         "type": "button",
         "label": "읽었어요",
-        "say": "이 글 읽었어",
+        "say": "「작은 팀의 디자인 시스템」 읽었어",
         "quiet": true,
         "kind": "tonal",
-        "undo": "방금 읽음 표시 취소해 줘"
+        "undo": "「작은 팀의 디자인 시스템」 읽음 표시 취소해 줘"
        }
       ]
      }
@@ -4826,10 +4826,10 @@
        {
         "type": "button",
         "label": "읽었어요",
-        "say": "이 글 읽었어",
+        "say": "「LLM 비용 줄이는 캐시 전략」 읽었어",
         "quiet": true,
         "kind": "tonal",
-        "undo": "방금 읽음 표시 취소해 줘"
+        "undo": "「LLM 비용 줄이는 캐시 전략」 읽음 표시 취소해 줘"
        }
       ]
      }
@@ -4957,18 +4957,18 @@
          {
           "type": "button",
           "label": "저장하기",
-          "say": "이 글 저장해 줘",
+          "say": "「에이전트 메모리 설계 정리」 저장해 줘",
           "quiet": true,
           "kind": "primary",
-          "undo": "방금 저장한 글 취소해 줘"
+          "undo": "「에이전트 메모리 설계 정리」 저장 취소해 줘"
          },
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「에이전트 메모리 설계 정리」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「에이전트 메모리 설계 정리」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -4992,18 +4992,18 @@
          {
           "type": "button",
           "label": "저장하기",
-          "say": "이 글 저장해 줘",
+          "say": "「iOS 27 위젯 변경점」 저장해 줘",
           "quiet": true,
           "kind": "primary",
-          "undo": "방금 저장한 글 취소해 줘"
+          "undo": "「iOS 27 위젯 변경점」 저장 취소해 줘"
          },
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「iOS 27 위젯 변경점」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「iOS 27 위젯 변경점」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5027,18 +5027,18 @@
          {
           "type": "button",
           "label": "저장하기",
-          "say": "이 글 저장해 줘",
+          "say": "「금리 동결 뒤 환율 전망」 저장해 줘",
           "quiet": true,
           "kind": "primary",
-          "undo": "방금 저장한 글 취소해 줘"
+          "undo": "「금리 동결 뒤 환율 전망」 저장 취소해 줘"
          },
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「금리 동결 뒤 환율 전망」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「금리 동결 뒤 환율 전망」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5064,10 +5064,10 @@
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「작은 팀의 디자인 시스템」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「작은 팀의 디자인 시스템」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5091,10 +5091,10 @@
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「LLM 비용 줄이는 캐시 전략」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「LLM 비용 줄이는 캐시 전략」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5204,18 +5204,18 @@
          {
           "type": "button",
           "label": "저장하기",
-          "say": "이 글 저장해 줘",
+          "say": "「에이전트 메모리 설계 정리」 저장해 줘",
           "quiet": true,
           "kind": "primary",
-          "undo": "방금 저장한 글 취소해 줘"
+          "undo": "「에이전트 메모리 설계 정리」 저장 취소해 줘"
          },
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「에이전트 메모리 설계 정리」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「에이전트 메모리 설계 정리」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5241,10 +5241,10 @@
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「LLM 비용 줄이는 캐시 전략」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「LLM 비용 줄이는 캐시 전략」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5276,18 +5276,18 @@
          {
           "type": "button",
           "label": "저장하기",
-          "say": "이 글 저장해 줘",
+          "say": "「iOS 27 위젯 변경점」 저장해 줘",
           "quiet": true,
           "kind": "primary",
-          "undo": "방금 저장한 글 취소해 줘"
+          "undo": "「iOS 27 위젯 변경점」 저장 취소해 줘"
          },
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「iOS 27 위젯 변경점」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「iOS 27 위젯 변경점」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5313,10 +5313,10 @@
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「작은 팀의 디자인 시스템」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「작은 팀의 디자인 시스템」 읽음 표시 취소해 줘"
          }
         ]
        }
@@ -5407,18 +5407,18 @@
          {
           "type": "button",
           "label": "저장하기",
-          "say": "이 글 저장해 줘",
+          "say": "「금리 동결 뒤 환율 전망」 저장해 줘",
           "quiet": true,
           "kind": "primary",
-          "undo": "방금 저장한 글 취소해 줘"
+          "undo": "「금리 동결 뒤 환율 전망」 저장 취소해 줘"
          },
          {
           "type": "button",
           "label": "읽었어요",
-          "say": "이 글 읽었어",
+          "say": "「금리 동결 뒤 환율 전망」 읽었어",
           "quiet": true,
           "kind": "tonal",
-          "undo": "방금 읽음 표시 취소해 줘"
+          "undo": "「금리 동결 뒤 환율 전망」 읽음 표시 취소해 줘"
          }
         ]
        }

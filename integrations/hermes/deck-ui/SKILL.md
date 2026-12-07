@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.22
+version: 1.2.23
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -120,7 +120,7 @@ The numbers live in the `revenue` bundle (`/tmp/revenue-data.json`).
 }
 ```
 
-When the user taps a `button`, the app opens a new conversation with you and sends `say`. When you receive that message, recompute the numbers and re-upload only the `revenue` bundle. Leave the spec alone.
+When the user taps a `button`, the app opens a new conversation draft to you with `say` filled in. Nothing reaches you until the user sends it. When you receive that message, recompute the numbers and re-upload only the `revenue` bundle. Leave the spec alone.
 
 ## Bundle shapes for template tabs
 
@@ -180,7 +180,7 @@ Options per component:
 | `gauge` | `color`, `decimals`, `showRange` | |
 | `heatmap` | `color`, `decimals`, `showHead`, `showTicks`, `scale` (`diverging`: gains in `color`, losses in `colorDown`), `colorDown` | row `entries`: per cell `[{title, time, note}]` or `null`, shown when the cell is tapped |
 | `calendar` | `color`, `showHead`, `days` (period to draw, 1–371, ending at the last date) | `date` must be `YYYY-MM-DD`, otherwise that item is dropped. `entries` `[{title, time, note}]` (up to 50) is what happened that day; tapping the cell lists it. Without `value`, the count of `entries` is used |
-| `agenda` | `title` | One row per item: `date` (`YYYY-MM-DD`, otherwise dropped), `time` (text as shown, `HH:MM` sorts in order; none means all day), `title`, `kind` (`event` calendar event, `todo` something the user asked you to do, `routine` a routine run; default `event`), `source` (small grey text, e.g. "Google Calendar"), `note`, `done` (dimmed, struck through), `link`. A `todo` row's sheet sends you "postpone" or "done" as a message: fix the bundle and re-upload it |
+| `agenda` | `title` | One row per item: `date` (`YYYY-MM-DD`, otherwise dropped), `time` (text as shown, `HH:MM` sorts in order; none means all day), `title`, `kind` (`event` calendar event, `todo` something the user asked you to do, `routine` a routine run; default `event`), `source` (small grey text, e.g. "Google Calendar"), `note`, `done` (dimmed, struck through), `link`. A `todo` row's sheet has "Done", sent to you at once as a hidden task with an "undo" message the user can send back, and "Postpone", which opens a draft the user sends: on either message fix the bundle and re-upload it |
 | `scatter` | `color`, `decimals` | `color` |
 | `funnel` | `color`, `decimals`, `showPercent`, `showStep` | `color` |
 | `treemap` | `decimals`, `showValue`, `showPercent` | `color` |
@@ -224,7 +224,7 @@ Example: "Rank the best sellers, highlight only #1, and show the category next t
              { "label": "Mug", "value": 128, "tags": ["Kitchen", "New"] } ] }
 ```
 
-Example: "Show the apps connected to me" (「나한테 연결된 앱 보여 줘」). The list goes in a bundle and the spec only holds the placeholder. Give the button either `say` or `url`, whichever the user wants. With `say`, the message comes to you, you handle it on this computer, and you answer in the conversation. A `url` (https) opens directly in the phone's browser. A login URL that sends its result back to this computer's localhost will not finish when opened on the phone, so tell the user once when you use such a URL as `url`.
+Example: "Show the apps connected to me" (「나한테 연결된 앱 보여 줘」). The list goes in a bundle and the spec only holds the placeholder. Give the button either `say` or `url`, whichever the user wants. With `say`, a tap opens a draft of that message; once the user sends it, it comes to you, you handle it on this computer, and you answer in the conversation. A `url` (https) opens directly in the phone's browser. A login URL that sends its result back to this computer's localhost will not finish when opened on the phone, so tell the user once when you use such a URL as `url`.
 
 ```json
 { "type": "connections", "title": "Connected apps", "items": { "$data": "apps.list" } }
@@ -268,7 +268,7 @@ To change one date, read the current bundle, change only that date's keys, and s
 
 ## Refresh button
 
-A button that reloads numbers inside a screen is `refresh`, not `button`. A `button` jumps to the conversation, but `refresh` stays on the screen, switches to a "refreshing…" state, and finishes when the `data` bundle is uploaded again.
+A button that reloads numbers inside a screen is `refresh`, not `button`. A `button` opens a conversation draft, but `refresh` stays on the screen, switches to a "refreshing…" state, and finishes when the `data` bundle is uploaded again.
 
 | Who computes the screen's numbers | Fields to use |
 |---|---|
