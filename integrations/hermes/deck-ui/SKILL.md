@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.23
+version: 1.2.24
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -275,7 +275,7 @@ A button that reloads numbers inside a screen is `refresh`, not `button`. A `but
 | A script routine (`no_agent`) | `routine` with the routine id from `jobs.json`, `data` with the bundle name that routine uploads. No LLM call, so no cost |
 | You compute them | `say` with a refresh request sentence, `data` with the bundle name. Each tap creates a conversation |
 
-You may set both `routine` and `say`. The app uses `routine` if it can run the routine directly, otherwise `say`. With neither, it is rejected. A refresh button with only `data` is reserved for Kyeot sensor bundles; you do not use it.
+You may set both `routine` and `say`. The app uses `routine` if it can run the routine directly, otherwise `say`. A refresh `say` goes to you at once with no draft and no question, the one exception to the button sending rule. With neither, it is rejected. A refresh button with only `data` is reserved for Kyeot sensor bundles; you do not use it.
 
 ```json
 { "type": "refresh", "routine": "a1b2c3d4e5f6", "data": "prices", "say": "Recompute the prices tab numbers" }
