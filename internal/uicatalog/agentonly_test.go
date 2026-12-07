@@ -29,3 +29,27 @@ func TestMissingListKeyIsAgentOnly(t *testing.T) {
 		}
 	}
 }
+
+// Many missing list keys must not crowd out a warning the person needs (each kind has its own cap).
+func TestAgentOnlyDoesNotCrowdOutShown(t *testing.T) {
+	blocks := `{"type":"stat","label":"n","value":{"$data":"r.count"}},{"type":"bars","items":{"$data":"r.daily"}}`
+	for _, k := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		blocks = `{"type":"list","items":{"$data":"r.` + k + `"}},` + blocks
+	}
+	spec := json.RawMessage(`{"version":1,"id":"r","title":"R","icon":"newspaper","blocks":[` + blocks + `]}`)
+	shown := map[string]bool{}
+	agentOnly := 0
+	for _, w := range DataWarnings([]json.RawMessage{spec}, "r", []byte(`{"x":1}`)) {
+		if w.AgentOnly {
+			agentOnly++
+		} else {
+			shown[w.Path] = true
+		}
+	}
+	if !shown["r.count"] || !shown["r.daily"] {
+		t.Fatalf("stat and bars (not a list) stay shown: %v", shown)
+	}
+	if agentOnly != maxWarnings {
+		t.Fatalf("agent-only capped on its own at %d, got %d", maxWarnings, agentOnly)
+	}
+}

@@ -9,7 +9,7 @@ import (
 )
 
 // DataWarning is why a Path slot read by tab Screen's spec disagrees with the bundle.
-// AgentOnly marks a list slot whose last key is missing: the app draws it as an empty list, so only the agent is told.
+// AgentOnly marks a list component's items whose last key is missing: the app draws its empty text, so only the agent is told.
 type DataWarning struct {
 	Screen, Path, Reason string
 	AgentOnly            bool
@@ -19,29 +19,45 @@ func (w DataWarning) String() string { return w.Screen + " 탭: " + w.Reason }
 
 // DataWarnings checks the bundle against the spec slots that point to it. It does not reject; it reports slots that would end up empty.
 func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarning {
+	return ParseScreens(screens).DataWarnings(name, raw)
+}
+
+type parsedScreen struct {
+	ID     string                       `json:"id"`
+	Blocks []map[string]json.RawMessage `json:"blocks"`
+}
+
+// Screens are specs parsed once, to check several bundles against them.
+type Screens []parsedScreen
+
+func ParseScreens(screens []json.RawMessage) Screens {
+	var list Screens
+	for _, sc := range screens {
+		var s parsedScreen
+		if json.Unmarshal(sc, &s) == nil {
+			list = append(list, s)
+		}
+	}
+	return list
+}
+
+// DataWarnings is DataWarnings over already parsed screens. Up to maxWarnings of each kind, so agent-only ones never crowd out the rest.
+func (list Screens) DataWarnings(name string, raw []byte) []DataWarning {
 	var value any
 	if json.Unmarshal(raw, &value) != nil {
 		return nil
 	}
 	var out []DataWarning
+	count := map[bool]int{}
 	add := func(screen, path, msg string, agentOnly bool) {
 		w := DataWarning{Screen: screen, Path: path, Reason: msg, AgentOnly: agentOnly}
-		if len(out) < maxWarnings && !slices.Contains(out, w) {
+		if count[agentOnly] < maxWarnings && !slices.Contains(out, w) {
 			out = append(out, w)
+			count[agentOnly]++
 		}
 	}
-	type screen struct {
-		ID     string                       `json:"id"`
-		Blocks []map[string]json.RawMessage `json:"blocks"`
-	}
-	var list []screen
 	shared := map[string]map[string]bool{} // pick 목록 경로별로, 그 목록을 고르는 모든 화면이 pick 아래에서 읽는 키
-	for _, sc := range screens {
-		var s screen
-		if json.Unmarshal(sc, &s) != nil {
-			continue
-		}
-		list = append(list, s)
+	for _, s := range list {
 		if path, read := pickReads(s.Blocks, name); path != "" {
 			if shared[path] == nil {
 				shared[path] = map[string]bool{}
@@ -118,7 +134,7 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
-					add(path, msg, p.Kind == "items" && lastKeyMissing(value, path))
+					add(path, msg, typ == "list" && key == "items" && lastKeyMissing(value, path))
 				}
 			}
 			continue

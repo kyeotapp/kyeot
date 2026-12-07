@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -150,10 +151,7 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place string) (id, 
 		return s.ID, "", err
 	}
 	// Saved. Report changed icons and values that will look different in the app along with ok
-	dataNotes, err := h.recheckData(agentID)
-	if err != nil {
-		return s.ID, "", err
-	}
+	dataNotes := h.recheckData(agentID)
 	dataNotes = slices.DeleteFunc(dataNotes, func(n string) bool { return !strings.HasPrefix(n, s.ID+" 탭: ") })
 	notes := append(append([]string{note, iconNote}, uicatalog.Warnings(exp)...), dataNotes...)
 	note = strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / ")
@@ -358,9 +356,7 @@ func (h *hub) removeScreen(ownerID, agentID, screenID string) error {
 	if err := h.store.RemoveScreen(agentID, screenID); err != nil {
 		return err
 	}
-	if _, err := h.recheckData(agentID); err != nil {
-		return err
-	}
+	h.recheckData(agentID)
 	tabs, _, err := h.store.Tabs(agentID)
 	if err != nil {
 		return err
@@ -415,44 +411,68 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 }
 
 // dataWarnings checks one bundle against all of the agent's screens. notes go to the agent;
-// shown, stored for the app, leaves out list slots that only lack their key (the app draws those empty).
+// shown, stored for the app, leaves out list items that only lack their key (the app draws those empty).
 func (h *hub) dataWarnings(agentID, name string, value []byte) (notes []string, shown []protocol.DataWarning, err error) {
+	screens, err := h.parsedScreens(agentID)
+	if err != nil || screens == nil {
+		return nil, nil, err
+	}
+	notes, shown = splitWarnings(screens.DataWarnings(name, value))
+	return notes, shown, nil
+}
+
+// parsedScreens is the agent's screens, parts expanded, parsed once. nil without error if the specs can't be read.
+func (h *hub) parsedScreens(agentID string) (uicatalog.Screens, error) {
 	screens, err := h.store.Screens(agentID)
 	if err != nil {
-		return nil, nil, nil // if the spec can't be read, save without a warning
+		return nil, nil // if the spec can't be read, save without a warning
 	}
 	if screens, err = h.expanded(agentID, screens); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	specs := make([]json.RawMessage, len(screens))
 	for i, s := range screens {
 		specs[i] = s.Spec
 	}
-	for _, w := range uicatalog.DataWarnings(specs, name, value) {
+	return uicatalog.ParseScreens(specs), nil
+}
+
+func splitWarnings(ws []uicatalog.DataWarning) (notes []string, shown []protocol.DataWarning) {
+	for _, w := range ws {
 		notes = append(notes, w.String())
 		if d := (protocol.DataWarning{Path: w.Path, Reason: w.Reason}); !w.AgentOnly && !slices.Contains(shown, d) {
 			shown = append(shown, d)
 		}
 	}
-	return notes, shown, nil
+	return notes, shown
 }
 
 // recheckData recomputes every bundle's stored warnings after the screens change and returns the notes for the agent.
-func (h *hub) recheckData(agentID string) ([]string, error) {
+// The change is already saved, so a failure here is logged and does not fail it.
+func (h *hub) recheckData(agentID string) []string {
+	notes, err := h.recheck(agentID)
+	if err != nil {
+		log.Printf("recheck data warnings for %s: %v", agentID, err)
+	}
+	return notes
+}
+
+func (h *hub) recheck(agentID string) ([]string, error) {
 	rows, err := h.store.Data(agentID)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	screens, err := h.parsedScreens(agentID)
 	if err != nil {
 		return nil, err
 	}
 	var notes []string
 	for _, name := range slices.Sorted(maps.Keys(rows)) {
-		n, shown, err := h.dataWarnings(agentID, name, rows[name].Value)
-		if err != nil {
-			return nil, err
-		}
+		n, shown := splitWarnings(screens.DataWarnings(name, rows[name].Value))
 		notes = append(notes, n...)
 		if !slices.Equal(shown, rows[name].Warnings) {
 			if err := h.store.SetDataWarnings(agentID, name, shown); err != nil {
-				return nil, err
+				return notes, err
 			}
 		}
 	}
@@ -505,9 +525,7 @@ func (h *hub) putPart(ownerID, agentID string, raw []byte) (string, error) {
 	if _, err := h.store.PutPart(agentID, p.ID, spec.Bytes()); err != nil {
 		return p.ID, err
 	}
-	if _, err := h.recheckData(agentID); err != nil {
-		return p.ID, err
-	}
+	h.recheckData(agentID)
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return p.ID, nil
 }
