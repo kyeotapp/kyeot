@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -116,5 +117,41 @@ func TestQuietTaskSendsNoPush(t *testing.T) {
 		protocol.AgentMessage{Type: "task.end", Task: loud.ID, Result: protocol.TaskDone})
 	if s := nextPush(t, f); s.notice.TaskID != loud.ID {
 		t.Fatalf("push: %+v", s.notice)
+	}
+}
+
+func TestQuietTaskStateReadableWhenClosedWithoutTaskEnd(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("A")
+	conn, _ := dialAgent(t, h, a.Token)
+	quiet := startQuiet(t, h, a.Agent.ID, "save https://example.com/a", true)
+	readTaskStart(t, conn, quiet.ID)
+	agentSays(t, conn,
+		protocol.AgentMessage{Type: "message", Task: quiet.ID, Text: "Saved"},
+		protocol.AgentMessage{Type: "status", State: "idle"})
+
+	deadline := time.Now().Add(5 * time.Second)
+	var got protocol.Task
+	for {
+		if s := h.API("GET", "/api/tasks/"+quiet.ID, nil, &got); s != http.StatusOK {
+			t.Fatalf("GET task: %d", s)
+		}
+		if got.State == protocol.TaskDone || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got.ID != quiet.ID || got.State != protocol.TaskDone {
+		t.Fatalf("idle closes the quiet task as done and the app can read it: %+v", got)
+	}
+	var events []protocol.Event
+	h.API("GET", "/api/tasks/"+quiet.ID+"/events", nil, &events)
+	for _, e := range events {
+		if e.Type == "task.end" {
+			t.Fatalf("this path has no task.end event, the state is the only signal: %+v", events)
+		}
+	}
+	if s := h.API("GET", "/api/tasks/nope", nil, nil); s != http.StatusNotFound {
+		t.Fatalf("unknown task: %d", s)
 	}
 }

@@ -62,6 +62,17 @@ func (s *Server) taskRoutes() {
 		return err
 	}))
 
+	m.HandleFunc("GET /api/tasks/{id}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		t, seen, err := s.store.CanSeeTask(r.PathValue("id"), owner)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && !seen) {
+			return reject(http.StatusNotFound, "task not found")
+		}
+		if err == nil {
+			writeJSON(w, http.StatusOK, t.Task)
+		}
+		return err
+	}))
+
 	m.HandleFunc("GET /api/tasks/{id}/events", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		t, seen, err := s.store.CanSeeTask(r.PathValue("id"), owner)
 		if errors.Is(err, store.ErrNotFound) || (err == nil && !seen) {
