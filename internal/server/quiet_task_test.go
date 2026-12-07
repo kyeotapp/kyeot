@@ -155,3 +155,25 @@ func TestQuietTaskStateReadableWhenClosedWithoutTaskEnd(t *testing.T) {
 		t.Fatalf("unknown task: %d", s)
 	}
 }
+
+func TestTaskReadOnlyByItsOwner(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("A")
+	conn, _ := dialAgent(t, h, a.Token)
+	quiet := startQuiet(t, h, a.Agent.ID, "save https://example.com/a", true)
+	readTaskStart(t, conn, quiet.ID)
+	path := "/api/tasks/" + quiet.ID
+
+	if s := h.API("GET", path, nil, nil); s != http.StatusOK {
+		t.Fatalf("owner: %d", s)
+	}
+	if s := h.APIAs(invite(t, h, "Bob"), "GET", path, nil, nil); s != http.StatusNotFound {
+		t.Fatalf("another owner must not learn the task exists: %d", s)
+	}
+	if s := h.APIAs(a.Token, "GET", path, nil, nil); s != http.StatusUnauthorized {
+		t.Fatalf("an agent token is not an owner token: %d", s)
+	}
+	if s := h.APIAs("", "GET", path, nil, nil); s != http.StatusUnauthorized {
+		t.Fatalf("no token: %d", s)
+	}
+}
