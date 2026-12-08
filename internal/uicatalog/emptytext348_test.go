@@ -95,6 +95,18 @@ func TestChartEmptyTextQuietOnlyWhereItDraws(t *testing.T) {
 			t.Errorf("%s: person %d agent %d, want %d %d", c.name, n, a, c.person, c.only)
 		}
 	}
+	other := json.RawMessage(`{"version":1,"id":"c","title":"t","blocks":[{"type":"area","labels":["x","y"],"series":[{"name":"a","values":[1,2]}],"guides":{"$data":"c.g"},"marks":{"$data":"c.m"},"emptyText":"내일"}]}`)
+	for _, b := range []string{`{"g":null,"m":[]}`, `{"g":[],"m":null}`} {
+		n := 0
+		for _, x := range DataWarnings([]json.RawMessage{other}, "c", []byte(b)) {
+			if !x.AgentOnly {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: a null guides or marks is not what emptyText draws, so the person is warned once, got %d", b, n)
+		}
+	}
 	if n, _ := person(`""`, `{"s":{"label":"a","value":null,"values":[]},"t":{`+okArea+`}}`); n != 1 {
 		t.Errorf("an empty emptyText draws — so a null value must warn the person, got %d", n)
 	}
