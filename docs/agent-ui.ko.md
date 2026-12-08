@@ -80,6 +80,8 @@
 
 모든 부품은 `hideWhenFilled: "<묶음>.<키>"`(예: `reading.rules`)도 받는다. 그 경로의 값이 차 있으면(1개 이상인 목록, 빈 글이 아닌 값, 숫자, `true`) 부품을 통째로 그리지 않는다. 켜면 사라질 입구 줄에 쓴다. `showWhenFilled: "<묶음>.<키>"` 는 `hideWhenEmpty` 와 함께 쓴다. 그 경로가 차 있으면 자기 목록이 비어도 숨지 않고 `emptyText` 를 그린다(켠 직후 아직 빈 결과 칸). 옛 앱은 둘 다 무시하고(입구는 늘 보이고, 결과 칸은 전처럼 비면 숨는다), 옛 서버는 빼고 저장한다. 받는 서버는 Features 에 `ui.hideWhenFilled` 가 있다.
 
+`spark`, `line`, `area` 는 `emptyText` 를 받는다. `spark` 는 `value` 가 null 이거나 아직 없을 때 「—」 대신, `line` 과 `area` 는 어느 기간에도 숫자가 없을 때 「데이터가 아직 없어요」 대신 그 글을 그린다(하루 증가분 칸의 첫날 「내일 첫 값이 나와요」). `spark` 의 `label` 과 `unit` 은 `{$data}` 도 받아서, 견본이 칸 이름을 묶음에 맡기고 안 쓰는 칸을 `hideWhenEmpty` 로 숨길 수 있다. 옛 앱은 「—」 와 「데이터가 아직 없어요」를 그리고, 옛 서버는 `emptyText` 를 빼고 `{$data}` 이름은 거절한다. 받는 서버는 Features 에 `ui.chartEmptyText` 가 있다.
+
 화면은 탭 막대, 탭 밖, 숨김 중 한 자리에 놓인다. 에이전트는 화면을 올릴 때 `place` 로 자리를 정한다. 결산 화면에서 링크로만 들어가는 상세 화면은 `hidden` 으로 두어 탭 칸을 아낀다. 사용자가 링크가 걸린 화면을 지우려 하면 어느 화면에서 링크가 오는지 확인창에 알린다.
 
 지금 앱에 있는 방, 루틴, 비용 화면도 큰 부품(`rooms`, `routines`, `costs`)으로 카탈로그에 올린다. 이 셋은 덱이 이미 가진 데이터를 쓰고 기간 넘기기 같은 자체 동작을 갖고 있어서, 작은 부품으로 쪼개지 않고 통째로 하나의 부품이 된다. 이렇게 하면 기본 탭과 에이전트가 만든 탭이 같은 방식으로 그려진다.
@@ -161,6 +163,7 @@ iOS 시스템 탭 막대는 탭 칸을 코드에 미리 적어 둬야 한다. �
 | 서비스 상태 | 주소마다 응답과 장애 기록, 응답 시간, 정해진 작업, 인증서와 도메인 만료 | `uptime`: `services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]` |
 | 읽을거리 | 주제별 추천과 저장한 글, 누르면 요약 | `reading`: `picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
 | 일정 | 일정, 부탁한 일, 루틴을 이번 주 달력과 날짜별 목록으로 | `schedule`: `items[{date,time,title,kind,source,done,note}]` |
+| 지표 추적 | 숫자 칸과 추이. 무엇을 볼지 말하면 에이전트가 매일 기록해요 | `metrics`: `cards[{label,unit,value,values[]}]`, `totals[{label,value,unit}]`, `trend[{key,label,labels[],series[{name,values[]}]}]`, `source[{label,value}]` |
 | 프로젝트 | 마일스톤 진행과 이번 주 할 일 | `project`: `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 
