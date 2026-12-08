@@ -647,6 +647,7 @@ func TestBridgeRunRoutineOutlivesMinuteAndReportsFailure(t *testing.T) {
 	os.WriteFile(filepath.Join(home, "cron", "jobs.json"), []byte(`{"jobs":[{"id":"job1","name":"contest-alert","schedule":{"kind":"cron","expr":"0 9 * * 1"}}]}`), 0o644)
 	mode := filepath.Join(t.TempDir(), "mode")
 	started, release := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "release")
+	t.Cleanup(func() { os.WriteFile(release, nil, 0o644) }) // a failed test must not leave the script polling forever
 	bin := filepath.Join(t.TempDir(), "hermes")
 	os.WriteFile(bin, []byte(`#!/bin/sh
 [ "$1 $2" = "cron run" ] || exit 0

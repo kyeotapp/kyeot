@@ -21,11 +21,13 @@ var literalWait = []*regexp.Regexp{
 
 func TestWaitsUseTheSharedLimit(t *testing.T) {
 	var bad []string
+	scanned := 0
 	for _, root := range []string{"../internal", "../cmd"} {
-		filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
 				return err
 			}
+			scanned++
 			f, err := os.Open(path)
 			if err != nil {
 				return err
@@ -47,6 +49,12 @@ func TestWaitsUseTheSharedLimit(t *testing.T) {
 			}
 			return sc.Err()
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scanned == 0 {
+		t.Fatal("no test files found")
 	}
 	if len(bad) > 0 {
 		t.Fatalf("waits with their own limit; use testlimit.Wait, or mark a wait where nothing must happen with // quiet:\n%s", strings.Join(bad, "\n"))
