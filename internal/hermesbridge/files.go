@@ -1,6 +1,7 @@
 package hermesbridge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -55,7 +56,8 @@ func (b *Bridge) download(ctx context.Context, dir string, a protocol.Attachment
 	if a.ID == "" || strings.ContainsAny(a.ID, "/\\.") || !strings.HasPrefix(a.URL, "/api/uploads/") {
 		return "", fmt.Errorf("bad attachment")
 	}
-	if a.Size > maxUpload {
+	limit := cmp.Or(b.uploadLimit, maxUpload)
+	if a.Size > limit {
 		return "", errTooBig
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -81,8 +83,8 @@ func (b *Bridge) download(ctx context.Context, dir string, a protocol.Attachment
 	if err != nil {
 		return "", err
 	}
-	n, err := io.Copy(f, io.LimitReader(res.Body, maxUpload+1))
-	if err == nil && n > maxUpload {
+	n, err := io.Copy(f, io.LimitReader(res.Body, limit+1))
+	if err == nil && n > limit {
 		err = errTooBig
 	}
 	if cerr := f.Close(); err == nil {
