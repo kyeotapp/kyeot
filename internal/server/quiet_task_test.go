@@ -103,6 +103,7 @@ func TestQuietTaskSendsNoPush(t *testing.T) {
 	a := h.CreateAgent("A")
 	registerDevice(t, h, iosToken, "sandbox")
 	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 
 	quiet := startQuiet(t, h, a.Agent.ID, "Water 2L done", true)
 	readTaskStart(t, conn, quiet.ID)
@@ -125,6 +126,7 @@ func TestQuietTaskStateReadableWhenClosedWithoutTaskEnd(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 	quiet := startQuiet(t, h, a.Agent.ID, "save https://example.com/a", true)
 	readTaskStart(t, conn, quiet.ID)
 	agentSays(t, conn,
@@ -161,6 +163,7 @@ func TestTaskReadOnlyByItsOwner(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 	quiet := startQuiet(t, h, a.Agent.ID, "save https://example.com/a", true)
 	readTaskStart(t, conn, quiet.ID)
 	path := "/api/tasks/" + quiet.ID
