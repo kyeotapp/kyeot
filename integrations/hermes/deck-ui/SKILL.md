@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.27
+version: 1.2.28
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -138,12 +138,12 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `crypto-bot` | `crypto` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `prices[{title,subtitle,value,valueTone}]`, `zflow{labels[],series[{name,color,values[]}],guides[{value,label}],marks[{series,index,filled}]}`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `my-apps` | `apps` | `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `service-status` | `uptime` | `services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]` |
-| `reading` | `reading` | `picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `auto[{title,subtitle,link{to,as}}]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
+| `reading` | `reading` | `picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
 | `schedule` | `schedule` | `items[{date,time,title,kind,source,done,note}]` |
 | `project` | `project` | `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 
-The `reading` template starts with auto picks off, so its example has empty `picks`. Once turned on, a `picks` row is `{title, subtitle (topic, source), reason (why it was picked), link{title, sheet[...]}}`; the turn-on and turn-off messages from the app say what to change.
+The `reading` template starts with auto picks off, so its example has empty `picks`. Once turned on, a `picks` row is `{title, subtitle (topic, source), reason (why it was picked), link{title, sheet[...]}}`; the turn-on and turn-off messages from the app say what to change. Whether auto picks are on is `rules` alone: filled `rules` hides the turn-on row and keeps the "Recommended" block on screen even with no `picks` yet; empty `rules` brings the row back. Older bundles may still have an `auto` list; nothing reads it.
 
 (Columns: tab id, bundle, shape.)
 
@@ -202,7 +202,7 @@ Options per component:
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
 | `pick` | `items` (2 to 20 `{key, label, ...values}`, usually `{"$data": "<bundle>.list"}`), `label` (read aloud, e.g. "App"). Blocks below it read `<bundle>.<key>` from the picked choice first, then the outer bundle; keep the first choice's values at the outer keys. 6 or more choices scroll sideways. One per screen | |
-| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first | |
+| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off" | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |
 
@@ -300,7 +300,7 @@ For "a return chart I can see by day, week, and month", give `line` (or `area`, 
 
 Add `"hideWhenEmpty": true` to any block that should disappear, title and all, when its list is empty or its `$data` is missing (alerts, "to check" lists). For values that go negative, use `"scale": "diverging"` on `calendar` and `heatmap`, `"valueTone": "sign"` on list rows, and `"toneBySign": true` on tables.
 
-Add `"hideWhenData": "<bundle name>"` to any block that should disappear once that data bundle has been uploaded (a "fill me in" button).
+Add `"hideWhenData": "<bundle name>"` to any block that should disappear once that data bundle has been uploaded (a "fill me in" button). Add `"hideWhenFilled": "<bundle>.<key>"` to a block that should disappear once that value is filled (a list with items, a non-empty text, a number, `true`), such as a turn-on entry row hidden by `reading.rules`. `"showWhenFilled": "<bundle>.<key>"` with `hideWhenEmpty` keeps an empty block (its `emptyText`) on screen while that value is filled.
 
 ## Links and screen placement
 
