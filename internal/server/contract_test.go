@@ -7,19 +7,19 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket/wsjson"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // readUntil has the minimal agent read server messages and return the one that matches the condition.
 func readUntil(t *testing.T, a *fakeagent.Agent, what string, pred func(protocol.ServerMessage) bool) protocol.ServerMessage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	for {
 		var m protocol.ServerMessage

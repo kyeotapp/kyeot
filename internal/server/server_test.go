@@ -15,6 +15,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestRejectsWrongOwnerToken(t *testing.T) {
@@ -160,7 +161,7 @@ func TestAgentCannotWriteToOthersTask(t *testing.T) {
 		if reason != "unknown task "+task.ID {
 			t.Fatalf("reason: %s", reason)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("B got no error")
 	}
 	var events []protocol.Event
@@ -791,7 +792,7 @@ func TestAgentHelloSavesInfo(t *testing.T) {
 		if reason != "invalid hello" {
 			t.Fatalf("reason: %s", reason)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("too many models was accepted")
 	}
 }

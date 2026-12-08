@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 type latestSeen struct {
@@ -44,7 +46,7 @@ func versionLatest(t *testing.T, url string) (string, bool) {
 
 func waitLatest(t *testing.T, url string) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	for time.Now().Before(deadline) {
 		if v, ok := versionLatest(t, url); ok {
 			return v
@@ -81,7 +83,7 @@ func TestLatestRechecks(t *testing.T) {
 	seen := &latestSeen{}
 	rel := latestRelease(t, "0.2.0", seen)
 	versionServer(t, Options{Version: "0.1.6", LatestURL: rel.URL + "/VERSION", LatestClient: rel.Client(), LatestEvery: 20 * time.Millisecond})
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	for seen.hits.Load() < 3 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -193,7 +195,7 @@ func TestLatestCloseStopsCheck(t *testing.T) {
 	go func() { srv.Close(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("Close waited on the update check")
 	}
 }
@@ -206,7 +208,7 @@ func TestLatestStopsAfterServerClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	for seen.hits.Load() < 1 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}

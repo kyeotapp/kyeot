@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestEmptyTokenFileSaysEmpty(t *testing.T) {
@@ -187,7 +189,7 @@ func TestDeadlinesSpareWebsocket(t *testing.T) {
 	ts.Config = srv
 	ts.Start()
 	defer ts.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http"), nil)
 	if err != nil {

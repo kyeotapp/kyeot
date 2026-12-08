@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestRoutineTriggerRunsKnownJobOnly(t *testing.T) {
@@ -22,7 +23,7 @@ func TestRoutineTriggerRunsKnownJobOnly(t *testing.T) {
 	b.handle(context.Background(), protocol.ServerMessage{Type: protocol.TypeRoutineTrigger, Routine: "job1; rm -rf /"})
 
 	got := ""
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end) && got == ""; time.Sleep(20 * time.Millisecond) { // run goes separately
+	for end := time.Now().Add(testlimit.Wait); time.Now().Before(end) && got == ""; time.Sleep(20 * time.Millisecond) { // run goes separately
 		got = readText(log)
 	}
 	if got != "cron run job1\n" {

@@ -18,6 +18,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func wsURL(h *decktest.Harness, path, token string) string {
@@ -27,7 +28,7 @@ func wsURL(h *decktest.Harness, path, token string) string {
 // closeCode reads until the server disconnects and returns the close code received.
 func closeCode(t *testing.T, conn *websocket.Conn) websocket.StatusCode {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	for {
 		if _, _, err := conn.Read(ctx); err != nil {
@@ -164,7 +165,11 @@ func TestShutdownSendsGoingAway(t *testing.T) {
 			}
 		}
 	}()
-	time.Sleep(20 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
+	defer cancel()
+	if err := conn.Ping(ctx); err != nil { // the pong comes only after the hub registered the screen
+		t.Fatal(err)
+	}
 	srv.Close()
 	if c := <-got; c != websocket.StatusGoingAway {
 		t.Fatalf("shutdown code %d", c)

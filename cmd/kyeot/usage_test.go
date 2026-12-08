@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // An unknown command does not start the server. It creates neither a token nor a DB and prints the usage.
@@ -26,7 +26,7 @@ func TestUnknownCommandDoesNotStartServer(t *testing.T) {
 	}
 	run := func(arg string) (string, string, int, string) {
 		home := t.TempDir()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, arg)
 		cmd.Dir = home
@@ -98,7 +98,7 @@ func TestBusyPortLeavesAgentStatesAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer busy.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin)
 	cmd.Dir = home

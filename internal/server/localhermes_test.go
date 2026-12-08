@@ -16,6 +16,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 type fakeLocal struct {
@@ -139,7 +140,7 @@ func TestLocalHermesConnectCreatesAndIsIdempotent(t *testing.T) {
 	f := setFakeLocal(t, srv)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/client?token="+testOwner, nil)
 	if err != nil {
@@ -295,7 +296,7 @@ func TestLocalHermesRestoreNotifiesApp(t *testing.T) {
 	srv.hub.UnlinkAgent(store.Owner, first)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/client?token="+testOwner, nil)
 	if err != nil {

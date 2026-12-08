@@ -23,6 +23,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/linkpreview"
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 const lpToken = "test-owner-token-0123456789"
@@ -379,7 +380,7 @@ func TestLinkPreviewSlotWaitHonorsRequest(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("A: %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("the cut-off request was not released from the slot wait")
 	}
 	for range linkPreviewParallel {
@@ -390,7 +391,7 @@ func TestLinkPreviewSlotWaitHonorsRequest(t *testing.T) {
 		if !p.OK || rg.hit("/wait") != 1 {
 			t.Fatalf("B: %+v, fetch count %d", p, rg.hit("/wait"))
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("B did not take over")
 	}
 }

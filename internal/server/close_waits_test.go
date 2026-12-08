@@ -3,6 +3,7 @@ package server_test
 import (
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,11 +11,13 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // While closing, the DB is not closed until in-flight requests (uploads) finish. New requests after that get 503.
 func TestCloseWaitsForRunningRequests(t *testing.T) {
-	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath = filepath.Join(t.TempDir(), "k.db") })
+	uploads := t.TempDir()
+	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath, o.UploadDir = filepath.Join(t.TempDir(), "k.db"), uploads })
 	pr, pw := io.Pipe()
 	got := make(chan int, 1)
 	go func() {
@@ -30,7 +33,11 @@ func TestCloseWaitsForRunningRequests(t *testing.T) {
 		got <- res.StatusCode
 	}()
 	pw.Write([]byte("first part"))
-	time.Sleep(100 * time.Millisecond) // until the request reaches the handler
+	for deadline := time.Now().Add(testlimit.Wait); !partWritten(uploads); time.Sleep(10 * time.Millisecond) { // the handler is copying the body
+		if time.Now().After(deadline) {
+			t.Fatal("the upload never reached the handler")
+		}
+	}
 	closed := make(chan struct{})
 	go func() { h.Close(); close(closed) }()
 	time.Sleep(300 * time.Millisecond)
@@ -46,7 +53,17 @@ func TestCloseWaitsForRunningRequests(t *testing.T) {
 	}
 	select {
 	case <-closed:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("the request finished but the server did not close")
 	}
+}
+
+func partWritten(dir string) bool {
+	parts, _ := filepath.Glob(filepath.Join(dir, ".part-*"))
+	for _, p := range parts {
+		if fi, err := os.Stat(p); err == nil && fi.Size() > 0 {
+			return true
+		}
+	}
+	return false
 }

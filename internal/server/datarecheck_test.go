@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // Old-shape bundle: missing list keys reach the agent but not the app, and screen changes recompute the stored warnings.
@@ -17,7 +17,7 @@ func TestShapeWarningsFollowScreenChanges(t *testing.T) {
 	c := h.ConnectClient()
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 
 	old := json.RawMessage(`{"version":1,"id":"reading","title":"Reading","icon":"newspaper","blocks":[{"type":"list","items":{"$data":"reading.today"}},{"type":"list","items":{"$data":"reading.saved"}}]}`)
@@ -61,7 +61,7 @@ func TestUIPutAckKeepsOnlyItsScreen(t *testing.T) {
 	c := h.ConnectClient()
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	other := json.RawMessage(`{"version":1,"id":"other","title":"Other","icon":"newspaper","blocks":[{"type":"stat","label":"n","value":{"$data":"x.count"}}]}`)
 	mine := json.RawMessage(`{"version":1,"id":"mine","title":"Mine","icon":"newspaper","blocks":[{"type":"stat","label":"n","value":{"$data":"y.count"}}]}`)

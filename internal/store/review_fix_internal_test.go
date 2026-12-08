@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func openFile(t *testing.T) (*Store, string) {
@@ -396,7 +397,7 @@ func TestReadPoolOnFileDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("read waited for the open write transaction")
 	}
 }

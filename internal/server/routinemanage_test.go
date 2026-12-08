@@ -10,6 +10,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // manageAgent attaches a fake agent and, if features is non-nil, declares them in hello and waits until recorded.
@@ -67,7 +68,7 @@ func TestRoutineManageReachesAgent(t *testing.T) {
 					if got != c.got {
 						t.Fatalf("agent got %q, want %q", got, c.got)
 					}
-				case <-time.After(2 * time.Second):
+				case <-time.After(testlimit.Wait):
 					t.Fatalf("%s %s did not reach the agent", c.method, c.path)
 				}
 			}
@@ -89,6 +90,6 @@ func TestRoutineManageRefusedWhenDeclaredWithout(t *testing.T) {
 	select {
 	case got := <-agent.Toggles:
 		t.Fatalf("rejected, yet the agent received: %q", got)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(300 * time.Millisecond): // quiet: nothing must arrive
 	}
 }

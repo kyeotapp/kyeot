@@ -6,12 +6,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // wsPeer makes a real websocket pair and returns the server-side peer and the other end's connection.
@@ -30,7 +30,7 @@ func wsPeer(t *testing.T, srv *Server) (*peer, *websocket.Conn) {
 		<-hold
 	}))
 	t.Cleanup(func() { close(hold); ts.Close() })
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http"), nil)
 	if err != nil {
@@ -42,7 +42,7 @@ func wsPeer(t *testing.T, srv *Server) (*peer, *websocket.Conn) {
 
 func closedWith(t *testing.T, conn *websocket.Conn, want websocket.StatusCode) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	_, _, err := conn.Read(ctx)
 	if got := websocket.CloseStatus(err); got != want {

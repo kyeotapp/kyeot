@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func offerOne(b *Bridge, r *run, hermesEnd time.Time) string {
@@ -28,7 +29,7 @@ func offerOne(b *Bridge, r *run, hermesEnd time.Time) string {
 // soon waits until f holds; a timer goroutine can run late on a loaded machine.
 func soon(t *testing.T, what string, f func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !f(); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(testlimit.Wait); !f(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("never happened: %s", what)
 		}

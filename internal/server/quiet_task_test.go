@@ -11,6 +11,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func startQuiet(t *testing.T, h *decktest.Harness, agentID, text string, quiet bool) protocol.Task {
@@ -130,7 +131,7 @@ func TestQuietTaskStateReadableWhenClosedWithoutTaskEnd(t *testing.T) {
 		protocol.AgentMessage{Type: "message", Task: quiet.ID, Text: "Saved"},
 		protocol.AgentMessage{Type: "status", State: "idle"})
 
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	var got protocol.Task
 	for {
 		if s := h.API("GET", "/api/tasks/"+quiet.ID, nil, &got); s != http.StatusOK {

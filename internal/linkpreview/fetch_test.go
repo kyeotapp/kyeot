@@ -254,7 +254,7 @@ func TestTimeoutNotHTMLTooLarge(t *testing.T) {
 		case "/slow":
 			select {
 			case <-r.Context().Done():
-			case <-time.After(3 * time.Second):
+			case <-time.After(3 * time.Second): // quiet: the handler stalls on purpose
 			}
 		case "/json":
 			w.Header().Set("Content-Type", "application/json")

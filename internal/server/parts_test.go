@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 const moneyCard = `{"version": 1, "id": "money-card", "title": "Money card",
@@ -46,7 +46,7 @@ func newPartsRig(t *testing.T) partsRig {
 
 func (r partsRig) send(t *testing.T, msg map[string]any) protocol.ServerMessage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	if err := r.agent.Send(ctx, msg); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestPartExpandsForAppOnly(t *testing.T) {
 	}
 
 	// the agent gets back the source and the part list
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	r.agent.Send(ctx, map[string]any{"type": "ui.list"})
 	var got struct {

@@ -9,13 +9,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func tlsServer(t *testing.T) (*httptest.Server, *http.Client) {
@@ -81,7 +81,7 @@ func TestForwardedProtoKeepsURLRelative(t *testing.T) {
 func TestWSSClient(t *testing.T) {
 	ts, c := tlsServer(t)
 	wss := "wss" + strings.TrimPrefix(ts.URL, "https") + "/client"
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	for name, opts := range map[string]struct {
 		url string

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestOpenToInternet(t *testing.T) {
@@ -64,9 +66,9 @@ func TestPlainInternetRefusedAtStart(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
-	run := func(extra ...string) (exited bool, code int, stderr string) {
+	run := func(wait time.Duration, extra ...string) (exited bool, code int, stderr string) {
 		home := t.TempDir()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), wait)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin)
 		cmd.Dir = home
@@ -83,16 +85,16 @@ func TestPlainInternetRefusedAtStart(t *testing.T) {
 		}
 		return true, code, errb.String()
 	}
-	if exited, code, out := run("KYEOT_NETS=all"); !exited || code == 0 || !strings.Contains(out, "시작 거부") {
+	if exited, code, out := run(testlimit.Wait, "KYEOT_NETS=all"); !exited || code == 0 || !strings.Contains(out, "시작 거부") {
 		t.Fatalf("all+plaintext is rejected: exited=%v code=%d %q", exited, code, out)
 	}
-	if exited, _, out := run("KYEOT_NETS=all", "KYEOT_ALLOW_PLAIN=1"); exited || !strings.Contains(out, "allowed by KYEOT_ALLOW_PLAIN") {
+	if exited, _, out := run(3*time.Second, "KYEOT_NETS=all", "KYEOT_ALLOW_PLAIN=1"); exited || !strings.Contains(out, "allowed by KYEOT_ALLOW_PLAIN") {
 		t.Fatalf("with ALLOW_PLAIN it warns and starts: exited=%v %q", exited, out)
 	}
-	if exited, _, out := run(); exited {
+	if exited, _, out := run(3 * time.Second); exited {
 		t.Fatalf("the default starts: %q", out)
 	}
-	if exited, code, out := run("KYEOT_PUBLIC_URL=http://kyeot.example.com"); !exited || code == 0 {
+	if exited, code, out := run(testlimit.Wait, "KYEOT_PUBLIC_URL=http://kyeot.example.com"); !exited || code == 0 {
 		t.Fatalf("a public http address is rejected: exited=%v code=%d %q", exited, code, out)
 	}
 }
