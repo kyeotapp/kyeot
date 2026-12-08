@@ -47,6 +47,7 @@ func TestVersionNoAuth(t *testing.T) {
 		MinClientProtocol int
 		Features          []string
 		AvatarPresets     []string
+		MaxAgents         int
 		ServerID          string
 	}
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
@@ -57,6 +58,9 @@ func TestVersionNoAuth(t *testing.T) {
 	}
 	if len(got.ServerID) != 32 || !slices.Contains(got.Features, "server.id") {
 		t.Errorf("serverId %q, server.id in features: %v", got.ServerID, slices.Contains(got.Features, "server.id"))
+	}
+	if got.MaxAgents != maxAgents {
+		t.Errorf("maxAgents %d != %d", got.MaxAgents, maxAgents)
 	}
 	if MinClientProtocol > Protocol {
 		t.Error("the app minimum version can't exceed the server version")

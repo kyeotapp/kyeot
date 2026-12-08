@@ -110,3 +110,29 @@ func TestLocalHermesConnectAfterHandOver(t *testing.T) {
 		t.Fatalf("status after handover: %d %v", code, out)
 	}
 }
+
+// reattach is true only when the id file names a live agent: then connecting adds no agent and the app need not check the cap.
+func TestLiveLocalFileMeansReattach(t *testing.T) {
+	srv := newLocal(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hermes-agent")
+	if srv.liveLocalFile(path) {
+		t.Fatal("no file is not a reattach")
+	}
+	os.WriteFile(path, []byte(uuid.NewString()+"\n"), 0o600)
+	if srv.liveLocalFile(path) {
+		t.Fatal("an unknown id creates an agent, not a reattach")
+	}
+	os.Remove(path)
+	if _, err := srv.LocalAgent("Hermes", path); err != nil {
+		t.Fatal(err)
+	}
+	if !srv.liveLocalFile(path) {
+		t.Fatal("the file of a live agent is a reattach")
+	}
+	b, _ := os.ReadFile(path)
+	srv.hub.UnlinkAgent(srv.store.OwnerID(), strings.TrimSpace(string(b)))
+	if srv.liveLocalFile(path) {
+		t.Fatal("an unlinked agent is not a reattach")
+	}
+}
