@@ -10,7 +10,7 @@ import (
 
 var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
-// versionRoutes reports the server version, protocol, feature labels, and accepted motion-character names. Read by the install script and the app. No auth.
+// versionRoutes reports the server version, protocol, feature labels, accepted motion-character names, and the agent cap. Read by the install script and the app. No auth.
 func (s *Server) versionRoutes() {
 	s.mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
 		if !releaseVersion.MatchString(s.opts.Version) {
@@ -19,7 +19,7 @@ func (s *Server) versionRoutes() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		body := map[string]any{"version": s.opts.Version, "protocol": Protocol, "minClientProtocol": MinClientProtocol, "features": s.features(), "avatarPresets": store.MotionPresets, "closed": s.closed.Load(), "serverId": s.store.ServerID()}
+		body := map[string]any{"version": s.opts.Version, "protocol": Protocol, "minClientProtocol": MinClientProtocol, "features": s.features(), "avatarPresets": store.MotionPresets, "maxAgents": maxAgents, "closed": s.closed.Load(), "serverId": s.store.ServerID()}
 		if v := s.latestVersion(); v != "" {
 			body["latest"] = v // newest public release, from the daily update check
 		}
