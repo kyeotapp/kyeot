@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.26
+version: 1.2.27
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -142,6 +142,8 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `schedule` | `schedule` | `items[{date,time,title,kind,source,done,note}]` |
 | `project` | `project` | `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
+
+The `reading` template starts with auto picks off, so its example has empty `picks`. Once turned on, a `picks` row is `{title, subtitle (topic, source), reason (why it was picked), link{title, sheet[...]}}`; the turn-on and turn-off messages from the app say what to change.
 
 (Columns: tab id, bundle, shape.)
 

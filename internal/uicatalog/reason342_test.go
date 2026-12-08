@@ -14,8 +14,9 @@ func TestListReason(t *testing.T) {
 		t.Fatalf("reason refused: %v", err)
 	}
 	for name, item := range map[string]string{
-		"number": `{"title":"a","reason":3}`,
-		"long":   `{"title":"a","reason":"` + strings.Repeat("가", 201) + `"}`,
+		"number":  `{"title":"a","reason":3}`,
+		"long":    `{"title":"a","reason":"` + strings.Repeat("가", 201) + `"}`,
+		"newline": `{"title":"a","reason":"a\nb"}`,
 	} {
 		if _, err := Validate(scr(item)); err == nil {
 			t.Errorf("%s: reason accepted", name)

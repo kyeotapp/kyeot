@@ -310,7 +310,7 @@ func checkItem(fields []string, x json.RawMessage) error {
 				return err
 			}
 		case k == "reason" && !isNull(v) && !isShortText(v, 200):
-			return fmt.Errorf("reason 은 200자 이하 글이어야 한다")
+			return fmt.Errorf("reason 은 줄바꿈 없는 200자 이하 글이어야 한다")
 		case k == "note" && !isNull(v) && !isText(v):
 			return fmt.Errorf("note 는 2000자 이하 글이어야 한다")
 		case (k == "say" || k == "undo") && !isText(v):
@@ -536,7 +536,7 @@ func isText(v json.RawMessage) bool {
 
 func isShortText(v json.RawMessage, max int) bool {
 	var s string
-	return json.Unmarshal(v, &s) == nil && utf8.RuneCountInString(s) <= max
+	return json.Unmarshal(v, &s) == nil && utf8.RuneCountInString(s) <= max && !strings.ContainsAny(s, "\r\n")
 }
 
 // scalar is text, number, boolean, or null
