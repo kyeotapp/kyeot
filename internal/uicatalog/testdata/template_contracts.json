@@ -5263,6 +5263,502 @@
   }
  },
  {
+  "id": "tracker",
+  "title": "지표 추적",
+  "bundle": "metrics",
+  "shape": "`cards[{label,unit,value,values[]}]`, `totals[{label,value,unit}]`, `trend[{key,label,labels[],series[{name,values[]}]}]`, `source[{label,value}]`",
+  "spec": {
+   "version": 1,
+   "id": "tracker",
+   "title": "지표 추적",
+   "icon": "chart.line.uptrend.xyaxis",
+   "blocks": [
+    {
+     "type": "refresh",
+     "data": "metrics",
+     "say": "지표 추적 숫자를 지금 다시 가져와 줘",
+     "style": "icon"
+    },
+    {
+     "type": "status",
+     "title": "확인할 것",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "metrics-check.items"
+     }
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.0.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.0.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.0.value"
+     },
+     "values": {
+      "$data": "metrics.cards.0.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.1.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.1.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.1.value"
+     },
+     "values": {
+      "$data": "metrics.cards.1.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.2.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.2.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.2.value"
+     },
+     "values": {
+      "$data": "metrics.cards.2.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.3.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.3.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.3.value"
+     },
+     "values": {
+      "$data": "metrics.cards.3.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "metrics.totals"
+     }
+    },
+    {
+     "type": "area",
+     "title": "추이",
+     "showLegend": true,
+     "labels": {
+      "$data": "metrics.trend.0.labels"
+     },
+     "series": {
+      "$data": "metrics.trend.0.series"
+     },
+     "ranges": {
+      "$data": "metrics.trend"
+     },
+     "range": "30d",
+     "emptyText": "내일부터 추이를 그려요"
+    },
+    {
+     "type": "keyvalue",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "metrics.source"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "지표 추적 탭을 채워 줘. 무엇을 볼지(GitHub 레포, 스토어 앱, 내 서버 접속 기록 등)와 어디서 읽을지 먼저 물어봐 줘. 열쇠나 토큰은 받지 말고 네 쪽에 이미 있는 것만 써. 매일 한 번 도는 루틴을 만들어 하루 한 줄 기록을 history 에 쌓고, 올릴 때마다 /ui 로 metrics 묶음을 다시 읽어 지난 history 에 오늘 줄을 붙여 올려(덮어쓰면 기록이 사라진다). cards 는 칸마다 {label, unit, value, values} 최대 4개. 합계만 주는 출처는 오늘 합계 − 어제 합계를 하루 증가분으로 쓰고, 첫날은 value null, values [null]. 음수면 카운터가 다시 센 것이니 오늘 합계를 증가분으로, 빠진 날은 null. values 는 최근 30일. totals 는 누적처럼 추이가 필요 없는 숫자 {label, value, unit}. trend 는 기간 셋 {key: 30d, 12w, 1y, label, labels, series}: 30일은 하루씩, 12주와 1년(52개)은 주 단위 합이나 끝 값. source 는 {label: 출처, value: 어디서 언제 가져오는지} 한 줄. 못 읽은 날은 metrics 를 건드리지 말고 metrics-check 묶음 items 에 {label, state: warn, note} 를 올리고, 다시 읽히면 빈 목록으로. 읽을 곳이 없는 숫자는 칸을 만들지 말고 말로 알려 줘. 앱 사용자 동의가 있어야 세는 숫자는 쓰지 마",
+     "hideWhenData": "metrics"
+    }
+   ]
+  },
+  "value": {
+   "cards": [
+    {
+     "label": "별",
+     "unit": "개",
+     "value": 1284,
+     "values": [
+      1120,
+      1130,
+      1127,
+      1137,
+      1147,
+      1144,
+      1154,
+      1164,
+      1161,
+      1171,
+      1181,
+      1178,
+      1188,
+      1198,
+      1195,
+      1205,
+      1214,
+      1212,
+      1222,
+      1231,
+      1229,
+      1239,
+      1248,
+      1246,
+      1256,
+      1265,
+      1263,
+      1273,
+      1282,
+      1280
+     ]
+    },
+    {
+     "label": "포크",
+     "unit": "개",
+     "value": 97,
+     "values": [
+      88,
+      88,
+      89,
+      89,
+      89,
+      90,
+      90,
+      90,
+      90,
+      91,
+      91,
+      91,
+      92,
+      92,
+      92,
+      93,
+      93,
+      93,
+      94,
+      94,
+      94,
+      95,
+      95,
+      95,
+      95,
+      96,
+      96,
+      96,
+      97,
+      97
+     ]
+    },
+    {
+     "label": "이번 주 합친 PR",
+     "unit": "개",
+     "value": 9,
+     "values": [
+      5,
+      6,
+      4,
+      7,
+      6,
+      5,
+      8,
+      7,
+      6,
+      9,
+      8,
+      7,
+      6,
+      8,
+      9,
+      7,
+      6,
+      8,
+      7,
+      9,
+      10,
+      8,
+      7,
+      9,
+      8,
+      10,
+      9,
+      8,
+      10,
+      9
+     ]
+    }
+   ],
+   "totals": [
+    {
+     "label": "열린 이슈",
+     "value": 37,
+     "unit": "개"
+    },
+    {
+     "label": "열린 PR",
+     "value": 6,
+     "unit": "개"
+    }
+   ],
+   "trend": [
+    {
+     "key": "30d",
+     "label": "30일",
+     "labels": [
+      "11/9",
+      "11/10",
+      "11/11",
+      "11/12",
+      "11/13",
+      "11/14",
+      "11/15",
+      "11/16",
+      "11/17",
+      "11/18",
+      "11/19",
+      "11/20",
+      "11/21",
+      "11/22",
+      "11/23",
+      "11/24",
+      "11/25",
+      "11/26",
+      "11/27",
+      "11/28",
+      "11/29",
+      "11/30",
+      "12/1",
+      "12/2",
+      "12/3",
+      "12/4",
+      "12/5",
+      "12/6",
+      "12/7",
+      "12/8"
+     ],
+     "series": [
+      {
+       "name": "별",
+       "values": [
+        1120,
+        1130,
+        1127,
+        1137,
+        1147,
+        1144,
+        1154,
+        1164,
+        1161,
+        1171,
+        1181,
+        1178,
+        1188,
+        1198,
+        1195,
+        1205,
+        1214,
+        1212,
+        1222,
+        1231,
+        1229,
+        1239,
+        1248,
+        1246,
+        1256,
+        1265,
+        1263,
+        1273,
+        1282,
+        1280
+       ]
+      }
+     ]
+    },
+    {
+     "key": "12w",
+     "label": "12주",
+     "labels": [
+      "9/21",
+      "9/28",
+      "10/5",
+      "10/12",
+      "10/19",
+      "10/26",
+      "11/2",
+      "11/9",
+      "11/16",
+      "11/23",
+      "11/30",
+      "12/7"
+     ],
+     "series": [
+      {
+       "name": "별",
+       "values": [
+        980,
+        1014,
+        1029,
+        1063,
+        1097,
+        1112,
+        1146,
+        1179,
+        1195,
+        1229,
+        1262,
+        1278
+       ]
+      }
+     ]
+    },
+    {
+     "key": "1y",
+     "label": "1년",
+     "labels": [
+      "12/15",
+      "12/22",
+      "12/29",
+      "1/5",
+      "1/12",
+      "1/19",
+      "1/26",
+      "2/2",
+      "2/9",
+      "2/16",
+      "2/23",
+      "3/2",
+      "3/9",
+      "3/16",
+      "3/23",
+      "3/30",
+      "4/6",
+      "4/13",
+      "4/20",
+      "4/27",
+      "5/4",
+      "5/11",
+      "5/18",
+      "5/25",
+      "6/1",
+      "6/8",
+      "6/15",
+      "6/22",
+      "6/29",
+      "7/6",
+      "7/13",
+      "7/20",
+      "7/27",
+      "8/3",
+      "8/10",
+      "8/17",
+      "8/24",
+      "8/31",
+      "9/7",
+      "9/14",
+      "9/21",
+      "9/28",
+      "10/5",
+      "10/12",
+      "10/19",
+      "10/26",
+      "11/2",
+      "11/9",
+      "11/16",
+      "11/23",
+      "11/30",
+      "12/7"
+     ],
+     "series": [
+      {
+       "name": "별",
+       "values": [
+        410,
+        436,
+        435,
+        461,
+        488,
+        487,
+        513,
+        539,
+        538,
+        564,
+        590,
+        590,
+        616,
+        642,
+        641,
+        667,
+        693,
+        692,
+        718,
+        745,
+        744,
+        770,
+        796,
+        795,
+        821,
+        847,
+        847,
+        873,
+        899,
+        898,
+        924,
+        950,
+        949,
+        976,
+        1002,
+        1001,
+        1027,
+        1053,
+        1052,
+        1078,
+        1104,
+        1104,
+        1130,
+        1156,
+        1155,
+        1181,
+        1207,
+        1206,
+        1233,
+        1259,
+        1258,
+        1284
+       ]
+      }
+     ]
+    }
+   ],
+   "source": [
+    {
+     "label": "출처",
+     "value": "GitHub hana/notes-app, 매일 오전 9시"
+    }
+   ]
+  }
+ },
+ {
   "id": "project",
   "title": "프로젝트",
   "bundle": "project",

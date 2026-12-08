@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.28
+version: 1.2.30
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -140,6 +140,7 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `service-status` | `uptime` | `services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]` |
 | `reading` | `reading` | `picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
 | `schedule` | `schedule` | `items[{date,time,title,kind,source,done,note}]` |
+| `tracker` | `metrics` | `cards[{label,unit,value,values[]}]`, `totals[{label,value,unit}]`, `trend[{key,label,labels[],series[{name,values[]}]}]`, `source[{label,value}]` |
 | `project` | `project` | `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 
@@ -301,6 +302,33 @@ For "a return chart I can see by day, week, and month", give `line` (or `area`, 
 Add `"hideWhenEmpty": true` to any block that should disappear, title and all, when its list is empty or its `$data` is missing (alerts, "to check" lists). For values that go negative, use `"scale": "diverging"` on `calendar` and `heatmap`, `"valueTone": "sign"` on list rows, and `"toneBySign": true` on tables.
 
 Add `"hideWhenData": "<bundle name>"` to any block that should disappear once that data bundle has been uploaded (a "fill me in" button). Add `"hideWhenFilled": "<bundle>.<key>"` to a block that should disappear once that value is filled (a list with items, a non-empty text, a number, `true`), such as a turn-on entry row hidden by `reading.rules`. `"showWhenFilled": "<bundle>.<key>"` with `hideWhenEmpty` keeps an empty block (its `emptyText`) on screen while that value is filled.
+
+## Metric tracker: daily history, daily increases, first day
+
+The `tracker` template (Metric tracker) draws numbers you read every day: up to four `spark` slots, `totals` tiles, a trend `area` with 30-day, 12-week and 1-year buttons, and one source row. Kyeot only draws. Where the numbers come from and any key or token stay on your side; never ask the user for one. Ask what to watch and where to read it, then make one daily routine (see "Daily refresh").
+
+| Bundle key | What goes in |
+|---|---|
+| `cards` | Up to 4 `{label, unit, value, values}`. The slot name and unit come from here (`spark` `label` and `unit` take `{$data}`), so adding a slot is a bundle change, not a spec change. Older apps draw a spark with a `{$data}` name as an "update the app" card, so in a spec you build yourself, write a fixed slot name as plain text in `label`. `values` is the last 30 days, oldest first. A slot past the end of the list is hidden |
+| `totals` | `{label, value, unit}` tiles for numbers that need no line, such as a running total. A number that is better when it goes down (open issues, error responses) goes here: a `spark` slot colours its change as if up were good |
+| `trend` | Three ranges `{key, label, labels, series}`: `30d` one point a day, `12w` 12 weekly points, `1y` 52 weekly points (weekly sum for counts, week-end value for totals). Build each range yourself; the app does not compute ranges from `history` |
+| `source` | One row `{label: "Source", value: "GitHub owner/repo, daily at 9 AM"}` |
+| `history` | One row a day, `{"d": "2026-12-08", "<name>": <total>, ...}`. The record you compute everything else from |
+
+Keep the history. `data/put` replaces the whole bundle, so a routine that uploads only today's numbers erases every earlier day. Each run: `curl -s $DECK/ui | jq '.data.metrics.value.history // []'`, drop a row with today's date if there is one, append today's row, rebuild `cards`, `trend` and `totals` from it, and put the whole bundle. Past one year, merge rows older than a year into one row per week (`"w": "2026-W49"`) so the bundle stays far under `limits.maxDataBytes` (six numbers a day for 365 days is about 36 KB).
+
+A source that only gives a running total (download counts, total stars) becomes a daily increase:
+
+- Increase = today's total − yesterday's total. The first day has no increase: put `"value": null` and `"values": [null]`. The slot then shows its `emptyText` ("First value comes tomorrow") instead of "—", and the trend shows "The trend starts tomorrow" until a range has a number.
+- A negative increase means the counter started over (a new release file, a reset): use today's total as that day's increase. Never draw a negative count.
+- A day you could not read is `null`, not 0. The line breaks there instead of dipping to zero. The day after a gap, compare with the last total you did read, not with the gap.
+- GitHub counts release asset downloads per release. Add the same-named asset over every release to get the total.
+
+When a source cannot be read (expired token, rate limit), do not touch `metrics`: its `updatedAt` must keep saying when the numbers were last read. Put `{"items": [{"label": "GitHub numbers", "state": "warn", "note": "Couldn't read today; showing yesterday's"}]}` in the separate `metrics-check` bundle; the "What to check" block appears only while that list has rows. Put `{"items": []}` once it reads again.
+
+Do not make a slot for a number nothing can read; say so in the conversation and offer numbers you can read. Never offer a number that needs the app's own users to consent before it can be counted (analytics shared by device owners, for example), not even as an alternative.
+
+`emptyText` also works on any `spark`, `line` or `area` you build: on `spark` it replaces "—" while `value` is null and `values` has no number yet, on `line` and `area` it replaces "No data yet" while no range has a number.
 
 ## Links and screen placement
 
