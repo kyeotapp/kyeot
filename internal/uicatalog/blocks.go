@@ -142,6 +142,15 @@ func checkButton(f map[string]json.RawMessage) error {
 			return fmt.Errorf("button.undo 는 quiet 가 true 인 버튼에만 쓴다")
 		}
 	}
+	if raw, ok := f["sentText"]; ok {
+		var s string
+		if _, quiet := f["quiet"]; !quiet {
+			return fmt.Errorf("button.sentText 는 quiet 가 true 인 버튼에만 쓴다")
+		}
+		if json.Unmarshal(raw, &s) != nil || !between(s, 1, 80) || strings.ContainsAny(s, "\r\n") {
+			return fmt.Errorf("button.sentText 는 한 줄 80자 이하 글이어야 한다")
+		}
+	}
 	return nil
 }
 
@@ -178,6 +187,9 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 		}
 		if name == "hideWhenData" && !ValidBundleName(s) {
 			return fmt.Errorf("묶음 이름(소문자, 숫자, - 32자 이하)이어야 한다")
+		}
+		if (name == "hideWhenFilled" || name == "showWhenFilled") && !validFilledPath(s) {
+			return fmt.Errorf("데이터 경로(묶음 이름.키, 예: reading.rules, 100자 이하)여야 한다")
 		}
 	case "number":
 		var n float64
@@ -663,6 +675,20 @@ func nestedSheet(b json.RawMessage) bool {
 		return false
 	}
 	return walk(v)
+}
+
+// validFilledPath: a bundle name and at least one key, like a $data path into a bundle.
+func validFilledPath(s string) bool {
+	seg := strings.Split(s, ".")
+	if len(seg) < 2 || !between(s, 3, 100) || !ValidBundleName(seg[0]) {
+		return false
+	}
+	for _, k := range seg[1:] {
+		if k == "" || strings.ContainsAny(k, " \t\r\n") {
+			return false
+		}
+	}
+	return true
 }
 
 func isDataRef(v json.RawMessage) bool {
