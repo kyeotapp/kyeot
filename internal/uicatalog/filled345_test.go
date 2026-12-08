@@ -16,6 +16,7 @@ func TestValidateFilledProps(t *testing.T) {
 		"sent text":        `{"type":"button","label":"끄기","say":"꺼 줘","quiet":true,"undo":"켜 줘","sentText":"자동 추천을 껐어요"}`,
 		"small pill":       `{"type":"button","label":"✦ 비슷한 글 자동 추천 켜기","size":"small","note":"하루 한 번, 새로 저장한 글이 있을 때만 찾아요","open":"reading-auto","as":"sheet","hideWhenFilled":"reading.rules"}`,
 		"normal size":      `{"type":"button","label":"켜기","size":"normal","say":"켜 줘"}`,
+		"note at limit":    `{"type":"button","label":"켜기","note":"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가","say":"켜 줘"}`,
 	}
 	for name, b := range ok {
 		if _, err := Validate(scr(b)); err != nil {
@@ -35,7 +36,7 @@ func TestValidateFilledProps(t *testing.T) {
 		"size unknown":       `{"type":"button","label":"켜기","size":"tiny","say":"켜 줘"}`,
 		"note empty":         `{"type":"button","label":"켜기","note":"","say":"켜 줘"}`,
 		"note newline":       `{"type":"button","label":"켜기","note":"하루 한 번\n저장할 때만","say":"켜 줘"}`,
-		"note long":          `{"type":"button","label":"켜기","note":"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가","say":"켜 줘"}`,
+		"note long":          `{"type":"button","label":"켜기","note":"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가","say":"켜 줘"}`,
 	}
 	for name, b := range bad {
 		if _, err := Validate(scr(b)); err == nil {
