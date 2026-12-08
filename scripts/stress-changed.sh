@@ -4,10 +4,11 @@
 # Each package gets up to STRESS_ROUNDS rounds (default 20; a round runs on 1 and on 4 CPUs) within STRESS_SECONDS
 # (default 240), and at least 3 rounds even when slow tests use up the time.
 set -eu
+cd "$(git rev-parse --show-toplevel)"
 base=${1:-origin/main}
 rounds=${STRESS_ROUNDS:-20}
 budget=${STRESS_SECONDS:-240}
-mb=$(git merge-base "$base" HEAD)
+mb=$(git merge-base "$base" HEAD) || { echo "no merge base with $base (fetch it with full history)"; exit 1; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
