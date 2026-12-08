@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/sensor/text/texttest"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func f(v float64) *float64 { return &v }
@@ -163,7 +164,7 @@ func TestRunPublishesAndRefreshes(t *testing.T) {
 		if *b.CPUPct != 20 {
 			t.Fatalf("refresh %v", *b.CPUPct)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("refresh was not uploaded")
 	}
 }

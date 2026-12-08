@@ -15,6 +15,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func agentState(t *testing.T, url, id string) string {
@@ -39,11 +40,10 @@ func agentState(t *testing.T, url, id string) string {
 
 func waitState(t *testing.T, url, id, want string) {
 	t.Helper()
-	for i := 0; i < 50; i++ {
+	for deadline := time.Now().Add(testlimit.Wait); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if agentState(t, url, id) == want {
 			return
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("agent state: got %s, want %s", agentState(t, url, id), want)
 }

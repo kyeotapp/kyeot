@@ -18,6 +18,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/hermesbridge"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 const hermesKey = "fake-hermes-key-0123456789"
@@ -562,7 +563,7 @@ func TestBridgeSendsLanguageWithoutTouchingHermesConfig(t *testing.T) {
 	if s := h.API("POST", "/api/tasks", map[string]string{"agentId": agent.Agent.ID, "text": "안녕", "lang": "ko"}, &task); s != http.StatusCreated {
 		t.Fatalf("start: %d", s)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	var got []string
 	for time.Now().Before(deadline) {
 		hermes.mu.Lock()
@@ -645,13 +646,15 @@ func TestBridgeRunRoutineOutlivesMinuteAndReportsFailure(t *testing.T) {
 	os.MkdirAll(out, 0o755)
 	os.WriteFile(filepath.Join(home, "cron", "jobs.json"), []byte(`{"jobs":[{"id":"job1","name":"contest-alert","schedule":{"kind":"cron","expr":"0 9 * * 1"}}]}`), 0o644)
 	mode := filepath.Join(t.TempDir(), "mode")
+	started, release := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "release")
+	t.Cleanup(func() { os.WriteFile(release, nil, 0o644) }) // a failed test must not leave the script polling forever
 	bin := filepath.Join(t.TempDir(), "hermes")
 	os.WriteFile(bin, []byte(`#!/bin/sh
 [ "$1 $2" = "cron run" ] || exit 0
 m=$(cat `+mode+`)
 case "$m" in
 ok) sleep 2; f="`+out+`/$(date +%Y-%m-%d_%H-%M-%S).md"; printf '# Cron Job: contest-alert\n\n---\n\nlong run result text' > "$f.tmp"; mv "$f.tmp" "$f"; exit 0;;
-fail) sleep 2; echo "could not find JSON in Haiku response (rc=1)" >&2; exit 1;;
+fail) touch `+started+`; while [ ! -e `+release+` ]; do sleep 0.05; done; echo "could not find JSON in Haiku response (rc=1)" >&2; exit 1;;
 slow) sleep 60;;
 esac
 `), 0o755)
@@ -663,7 +666,7 @@ esac
 	h.WaitFor(c, "idle", decktest.AgentState(agent.Agent.ID, "idle"))
 	trigger := func() {
 		t.Helper()
-		for end := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) { // 409 until hello announces routines.run
+		for end := time.Now().Add(testlimit.Wait); ; time.Sleep(100 * time.Millisecond) { // 409 until hello announces routines.run
 			code := h.API("POST", "/api/agents/"+agent.Agent.ID+"/routines/job1/run", nil, nil)
 			if code < 300 {
 				return
@@ -707,9 +710,17 @@ esac
 	// (2) a failure is failed with stderr, (3) pressing again while running is rejected
 	os.WriteFile(mode, []byte("fail"), 0o644)
 	trigger()
-	time.Sleep(300 * time.Millisecond)
+	for deadline := time.Now().Add(testlimit.Wait); ; time.Sleep(20 * time.Millisecond) { // the second press must land while the run is going
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the failing run never started")
+		}
+	}
 	trigger()
 	waitRun("busy", "이미 돌고 있어요", "failed", 0)
+	os.WriteFile(release, nil, 0o644)
 	waitRun("failure", "could not find JSON", "failed", 2*time.Second)
 
 	// (4) being killed at the time limit is reported as failed

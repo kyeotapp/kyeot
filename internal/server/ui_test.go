@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 	"github.com/kyeotapp/kyeot/internal/uicatalog"
 	"net/http"
 	"slices"
@@ -41,7 +42,7 @@ func recv(t *testing.T, ch chan protocol.ServerMessage) protocol.ServerMessage {
 	select {
 	case m := <-ch:
 		return m
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("the agent did not get a response")
 		return protocol.ServerMessage{}
 	}
@@ -67,7 +68,7 @@ func TestAgentPutsScreen(t *testing.T) {
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	spec := json.RawMessage(`{"version":1,"id":"revenue","title":"Revenue","icon":"chart.bar","blocks":[{"type":"stat","label":"This month","value":1}]}`)
 	agent.Send(ctx, map[string]any{"type": "ui.put", "screen": spec})
@@ -123,7 +124,7 @@ func TestAgentListBeforePutGetsStarters(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("Agent A")
 	agent := h.StartFakeAgent(a.Token)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	agent.Send(ctx, map[string]any{"type": "ui.list"})
 	var got uiState
@@ -230,7 +231,7 @@ func putData(t *testing.T, agent interface {
 	Send(context.Context, any) error
 }, acks chan protocol.ServerMessage, name string, data any) protocol.ServerMessage {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	agent.Send(ctx, map[string]any{"type": "data.put", "name": name, "data": data})
 	return recv(t, acks)
@@ -256,7 +257,7 @@ func TestAgentPutsData(t *testing.T) {
 		t.Fatalf("data in the owner response: %+v", ui)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	agent.Send(ctx, map[string]any{"type": "ui.list"})
 	var got uiState
@@ -283,7 +284,7 @@ func TestAgentPutsData(t *testing.T) {
 	agent.Send(ctx, map[string]any{"type": "data.put", "name": "arr", "data": []int{1}})
 	select {
 	case <-agent.Errors:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("non-object data is a format error")
 	}
 
@@ -492,7 +493,7 @@ func TestLockedScreensCannotBeRemoved(t *testing.T) {
 	if s := h.API("DELETE", base+"/screens/costs", nil, nil); s != http.StatusConflict {
 		t.Fatalf("a locked screen must not be deletable by the user: %d", s)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	agent.Send(ctx, map[string]any{"type": "ui.remove", "id": "costs"})
 	if ack := recv(t, agent.Acks); ack.OK == nil || *ack.OK || ack.Reason == "" {
@@ -538,7 +539,7 @@ func TestPutScreenPlace(t *testing.T) {
 	c := h.ConnectClient()
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	put := func(id, place string) protocol.ServerMessage {
 		t.Helper()

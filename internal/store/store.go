@@ -84,7 +84,7 @@ func dsn(path string) string {
 }
 
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn(path))
+	db, err := sql.Open("sqlite", dsn(path)+"&_txlock=immediate") // a read-then-write tx waits on another process instead of failing with BUSY_SNAPSHOT
 	if err != nil {
 		return nil, err
 	}

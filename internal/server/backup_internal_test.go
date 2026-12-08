@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func backupFiles(t *testing.T, dir string) []string {
@@ -26,7 +28,7 @@ func TestDailyBackupAtStartAndWipedOnClose(t *testing.T) {
 	}
 	defer s.Close()
 	backups := filepath.Join(dir, "backups")
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	for len(backupFiles(t, backups)) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("no daily backup was made at startup")

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // If an agent omits icon or gives a name the app cannot draw, the server stores a title-matched icon and says so in the ack
@@ -17,7 +17,7 @@ func TestUIPutFitsIcon(t *testing.T) {
 	c := h.ConnectClient()
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 
 	put := func(spec string) string {

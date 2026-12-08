@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestBuildMatchesDfRule(t *testing.T) {
@@ -66,7 +68,7 @@ func TestRunPublishesAndRefreshes(t *testing.T) {
 		if *b.UsedPct != 18.2 {
 			t.Fatalf("refresh %v", *b.UsedPct)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("refresh was not uploaded")
 	}
 }

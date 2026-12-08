@@ -11,6 +11,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func startQuiet(t *testing.T, h *decktest.Harness, agentID, text string, quiet bool) protocol.Task {
@@ -102,6 +103,7 @@ func TestQuietTaskSendsNoPush(t *testing.T) {
 	a := h.CreateAgent("A")
 	registerDevice(t, h, iosToken, "sandbox")
 	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 
 	quiet := startQuiet(t, h, a.Agent.ID, "Water 2L done", true)
 	readTaskStart(t, conn, quiet.ID)
@@ -124,13 +126,14 @@ func TestQuietTaskStateReadableWhenClosedWithoutTaskEnd(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 	quiet := startQuiet(t, h, a.Agent.ID, "save https://example.com/a", true)
 	readTaskStart(t, conn, quiet.ID)
 	agentSays(t, conn,
 		protocol.AgentMessage{Type: "message", Task: quiet.ID, Text: "Saved"},
 		protocol.AgentMessage{Type: "status", State: "idle"})
 
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testlimit.Wait)
 	var got protocol.Task
 	for {
 		if s := h.API("GET", "/api/tasks/"+quiet.ID, nil, &got); s != http.StatusOK {
@@ -160,6 +163,7 @@ func TestTaskReadOnlyByItsOwner(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 	quiet := startQuiet(t, h, a.Agent.ID, "save https://example.com/a", true)
 	readTaskStart(t, conn, quiet.ID)
 	path := "/api/tasks/" + quiet.ID

@@ -12,17 +12,26 @@ import (
 const sendQueue = 256
 
 // peer is one websocket connection. Sends are queued and a dedicated goroutine writes them in order.
+// A peer can be registered before its handshake ends: sends queue until open.
 type peer struct {
-	conn    *websocket.Conn
+	conn    *websocket.Conn // set once by open
+	opened  chan struct{}
 	out     chan []byte
 	ctx     context.Context
 	cancel  context.CancelFunc
 	closing atomic.Bool
 }
 
-func newPeer(parent context.Context, conn *websocket.Conn) *peer {
+func newPeer(parent context.Context) *peer {
 	ctx, cancel := context.WithCancel(parent)
-	return &peer{conn: conn, out: make(chan []byte, sendQueue), ctx: ctx, cancel: cancel}
+	return &peer{opened: make(chan struct{}), out: make(chan []byte, sendQueue), ctx: ctx, cancel: cancel}
+}
+
+// open attaches the accepted connection and starts writing what was queued.
+func (p *peer) open(conn *websocket.Conn) {
+	p.conn = conn
+	close(p.opened)
+	go p.writeLoop()
 }
 
 // send never blocks. If the queue fills, the connection is treated as slow and dropped.
@@ -49,7 +58,15 @@ func (p *peer) close(code websocket.StatusCode, reason string) {
 		return
 	}
 	go func() {
-		p.conn.Close(code, reason)
+		select {
+		case <-p.opened:
+		case <-p.ctx.Done():
+		}
+		select {
+		case <-p.opened: // opened wins when both are ready
+			p.conn.Close(code, reason)
+		default:
+		}
 		p.cancel()
 	}()
 }

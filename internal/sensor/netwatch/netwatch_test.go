@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/sensor/text"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestJudge(t *testing.T) {
@@ -235,7 +236,7 @@ func TestRunPublishesAndRefreshes(t *testing.T) {
 		if b.SamplesToday != 2 {
 			t.Fatalf("refresh measures again: %d", b.SamplesToday)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("refresh was not uploaded")
 	}
 }

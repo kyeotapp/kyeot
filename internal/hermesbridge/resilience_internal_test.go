@@ -15,6 +15,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/cron"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func TestEventsIdleTimeoutResumesFromLastSeq(t *testing.T) {
@@ -50,7 +51,7 @@ func TestEventsIdleTimeoutResumesFromLastSeq(t *testing.T) {
 		if err != nil {
 			t.Fatalf("events: %v", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("SSE stayed silent but did not stop")
 	}
 	mu.Lock()
@@ -113,12 +114,14 @@ func TestClipText(t *testing.T) {
 }
 
 func TestDownloadRefusesTooBig(t *testing.T) {
-	body := strings.Repeat("x", maxUpload+1)
+	const limit = 1 << 10 // the same path as the 30MB cap without pushing 30MB through loopback
+	body := strings.Repeat("x", limit+1)
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) }))
 	defer ts.Close()
 	b := New(Config{DeckURL: ts.URL})
+	b.uploadLimit = limit
 	dir := t.TempDir()
-	if _, err := b.download(context.Background(), dir, protocol.Attachment{ID: "abcdefgh1", Name: "big.bin", URL: "/api/uploads/a", Size: maxUpload + 1}); !errors.Is(err, errTooBig) {
+	if _, err := b.download(context.Background(), dir, protocol.Attachment{ID: "abcdefgh1", Name: "big.bin", URL: "/api/uploads/a", Size: limit + 1}); !errors.Is(err, errTooBig) {
 		t.Fatalf("declared size: %v", err)
 	}
 	if _, err := b.download(context.Background(), dir, protocol.Attachment{ID: "abcdefgh2", Name: "liar.bin", URL: "/api/uploads/b", Size: 10}); !errors.Is(err, errTooBig) {

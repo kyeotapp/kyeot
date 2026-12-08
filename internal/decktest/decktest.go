@@ -19,6 +19,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 const (
@@ -170,8 +171,8 @@ func (h *Harness) ConnectClientAs(token string) *Client {
 	return c
 }
 
-// WaitLimit is the wait limit for a condition. It ends as soon as the condition passes, so it is generous (-race parallel load).
-const WaitLimit = 15 * time.Second
+// WaitLimit is testlimit.Wait, kept under this name for the tests that use it.
+const WaitLimit = testlimit.Wait
 
 // WaitFor discards non-matching messages. Use WaitAll for several conditions in no fixed order.
 func (h *Harness) WaitFor(c *Client, what string, pred func(protocol.ClientMessage) bool) {

@@ -2,7 +2,9 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 type sent struct {
@@ -50,7 +53,7 @@ func nextPush(t *testing.T, f *fakeSender) sent {
 	select {
 	case s := <-f.got:
 		return s
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("push was not sent")
 		return sent{}
 	}
@@ -61,7 +64,7 @@ func noPush(t *testing.T, f *fakeSender) {
 	select {
 	case s := <-f.got:
 		t.Fatalf("push that must not be sent: %+v", s.notice)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(300 * time.Millisecond): // quiet: nothing must arrive
 	}
 }
 
@@ -186,8 +189,9 @@ func TestDeviceRoutes(t *testing.T) {
 }
 
 func TestInvalidDeviceTokenIsRemoved(t *testing.T) {
-	h, f := pushHarness(t)
-	f.err = push.ErrBadToken
+	f := &fakeSender{got: make(chan sent, 16), err: push.ErrBadToken}
+	path := filepath.Join(t.TempDir(), "k.db")
+	h := decktest.NewWith(t, func(o *server.Options) { o.Push, o.DBPath = f, path })
 	a := h.CreateAgent("Agent A")
 	registerDevice(t, h, iosToken, "sandbox")
 	agent := h.StartFakeAgent(a.Token)
@@ -195,7 +199,20 @@ func TestInvalidDeviceTokenIsRemoved(t *testing.T) {
 	openTask(agent, "t1", "Reply")
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
 	nextPush(t, f)
-	time.Sleep(100 * time.Millisecond) // deletion happens after the send, in the same goroutine
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for deadline := time.Now().Add(testlimit.Wait); ; time.Sleep(10 * time.Millisecond) { // deletion follows the send
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM devices WHERE token = ?`, iosToken).Scan(&n); err == nil && n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the invalid device was not removed")
+		}
+	}
 
 	openTask(agent, "t2", "Reply")
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t2", Result: "done"})

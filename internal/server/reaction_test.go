@@ -8,6 +8,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // A reaction with no user message to react to, or a too-long emoji, is dropped, but the agent is told why.
@@ -25,7 +26,7 @@ func TestAgentReactionDropTellsAgent(t *testing.T) {
 		if !strings.Contains(got, "no user message") {
 			t.Fatalf("error: %q", got)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testlimit.Wait):
 		t.Fatal("dropped reaction must tell the agent")
 	}
 }

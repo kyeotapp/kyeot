@@ -98,6 +98,8 @@ type Bridge struct {
 
 	sensors       []sensor
 	sensorRunning bool
+
+	uploadLimit int64 // attachment download cap; 0 means maxUpload
 }
 
 // sensor is one bundle kyeot measures itself; the agent is not involved (sensor template).

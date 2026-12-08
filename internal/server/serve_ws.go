@@ -6,22 +6,24 @@ import (
 	"github.com/coder/websocket"
 )
 
-func (s *Server) accept(w http.ResponseWriter, r *http.Request) (*peer, bool) {
+// accept finishes the handshake for p. false means p never opened; it is cancelled.
+func (s *Server) accept(w http.ResponseWriter, r *http.Request, p *peer) bool {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: originHosts(s.opts.AllowedOrigins)})
 	if err != nil {
-		return nil, false
+		p.cancel()
+		return false
 	}
 	conn.SetReadLimit(1 << 20)
 	s.reqMu.RLock()
 	defer s.reqMu.RUnlock()
 	if s.stopping { // avoid racing Close's conns.Wait
 		conn.Close(websocket.StatusGoingAway, "server shutdown")
-		return nil, false
+		p.cancel()
+		return false
 	}
-	p := newPeer(s.ctx, conn)
 	s.conns.Add(1)
-	go p.writeLoop()
-	return p, true
+	p.open(conn)
+	return true
 }
 
 // readLoop passes messages along until the connection ends, then calls done and cleans up.
@@ -46,8 +48,8 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noteOwner(r, auth.OwnerID, auth.ID)
-	p, ok := s.accept(w, r)
-	if !ok {
+	p := newPeer(s.ctx)
+	if !s.accept(w, r, p) {
 		return
 	}
 	if !s.hub.attachAgent(p, auth, token) {
@@ -64,11 +66,12 @@ func (s *Server) serveClient(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	p, ok := s.accept(w, r)
-	if !ok {
+	p := newPeer(s.ctx)
+	s.hub.attachClient(p, owner) // before the handshake ends, so nothing sent after the app sees the socket open is missed
+	if !s.accept(w, r, p) {
+		s.hub.detachClient(p)
 		return
 	}
-	s.hub.attachClient(p, owner)
 	// if close or handover cut it just before registration, cut it here
 	if s.closed.Load() {
 		p.close(closeServerClosed, "server closed")

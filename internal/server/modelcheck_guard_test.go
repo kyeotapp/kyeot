@@ -120,7 +120,7 @@ func TestModelCheckOneAtATimeAndOnlyItsOwnAnswer(t *testing.T) {
 	select {
 	case got := <-first:
 		t.Fatalf("an answer to another request ended the check: %q", got)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(300 * time.Millisecond): // quiet: nothing must arrive
 	}
 	if got := storedModelAuth(t, h, created.Agent.ID); got != "failed" {
 		t.Fatalf("an answer to another request changed the state: %q", got)

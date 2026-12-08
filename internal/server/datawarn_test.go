@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // When an agent with a template tab uploads a bundle with wrong keys, it is stored and the ack reason says which path
@@ -33,7 +33,7 @@ func TestDataPutWarnsWhenShapeMissesScreen(t *testing.T) {
 	if w := ui.Data["habits"].Warnings; len(w) != 1 || w[0].Path != "habits.today" || !strings.Contains(w[0].Reason, "`habits.today.0`") || strings.Contains(w[0].Reason, "탭:") {
 		t.Fatalf("the bundle the app receives must carry the warning as path and reason: %+v", w)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testlimit.Wait)
 	defer cancel()
 	agent.Send(ctx, map[string]any{"type": "ui.list"})
 	var st uiState
