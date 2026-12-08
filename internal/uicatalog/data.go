@@ -117,8 +117,9 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		return
 	}
 	hide := strings.TrimSpace(string(b["hideWhenEmpty"])) == "true"
+	var empty string
 	_, says := propOf(typ, "emptyText")
-	says = says && typ != "list" && len(b["emptyText"]) > 0 // spark, line, area draw a missing or null value as that line
+	says = says && typ != "list" && json.Unmarshal(b["emptyText"], &empty) == nil && strings.TrimSpace(empty) != ""
 	for key, v := range b {
 		p, ok := propOf(typ, key)
 		if !ok {
@@ -132,11 +133,13 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		}
 		if path, ok := refIn(v, name); ok {
 			if path = at(path); path != "" {
-				if got, msg := resolve(value, path); (hide || says) && (msg == "" && got == nil || pastEnd(value, path)) {
+				sayValue, sayTrend := says && typ == "spark" && key == "value", says && typ != "spark" && (key == "labels" || key == "series" || key == "ranges") // the keys emptyText draws
+				got, msg := resolve(value, path)
+				if hide && (msg == "" && got == nil || pastEnd(value, path)) || (sayValue || sayTrend) && msg == "" && got == nil {
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
-					add(path, msg, (hide || says || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden
+					add(path, msg, (hide || sayTrend || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden; a missing spark value is a typo
 				}
 			}
 			continue

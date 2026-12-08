@@ -60,3 +60,42 @@ func TestChartEmptyTextFirstDayWarnsNobody(t *testing.T) {
 		t.Errorf("a wrong kind must still warn the person: %v", w)
 	}
 }
+
+// Review 348r M2 and L1: only the keys emptyText draws stay quiet, a missing spark value is a typo the person sees, and an empty emptyText is none.
+func TestChartEmptyTextQuietOnlyWhereItDraws(t *testing.T) {
+	spec := func(text string) json.RawMessage {
+		return json.RawMessage(`{"version":1,"id":"c","title":"t","blocks":[
+		{"type":"spark","label":{"$data":"c.s.label"},"value":{"$data":"c.s.value"},"values":{"$data":"c.s.values"},"emptyText":` + text + `},
+		{"type":"area","labels":{"$data":"c.t.labels"},"series":{"$data":"c.t.series"},"ranges":{"$data":"c.t.ranges"},"emptyText":` + text + `}]}`)
+	}
+	const okSpark, okArea = `"label":"a","value":1,"values":[1]`, `"labels":["x"],"series":[{"name":"a","values":[1]}],"ranges":[{"key":"a","label":"A"},{"key":"b","label":"B"}]`
+	person := func(text, b string) (n, agent int) {
+		for _, x := range DataWarnings([]json.RawMessage{spec(text)}, "c", []byte(b)) {
+			if x.AgentOnly {
+				agent++
+			} else {
+				n++
+			}
+		}
+		return
+	}
+	for _, c := range []struct {
+		name, data   string
+		person, only int
+	}{
+		{"spark values null", `{"s":{"label":"a","value":1,"values":null},"t":{` + okArea + `}}`, 1, 0},
+		{"spark label null", `{"s":{"label":null,"value":1,"values":[1]},"t":{` + okArea + `}}`, 1, 0},
+		{"area labels null", `{"s":{` + okSpark + `},"t":{"labels":null,"series":[],"ranges":[{"key":"a","label":"A"},{"key":"b","label":"B"}]}}`, 0, 0},
+		{"area ranges null", `{"s":{` + okSpark + `},"t":{"labels":["x"],"series":[],"ranges":null}}`, 0, 0},
+		{"spark value typo", `{"s":{"label":"a","valeu":1,"values":[1]},"t":{` + okArea + `}}`, 1, 0},
+		{"area series typo", `{"s":{` + okSpark + `},"t":{"labels":["x"],"seires":[],"ranges":[{"key":"a","label":"A"},{"key":"b","label":"B"}]}}`, 0, 1},
+		{"spark value null", `{"s":{"label":"a","value":null,"values":[null]},"t":{` + okArea + `}}`, 0, 0},
+	} {
+		if n, a := person(`"내일"`, c.data); n != c.person || a != c.only {
+			t.Errorf("%s: person %d agent %d, want %d %d", c.name, n, a, c.person, c.only)
+		}
+	}
+	if n, _ := person(`""`, `{"s":{"label":"a","value":null,"values":[]},"t":{`+okArea+`}}`); n != 1 {
+		t.Errorf("an empty emptyText draws — so a null value must warn the person, got %d", n)
+	}
+}
