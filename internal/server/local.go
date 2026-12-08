@@ -95,6 +95,23 @@ func (s *Server) localAgentID(path string) (string, error) {
 	return a.ID, writePrivate(path, a.ID+"\n")
 }
 
+// liveLocalFile reports whether idPath names a live agent of this server, so connecting only rotates its token. Reads only; an old-version token file reads false.
+func (s *Server) liveLocalFile(idPath string) bool {
+	if fi, err := os.Lstat(idPath); err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	b, err := readNoFollow(idPath)
+	if err != nil {
+		return false
+	}
+	u, err := uuid.Parse(strings.TrimSpace(string(b)))
+	if err != nil {
+		return false
+	}
+	removed, err := s.store.AgentRemoved(u.String())
+	return err == nil && !removed
+}
+
 // readNoFollow opens without following links and reads. If permissions are too wide, narrows to 0600 on the opened file.
 func readNoFollow(path string) ([]byte, error) {
 	f, err := openNoFollow(path)

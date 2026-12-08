@@ -60,6 +60,7 @@ type localHermesStatus struct {
 	Connected bool                 `json:"connected"`
 	AgentID   string               `json:"agentId,omitempty"`
 	Problem   string               `json:"problem,omitempty"`
+	Reattach  bool                 `json:"reattach,omitempty"` // connect brings back the live agent in the id file, so it adds none
 	Profiles  []localHermesProfile `json:"profiles,omitempty"`
 }
 
@@ -73,6 +74,7 @@ type localHermesProfile struct {
 	Connected bool   `json:"connected"`
 	AgentID   string `json:"agentId,omitempty"`
 	Problem   string `json:"problem,omitempty"`
+	Reattach  bool   `json:"reattach,omitempty"`
 	UI        bool   `json:"ui"`
 }
 
@@ -263,6 +265,7 @@ func (s *Server) localProfileStatus(p LocalHermes) localHermesProfile {
 		st.Found, st.Connected, st.AgentID = true, true, id
 		return st
 	}
+	st.Reattach = s.liveLocalFile(p.IDPath)
 	switch {
 	case !st.Found:
 	case !st.HasKey:
@@ -289,7 +292,7 @@ func (s *Server) localHermesStatus() localHermesStatus {
 	for i, p := range l.list() {
 		st := s.localProfileStatus(p)
 		if i == 0 { // old apps see only default
-			out.Found, out.Connected, out.AgentID, out.Problem = st.Found, st.Connected, st.AgentID, st.Problem
+			out.Found, out.Connected, out.AgentID, out.Problem, out.Reattach = st.Found, st.Connected, st.AgentID, st.Problem, st.Reattach
 		}
 		out.Profiles = append(out.Profiles, st)
 	}
