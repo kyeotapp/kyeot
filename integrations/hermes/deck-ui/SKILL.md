@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.25
+version: 1.2.26
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -138,7 +138,7 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `crypto-bot` | `crypto` | `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `prices[{title,subtitle,value,valueTone}]`, `zflow{labels[],series[{name,color,values[]}],guides[{value,label}],marks[{series,index,filled}]}`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `my-apps` | `apps` | `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
 | `service-status` | `uptime` | `services[{label,state,color,note,link{title,sheet[{type,items[{label,value}],title,unit,style,showPercent}]}}]`, `up`, `uptime7d`, `avgMs`, `incidents[]`, `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `jobs[{label,state,color,note}]`, `certs[{label,state,color,note}]` |
-| `reading` | `reading` | `picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[{label,value}]`, `topics[{key,label,picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
+| `reading` | `reading` | `picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `auto[{title,subtitle,link{to,as}}]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]` |
 | `schedule` | `schedule` | `items[{date,time,title,kind,source,done,note}]` |
 | `project` | `project` | `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
@@ -185,7 +185,7 @@ Options per component:
 | `funnel` | `color`, `decimals`, `showPercent`, `showStep` | `color` |
 | `treemap` | `decimals`, `showValue`, `showPercent` | `color` |
 | `rank` | `limit`, `highlight` (highlight the top N, default 3, 0 for none), `color`, `sort` (default value), `decimals`, `showRank`, `showBar`, `showValue` | `tags`, `accent` (force highlight), `color` |
-| `list` | `valueSize` (`big`: 17px bold value) | `tags`, `color` (color of the value on the right), `valueTone` (`ok`, `danger`, `sign`: + good, - bad), `alert` `{text, tone: danger or warn}` (third line) |
+| `list` | `valueSize` (`big`: 17px bold value) | `tags`, `color` (color of the value on the right), `valueTone` (`ok`, `danger`, `sign`: + good, - bad), `alert` `{text, tone: danger or warn}` (third line), `reason` (one line on why this row was picked, such as a recommendation; shown instead of `subtitle`, which stays for topic filtering and search) |
 | `table` | `decimals`, `toneBySign` (+ and - cells outside the first column in good and bad colors), `toneColumns` (only these column names), `rowLinks` (a link or `null` per row) | |
 | `keyvalue` | `decimals` | `tags`, `color` (value color) |
 | `checklist` | `color` (check color), `showProgress` | `tags`, `say` (sent to you when the user checks it; on receipt, fix `done` and re-upload the bundle), `undo` (sent when unchecked; without it the item cannot be unchecked). Ticks come as a hidden conversation nobody reads, several ticks one per line; just fix the bundle, a reply is optional |
@@ -396,6 +396,8 @@ Do not keep policy values such as numbers, dates, and targets only in code const
 Whatever a script routine prints to standard output becomes a conversation in the Kyeot app and also sends a phone notification. A routine that only refreshes screen numbers prints nothing on success (`curl -s … > /dev/null`). It prints a one-line reason only on failure. The bridge quietly skips runs that leave only an `{"ok":true,…}` reply or `[SILENT]`, but printing nothing in the first place is right.
 
 ## Routine cost
+
+A prompt routine that should call the LLM only when its input changed (for example, only when new links were saved) gets a `monitor`: a script under `~/.hermes/scripts/` (`.sh` runs with bash) that prints only that input, with no timestamps. Hermes runs it before each fire and skips the agent, with no LLM call, when the output is the same as last time; the first fire always runs. Your own bundles come from `curl -s http://127.0.0.1:7701/ui` as `.data.<name>.value`, for example `curl -s http://127.0.0.1:7701/ui | jq -c '[.data.reading.value.saved[]?.title]'`.
 
 The Kyeot app's costs tab counts only `state.db` sessions titled `<routine name> · <time>` toward that routine. Prompt routines get this from hermes automatically. If a script routine calls an LLM inside, the cost leaks into "direct runs" and does not show on the routine's line. So when a script routine calls an LLM:
 

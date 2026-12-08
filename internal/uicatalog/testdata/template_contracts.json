@@ -4568,7 +4568,7 @@
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
-  "shape": "`picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[{label,value}]`, `topics[{key,label,picks[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
+  "shape": "`picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `auto[{title,subtitle,link{to,as}}]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
   "spec": {
    "version": 1,
    "id": "reading",
@@ -4584,17 +4584,17 @@
     },
     {
      "type": "list",
-     "title": "추천 기준",
+     "title": "추천 글",
+     "hideWhenEmpty": true,
      "items": {
       "$data": "reading.picks"
      },
-     "emptyText": "추천 기준에 맞는 글이 아직 없어요",
      "link": {
-      "title": "추천 기준",
+      "title": "자동 추천",
       "sheet": [
        {
         "type": "text",
-        "text": "에이전트가 가져올 글의 주제, 출처, 추천 시각을 정해요."
+        "text": "저장한 글과 비슷한 글을 가져와요. 하루 한 번, 새로 저장한 글이 있을 때만 찾아요."
        },
        {
         "type": "keyvalue",
@@ -4605,9 +4605,11 @@
        },
        {
         "type": "button",
-        "label": "기준 바꾸기",
+        "label": "자동 추천 끄기",
         "kind": "tonal",
-        "say": "에이전트가 가져오는 읽을거리의 추천 기준을 바꾸고 싶어. 추천할 주제, 출처, 시각을 먼저 물어봐 줘. 합의한 추천 기준만 reading.rules에 반영하고 저장한 글은 그대로 둬."
+        "quiet": true,
+        "say": "읽을거리 자동 추천 꺼 줘. 자동 추천 루틴을 지우고, reading 묶음의 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도), auto 에 {title: 자동 추천 켜기, subtitle: 하루 한 번, 새로 저장한 글이 있을 때만 찾아요, link: {to: reading-auto, as: sheet}} 한 줄을 넣어 올려. 저장한 글과 읽은 글은 그대로 둬.",
+        "undo": "읽을거리 자동 추천 켜 줘. reading 묶음의 auto 를 빈 목록으로, rules 에 {label: 추천 방식, value: 저장한 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 을, picks 에 {title: 추천할 글을 찾고 있어요, subtitle: 하루 한 번, 새로 저장한 글이 있을 때만 찾아요} 한 줄을 넣어 바로 올려. 그다음 저장한 글과 비슷한 새 글 2~3개를 찾아 picks 를 바꿔 올려. 줄마다 {title, subtitle(주제, 출처), reason(「저장한 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link, 「저장하기」 button(say 는 「제목」 저장해 줘, undo 는 「제목」 저장 취소해 줘, quiet true)]}}. 저장한 글, 읽은 글과 같은 글은 빼고, topics 가 있으면 주제별 picks 도 맞춰. 마지막으로 하루 한 번 도는 루틴을 만들어. monitor 에 저장한 글 제목만 찍는 스크립트를 걸어 새로 저장한 글이 없으면 모델을 부르지 않게 하고, 돌 때마다 같은 방식으로 picks 를 다시 올려. 다른 키는 그대로 둬."
        }
       ]
      }
@@ -4620,6 +4622,13 @@
      },
      "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
      "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
+    },
+    {
+     "type": "list",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "reading.auto"
+     }
     },
     {
      "type": "list",
@@ -4638,7 +4647,7 @@
      "label": "링크 저장 시작하기",
      "kind": "primary",
      "hideWhenData": "reading",
-     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 그 글을 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. rules 에 {label, value} 로 추천할 주제, 출처, 시각만 넣어. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록, auto 에는 예시의 켜기 줄 하나. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
     }
    ]
   },
@@ -4669,116 +4678,30 @@
       "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
      }
     ]
+   },
+   {
+    "version": 1,
+    "id": "reading-auto",
+    "title": "자동 추천",
+    "icon": "newspaper",
+    "blocks": [
+     {
+      "type": "text",
+      "text": "저장한 글을 보고 비슷한 글을 가져와요. 하루 한 번, 새로 저장한 글이 있을 때만 찾아요. 기본은 꺼져 있어요."
+     },
+     {
+      "type": "button",
+      "label": "자동 추천 켜기",
+      "kind": "primary",
+      "quiet": true,
+      "say": "읽을거리 자동 추천 켜 줘. reading 묶음의 auto 를 빈 목록으로, rules 에 {label: 추천 방식, value: 저장한 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 을, picks 에 {title: 추천할 글을 찾고 있어요, subtitle: 하루 한 번, 새로 저장한 글이 있을 때만 찾아요} 한 줄을 넣어 바로 올려. 그다음 저장한 글과 비슷한 새 글 2~3개를 찾아 picks 를 바꿔 올려. 줄마다 {title, subtitle(주제, 출처), reason(「저장한 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link, 「저장하기」 button(say 는 「제목」 저장해 줘, undo 는 「제목」 저장 취소해 줘, quiet true)]}}. 저장한 글, 읽은 글과 같은 글은 빼고, topics 가 있으면 주제별 picks 도 맞춰. 마지막으로 하루 한 번 도는 루틴을 만들어. monitor 에 저장한 글 제목만 찍는 스크립트를 걸어 새로 저장한 글이 없으면 모델을 부르지 않게 하고, 돌 때마다 같은 방식으로 picks 를 다시 올려. 다른 키는 그대로 둬.",
+      "undo": "읽을거리 자동 추천 꺼 줘. 자동 추천 루틴을 지우고, reading 묶음의 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도), auto 에 {title: 자동 추천 켜기, subtitle: 하루 한 번, 새로 저장한 글이 있을 때만 찾아요, link: {to: reading-auto, as: sheet}} 한 줄을 넣어 올려. 저장한 글과 읽은 글은 그대로 둬."
+     }
+    ]
    }
   ],
   "value": {
-   "picks": [
-    {
-     "title": "에이전트 메모리 설계 정리",
-     "subtitle": "AI, 블로그",
-     "link": {
-      "title": "에이전트 메모리 설계 정리",
-      "sheet": [
-       {
-        "type": "text",
-        "text": "긴 대화를 요약해 두는 방식과 필요할 때 찾아 쓰는 방식을 비교한 글이에요"
-       },
-       {
-        "type": "link",
-        "title": "원문 열기",
-        "subtitle": "example.com/ai/agent-memory",
-        "url": "https://example.com/ai/agent-memory"
-       },
-       {
-        "type": "button",
-        "label": "저장하기",
-        "say": "「에이전트 메모리 설계 정리」 저장해 줘",
-        "quiet": true,
-        "kind": "primary",
-        "undo": "「에이전트 메모리 설계 정리」 저장 취소해 줘"
-       },
-       {
-        "type": "button",
-        "label": "읽었어요",
-        "say": "「에이전트 메모리 설계 정리」 읽었어",
-        "quiet": true,
-        "kind": "tonal",
-        "undo": "「에이전트 메모리 설계 정리」 읽음 표시 취소해 줘"
-       }
-      ]
-     }
-    },
-    {
-     "title": "iOS 27 위젯 변경점",
-     "subtitle": "개발, Apple",
-     "link": {
-      "title": "iOS 27 위젯 변경점",
-      "sheet": [
-       {
-        "type": "text",
-        "text": "잠금 화면 위젯 크기와 새로 고침 횟수가 바뀌었어요"
-       },
-       {
-        "type": "link",
-        "title": "원문 열기",
-        "subtitle": "example.com/dev/ios27-widgets",
-        "url": "https://example.com/dev/ios27-widgets"
-       },
-       {
-        "type": "button",
-        "label": "저장하기",
-        "say": "「iOS 27 위젯 변경점」 저장해 줘",
-        "quiet": true,
-        "kind": "primary",
-        "undo": "「iOS 27 위젯 변경점」 저장 취소해 줘"
-       },
-       {
-        "type": "button",
-        "label": "읽었어요",
-        "say": "「iOS 27 위젯 변경점」 읽었어",
-        "quiet": true,
-        "kind": "tonal",
-        "undo": "「iOS 27 위젯 변경점」 읽음 표시 취소해 줘"
-       }
-      ]
-     }
-    },
-    {
-     "title": "금리 동결 뒤 환율 전망",
-     "subtitle": "경제, 신문",
-     "link": {
-      "title": "금리 동결 뒤 환율 전망",
-      "sheet": [
-       {
-        "type": "text",
-        "text": "동결 발표 뒤 환율이 어디로 갈지 전문가 세 명의 의견을 모았어요"
-       },
-       {
-        "type": "link",
-        "title": "원문 열기",
-        "subtitle": "example.com/econ/rate-hold",
-        "url": "https://example.com/econ/rate-hold"
-       },
-       {
-        "type": "button",
-        "label": "저장하기",
-        "say": "「금리 동결 뒤 환율 전망」 저장해 줘",
-        "quiet": true,
-        "kind": "primary",
-        "undo": "「금리 동결 뒤 환율 전망」 저장 취소해 줘"
-       },
-       {
-        "type": "button",
-        "label": "읽었어요",
-        "say": "「금리 동결 뒤 환율 전망」 읽었어",
-        "quiet": true,
-        "kind": "tonal",
-        "undo": "「금리 동결 뒤 환율 전망」 읽음 표시 취소해 줘"
-       }
-      ]
-     }
-    }
-   ],
+   "picks": [],
    "saved": [
     {
      "title": "작은 팀의 디자인 시스템",
@@ -4915,135 +4838,22 @@
      }
     }
    ],
-   "rules": [
+   "rules": [],
+   "auto": [
     {
-     "label": "주제",
-     "value": "AI, 개발, 경제"
-    },
-    {
-     "label": "추천 출처",
-     "value": "기술 블로그와 신문 12곳"
-    },
-    {
-     "label": "고르는 법",
-     "value": "저장한 글과 가까운 글, 읽은 글은 빼기"
-    },
-    {
-     "label": "언제",
-     "value": "매일 오전 8시, 3~4개"
+     "title": "자동 추천 켜기",
+     "subtitle": "하루 한 번, 새로 저장한 글이 있을 때만 찾아요",
+     "link": {
+      "to": "reading-auto",
+      "as": "sheet"
+     }
     }
    ],
    "topics": [
     {
      "key": "all",
      "label": "전체",
-     "picks": [
-      {
-       "title": "에이전트 메모리 설계 정리",
-       "subtitle": "AI, 블로그",
-       "link": {
-        "title": "에이전트 메모리 설계 정리",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "긴 대화를 요약해 두는 방식과 필요할 때 찾아 쓰는 방식을 비교한 글이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/ai/agent-memory",
-          "url": "https://example.com/ai/agent-memory"
-         },
-         {
-          "type": "button",
-          "label": "저장하기",
-          "say": "「에이전트 메모리 설계 정리」 저장해 줘",
-          "quiet": true,
-          "kind": "primary",
-          "undo": "「에이전트 메모리 설계 정리」 저장 취소해 줘"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「에이전트 메모리 설계 정리」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「에이전트 메모리 설계 정리」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      },
-      {
-       "title": "iOS 27 위젯 변경점",
-       "subtitle": "개발, Apple",
-       "link": {
-        "title": "iOS 27 위젯 변경점",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "잠금 화면 위젯 크기와 새로 고침 횟수가 바뀌었어요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/ios27-widgets",
-          "url": "https://example.com/dev/ios27-widgets"
-         },
-         {
-          "type": "button",
-          "label": "저장하기",
-          "say": "「iOS 27 위젯 변경점」 저장해 줘",
-          "quiet": true,
-          "kind": "primary",
-          "undo": "「iOS 27 위젯 변경점」 저장 취소해 줘"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「iOS 27 위젯 변경점」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「iOS 27 위젯 변경점」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      },
-      {
-       "title": "금리 동결 뒤 환율 전망",
-       "subtitle": "경제, 신문",
-       "link": {
-        "title": "금리 동결 뒤 환율 전망",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "동결 발표 뒤 환율이 어디로 갈지 전문가 세 명의 의견을 모았어요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/econ/rate-hold",
-          "url": "https://example.com/econ/rate-hold"
-         },
-         {
-          "type": "button",
-          "label": "저장하기",
-          "say": "「금리 동결 뒤 환율 전망」 저장해 줘",
-          "quiet": true,
-          "kind": "primary",
-          "undo": "「금리 동결 뒤 환율 전망」 저장 취소해 줘"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「금리 동결 뒤 환율 전망」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「금리 동결 뒤 환율 전망」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
+     "picks": [],
      "saved": [
       {
        "title": "작은 팀의 디자인 시스템",
@@ -5184,43 +4994,7 @@
     {
      "key": "ai",
      "label": "AI",
-     "picks": [
-      {
-       "title": "에이전트 메모리 설계 정리",
-       "subtitle": "AI, 블로그",
-       "link": {
-        "title": "에이전트 메모리 설계 정리",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "긴 대화를 요약해 두는 방식과 필요할 때 찾아 쓰는 방식을 비교한 글이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/ai/agent-memory",
-          "url": "https://example.com/ai/agent-memory"
-         },
-         {
-          "type": "button",
-          "label": "저장하기",
-          "say": "「에이전트 메모리 설계 정리」 저장해 줘",
-          "quiet": true,
-          "kind": "primary",
-          "undo": "「에이전트 메모리 설계 정리」 저장 취소해 줘"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「에이전트 메모리 설계 정리」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「에이전트 메모리 설계 정리」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
+     "picks": [],
      "saved": [
       {
        "title": "LLM 비용 줄이는 캐시 전략",
@@ -5256,43 +5030,7 @@
     {
      "key": "dev",
      "label": "개발",
-     "picks": [
-      {
-       "title": "iOS 27 위젯 변경점",
-       "subtitle": "개발, Apple",
-       "link": {
-        "title": "iOS 27 위젯 변경점",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "잠금 화면 위젯 크기와 새로 고침 횟수가 바뀌었어요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/ios27-widgets",
-          "url": "https://example.com/dev/ios27-widgets"
-         },
-         {
-          "type": "button",
-          "label": "저장하기",
-          "say": "「iOS 27 위젯 변경점」 저장해 줘",
-          "quiet": true,
-          "kind": "primary",
-          "undo": "「iOS 27 위젯 변경점」 저장 취소해 줘"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「iOS 27 위젯 변경점」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「iOS 27 위젯 변경점」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
+     "picks": [],
      "saved": [
       {
        "title": "작은 팀의 디자인 시스템",
@@ -5387,43 +5125,7 @@
     {
      "key": "econ",
      "label": "경제",
-     "picks": [
-      {
-       "title": "금리 동결 뒤 환율 전망",
-       "subtitle": "경제, 신문",
-       "link": {
-        "title": "금리 동결 뒤 환율 전망",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "동결 발표 뒤 환율이 어디로 갈지 전문가 세 명의 의견을 모았어요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/econ/rate-hold",
-          "url": "https://example.com/econ/rate-hold"
-         },
-         {
-          "type": "button",
-          "label": "저장하기",
-          "say": "「금리 동결 뒤 환율 전망」 저장해 줘",
-          "quiet": true,
-          "kind": "primary",
-          "undo": "「금리 동결 뒤 환율 전망」 저장 취소해 줘"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「금리 동결 뒤 환율 전망」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「금리 동결 뒤 환율 전망」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
+     "picks": [],
      "saved": [],
      "read": [],
      "archive": [
