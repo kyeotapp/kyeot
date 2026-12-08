@@ -59,4 +59,5 @@ var Features = []string{
 	"agenda.block",         // agenda screen part (schedule: week strip that folds out to a month, rows by day) and the schedule template
 	"ui.pickHidden",        // PUT /api/agents/{id}/ui/pick-hidden {slot, hidden}, pickHidden {slot: keys} in the ui response. Per agent, so every device of the owner sees the same chips
 	"ui.hideWhenFilled",    // block props hideWhenFilled and showWhenFilled (a data path), button sentText. Older servers drop them, older apps ignore them
+	"ui.chartEmptyText",    // emptyText on spark, line and area (the line shown while the value or every series is still empty), spark label and unit from {$data}, the metric tracker template. Older apps show — and the no-data line
 }

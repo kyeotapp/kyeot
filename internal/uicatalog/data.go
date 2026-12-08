@@ -117,6 +117,8 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		return
 	}
 	hide := strings.TrimSpace(string(b["hideWhenEmpty"])) == "true"
+	_, says := propOf(typ, "emptyText")
+	says = says && typ != "list" && len(b["emptyText"]) > 0 // spark, line, area draw a missing or null value as that line
 	for key, v := range b {
 		p, ok := propOf(typ, key)
 		if !ok {
@@ -130,11 +132,11 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		}
 		if path, ok := refIn(v, name); ok {
 			if path = at(path); path != "" {
-				if got, msg := resolve(value, path); hide && (msg == "" && got == nil || pastEnd(value, path)) {
+				if got, msg := resolve(value, path); (hide || says) && (msg == "" && got == nil || pastEnd(value, path)) {
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
-					add(path, msg, (hide || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden
+					add(path, msg, (hide || says || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden
 				}
 			}
 			continue
