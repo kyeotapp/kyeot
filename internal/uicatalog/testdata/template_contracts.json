@@ -4627,18 +4627,13 @@
      "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
     },
     {
-     "type": "list",
-     "hideWhenFilled": "reading.rules",
-     "items": [
-      {
-       "title": "자동 추천 켜기",
-       "subtitle": "하루 한 번, 새로 저장한 글이 있을 때만 찾아요",
-       "link": {
-        "to": "reading-auto",
-        "as": "sheet"
-       }
-      }
-     ]
+     "type": "button",
+     "label": "✦ 비슷한 글 자동 추천 켜기",
+     "size": "small",
+     "note": "하루 한 번, 새로 저장한 글이 있을 때만 찾아요",
+     "open": "reading-auto",
+     "as": "sheet",
+     "hideWhenFilled": "reading.rules"
     },
     {
      "type": "list",
@@ -4657,7 +4652,7 @@
      "label": "링크 저장 시작하기",
      "kind": "primary",
      "hideWhenData": "reading",
-     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 화면은 rules 가 있으면 자동 추천이 켜진 것으로 보니, 다른 말로 묶음을 올릴 때는 picks 와 rules 를 그대로 둬. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
     }
    ]
   },

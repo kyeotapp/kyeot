@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.30
+version: 1.2.31
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -203,7 +203,7 @@ Options per component:
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
 | `pick` | `items` (2 to 20 `{key, label, ...values}`, usually `{"$data": "<bundle>.list"}`), `label` (read aloud, e.g. "App"). Blocks below it read `<bundle>.<key>` from the picked choice first, then the outer bundle; keep the first choice's values at the outer keys. 6 or more choices scroll sideways. One per screen | |
-| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off" | |
+| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |
 
