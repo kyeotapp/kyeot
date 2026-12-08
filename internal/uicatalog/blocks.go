@@ -151,6 +151,12 @@ func checkButton(f map[string]json.RawMessage) error {
 			return fmt.Errorf("button.sentText 는 한 줄 80자 이하 글이어야 한다")
 		}
 	}
+	if raw, ok := f["note"]; ok {
+		var s string
+		if json.Unmarshal(raw, &s) != nil || !between(s, 1, 80) || strings.ContainsAny(s, "\r\n") {
+			return fmt.Errorf("button.note 는 한 줄 80자 이하 글이어야 한다")
+		}
+	}
 	return nil
 }
 
