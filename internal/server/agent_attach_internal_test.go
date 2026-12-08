@@ -24,8 +24,8 @@ func wsPeer(t *testing.T, srv *Server) (*peer, *websocket.Conn) {
 		if err != nil {
 			return
 		}
-		p := newPeer(srv.ctx, c)
-		go p.writeLoop()
+		p := newPeer(srv.ctx)
+		p.open(c)
 		got <- p
 		<-hold
 	}))
