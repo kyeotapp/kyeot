@@ -83,6 +83,7 @@ func deleteOwnerTx(tx *sql.Tx, id string) (DeletedOwner, error) {
 		// deleted: reactions belong to the person, so ones left in others' rooms go too
 		`DELETE FROM uploads WHERE task_id IN ` + mine + ` OR room_message_id IN ` + myRoomTalk + ` OR owner_id = ?1`,
 		`DELETE FROM room_message_reactions WHERE owner_id = ?1 OR message_id IN ` + myRoomTalk,
+		`DELETE FROM screen_tasks WHERE owner_id = ?1 OR agent_id IN ` + myAgents,
 		`DELETE FROM events WHERE task_id IN ` + mine,
 		`DELETE FROM tasks WHERE id IN ` + mine,
 		`DELETE FROM list_prefs WHERE owner_id = ?1 OR (kind = '` + ListRooms + `' AND target_id IN ` + myRooms + `)`,

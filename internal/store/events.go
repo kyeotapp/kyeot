@@ -121,9 +121,14 @@ func (s *Store) Events(taskID string) ([]protocol.Event, error) {
 	return queryEvents(s.rdb, `SELECT `+eventCols+` FROM events WHERE task_id = ? ORDER BY id`, taskID)
 }
 
-// PendingApprovals returns approval requests not yet answered in waiting tasks.
+// PendingApprovals returns approval requests not yet answered in waiting tasks the lists show.
 func (s *Store) PendingApprovals(ownerID string) ([]protocol.Event, error) {
-	return queryEvents(s.db, pendingApprovalsQuery, ownerID)
+	return queryEvents(s.db, pendingApprovalsQuery+` AND t.hidden_at IS NULL`+pendingApprovalsOrder, ownerID)
+}
+
+// OpenApprovals is PendingApprovals with hidden tasks too (a screen chat's approval is answered in its sheet).
+func (s *Store) OpenApprovals(ownerID string) ([]protocol.Event, error) {
+	return queryEvents(s.db, pendingApprovalsQuery+pendingApprovalsOrder, ownerID)
 }
 
 const pendingApprovalsQuery = `
@@ -131,7 +136,9 @@ SELECT e.id, e.task_id, e.source, e.type, e.payload, e.created_at
 FROM events e JOIN tasks t ON t.id = e.task_id
 WHERE t.owner_id = ? AND e.type = 'approval' AND t.state = 'waiting'
   AND t.agent_id IN (SELECT id FROM agents WHERE removed_at IS NULL)
-  AND NOT ` + approvalClosed + `
+  AND NOT ` + approvalClosed
+
+const pendingApprovalsOrder = `
 ORDER BY e.id`
 
 // approvalClosed: a later result, newer request or approval.closed with e's id closes e (ids can repeat in a task),

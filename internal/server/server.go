@@ -157,6 +157,7 @@ func New(opts Options) (*Server, error) {
 	s.hub.closeLeftovers()
 	s.hub.sign = s.signEvent
 	s.hub.signFile = s.fileURL
+	s.hub.dropFiles = s.removeUploadFiles
 	s.routes()
 	s.uploadRoutes()
 	s.deviceRoutes()

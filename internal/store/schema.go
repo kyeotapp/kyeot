@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS ui_parts (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (agent_id, part_id, version)
 );
+CREATE TABLE IF NOT EXISTS screen_tasks (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  screen_id TEXT NOT NULL,
+  task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, screen_id)
+);
 CREATE TABLE IF NOT EXISTS ui_layouts (
   agent_id TEXT PRIMARY KEY REFERENCES agents(id),
   tabs TEXT NOT NULL,

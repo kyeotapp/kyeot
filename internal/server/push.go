@@ -18,7 +18,8 @@ const pushBodyRunes = 120
 
 // notify pushes only to people whose app is closed. With members, also to members of shared rooms holding that task as a post (routine results only). Called under the hub lock.
 func (h *hub) notify(a store.AgentAuth, taskID, body string, members bool) {
-	if h.push == nil || h.store.TaskHidden(taskID) {
+	screen := h.store.ScreenOfTask(taskID)
+	if h.push == nil || (h.store.TaskHidden(taskID) && screen == "") {
 		return
 	}
 	title := a.ID
@@ -28,7 +29,7 @@ func (h *hub) notify(a store.AgentAuth, taskID, body string, members bool) {
 	if r := []rune(body); len(r) > pushBodyRunes {
 		body = string(r[:pushBodyRunes])
 	}
-	n := push.Notice{Title: title, Body: cmp.Or(body, "답이 도착했어요"), TaskID: taskID, AgentID: a.ID}
+	n := push.Notice{Title: title, Body: cmp.Or(body, "답이 도착했어요"), TaskID: taskID, AgentID: a.ID, ScreenID: screen}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)

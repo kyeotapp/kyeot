@@ -42,6 +42,18 @@ func (s *Store) DeleteUpload(id string) error {
 	return err
 }
 
+// DeleteUnsentUpload removes the owner's upload that is not yet attached to a post. Returns ErrNotFound otherwise.
+func (s *Store) DeleteUnsentUpload(ownerID, id string) error {
+	res, err := s.db.Exec(`DELETE FROM uploads WHERE id = ? AND owner_id = ? AND used_at IS NULL`, id, ownerID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // UploadBytes is the total size of files that user uploaded and has not yet attached to a post.
 func (s *Store) UploadBytes(ownerID string) (int64, error) {
 	var n int64

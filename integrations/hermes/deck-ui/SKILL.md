@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.31
+version: 1.2.32
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -31,6 +31,8 @@ Use it when the user asks you to make or change a tab, screen, or dashboard. Bug
 | "Make a to-do tab for today" | "오늘 할 일 탭 만들어 줘" |
 
 Also use it for requests that only change the numbers, such as "refresh the revenue tab every morning" (「수익 탭 매일 아침 갱신해 줘」) or "recalculate the numbers" (「숫자 다시 계산해 줘」). When creating or editing any routine, even one unrelated to screens, follow the "Routine descriptions" and "Routine cost" sections.
+
+A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's chat sheet ("Edit by chat"). The person watches the tab above the sheet while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words.
 
 ## Address
 
@@ -203,7 +205,7 @@ Options per component:
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
 | `pick` | `items` (2 to 20 `{key, label, ...values}`, usually `{"$data": "<bundle>.list"}`), `label` (read aloud, e.g. "App"). Blocks below it read `<bundle>.<key>` from the picked choice first, then the outer bundle; keep the first choice's values at the outer keys. 6 or more choices scroll sideways. One per screen | |
-| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row | |
+| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row. `chat: true` (with `say` only) opens the chat sheet tied to this tab instead of a new draft and sends nothing; use it for an entry that changes the screen, such as "Add a number" on an empty metric tab | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |
 

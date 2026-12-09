@@ -107,6 +107,7 @@ const (
 
 // purgeAgent deletes one agent (?1) and everything hanging off it, in an order where the subqueries still find their rows.
 var purgeAgent = []string{
+	`DELETE FROM screen_tasks WHERE agent_id = ?1`,
 	`DELETE FROM uploads WHERE task_id IN ` + agentTasks + ` OR room_message_id IN ` + agentTalk,
 	`DELETE FROM room_message_reactions WHERE message_id IN ` + agentTalk,
 	`DELETE FROM events WHERE task_id IN ` + agentTasks,

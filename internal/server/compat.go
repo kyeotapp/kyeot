@@ -54,10 +54,12 @@ var Features = []string{
 	"agent.rename",         // PUT /api/agents/{id}/name {name}: owner renames an agent (same rules as create, 32 chars). Agent hello never overwrites it
 	"tasks.quiet",          // POST /api/tasks {quiet:true}: a task no list, screen or push shows (task.start quiet for the agent). It surfaces if the agent asks for approval
 	"tasks.get",            // GET /api/tasks/{id}: one task with its state, quiet ones included (they get no websocket task update)
+	"ui.chat",              // a hidden conversation tied to each agent screen: GET /api/agents/{id}/ui/chats [{screen, task}], POST /api/agents/{id}/ui/screens/{sid}/chat {text, about, lang} (first send starts it; about is the pressed entry's request, sent to the agent with the text). Its events reach the owner's websocket, never the lists; approvals stay in it and still push (screen in the push body). Deleting the screen deletes it
 	"people.avatar",        // person picture: PATCH /api/me {avatar: ""|color:<name>|photo}, avatar of Me, Member, Invitee, GET /api/rooms/{id}/people {owner, members}
 	"agents.restore",       // GET /api/agents/removed [{agent fields, removedAt, purgeAt, tasks, local}], POST /api/agents/{id}/restore {agent, local | code, expiresAt}. Kept 30 days after unlink, then purged
 	"agenda.block",         // agenda screen part (schedule: week strip that folds out to a month, rows by day) and the schedule template
 	"ui.pickHidden",        // PUT /api/agents/{id}/ui/pick-hidden {slot, hidden}, pickHidden {slot: keys} in the ui response. Per agent, so every device of the owner sees the same chips
 	"ui.hideWhenFilled",    // block props hideWhenFilled and showWhenFilled (a data path), button sentText. Older servers drop them, older apps ignore them
 	"ui.chartEmptyText",    // emptyText on spark, line and area (the line shown while the value or every series is still empty), spark label and unit from {$data}, the metric tracker template. Older apps show — and the no-data line
+	"uploads.delete",       // DELETE /api/uploads/{id}: the uploader drops an attachment not yet sent (204, 404 if sent, gone or not theirs). Frees the unsent quota at once
 }
