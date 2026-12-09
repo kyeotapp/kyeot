@@ -372,7 +372,9 @@ func TestDraftDiscardIfEmpty(t *testing.T) {
 // a message mid-turn (the bridge's 「다시 골라 주세요」), or a new message after the end drafts again.
 func TestDraftFollowsTheTurnState(t *testing.T) {
 	r := newDraftRig(t)
-	put := func(streak string) { acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":` + streak + `}`)}), true) }
+	put := func(streak string) {
+		acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":` + streak + `}`)}), true)
+	}
 	drafted := func(streak, why string) {
 		t.Helper()
 		if u := uiOf(t, r.h, r.id); string(u.Drafts["habits"].Data["habits"].Value) != `{"streak":`+streak+`}` || string(u.Data["habits"].Value) == `{"streak":`+streak+`}` {
@@ -425,8 +427,8 @@ func TestDraftAcrossTheBridgeSwitchingRuns(t *testing.T) {
 	}
 }
 
-// After a stop the fence holds only writes that name the stopped task: an approval waiting in another task does not lift it,
-// and a write without a task (a routine's) goes through.
+// After a stop a write naming a task is held only when it is the stopped task's, even with an approval waiting in another task;
+// a write without a task to a bundle the draft did not hold (a routine's) goes through.
 func TestDraftFenceIsTheStoppedTasks(t *testing.T) {
 	r := newDraftRig(t)
 	task := draftSend(t, r.h, r.id, "add reading", true)
@@ -465,5 +467,77 @@ func TestDraftStopWithoutADraft(t *testing.T) {
 		if m := readServer(t, r.conn); m.Type == "cancel" && m.Task == task.ID {
 			break
 		}
+	}
+}
+
+// A late write without a task after 저장 안 함 (a Hermes tool call already on its way) does not reach the tab.
+func TestDraftLateUntaggedWriteAfterDiscard(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":9}`)}), true)
+	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
+		t.Fatalf("stop and discard: %d", s)
+	}
+	lateWritesRefused(t, r)
+}
+
+// The same after 멈추고 저장: what lands late is not saved over what the person saw.
+func TestDraftLateUntaggedWriteAfterStopAndSave(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":9}`)}), true)
+	if s := draftAction(r.h, r.id, "save", true); s != http.StatusNoContent {
+		t.Fatalf("stop and save: %d", s)
+	}
+	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":9}` {
+		t.Fatalf("saved: %+v", u)
+	}
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":0}`)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a late bundle write is refused: %+v", ack)
+	}
+	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":9}` {
+		t.Fatalf("the saved value stays: %+v", u)
+	}
+}
+
+func lateWritesRefused(t *testing.T, r draftRig) {
+	t.Helper()
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a late screen put without a task is refused: %+v", ack)
+	}
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":0}`)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a late bundle put without a task is refused: %+v", ack)
+	}
+	u := uiOf(t, r.h, r.id)
+	if specOf(u, "habits") != r.saved || string(u.Data["habits"].Value) != `{"streak":3}` {
+		t.Fatalf("the tab stays as saved: %+v", u)
+	}
+}
+
+// An agent's ui.revert during an edit goes to the draft only.
+func TestDraftAgentRevertWhileDrafting(t *testing.T) {
+	r := newDraftRig(t)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
+	live := specOf(uiOf(t, r.h, r.id), "habits")
+	task := draftSend(t, r.h, r.id, "go back", true)
+	readTaskStart(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.revert", Task: task.ID, ID: "habits", To: 1}), true)
+	u := uiOf(t, r.h, r.id)
+	if specOf(u, "habits") != live || u.Drafts["habits"].Spec == nil || strings.Contains(string(u.Drafts["habits"].Spec), "Read 20 pages") {
+		t.Fatalf("the revert waits in the draft, the tab stays: %+v", u)
+	}
+}
+
+// An agent's ui.revert outside an edit adds one version, and says which.
+func TestDraftAgentRevertAddsOneVersion(t *testing.T) {
+	r := newDraftRig(t)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
+	ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.revert", ID: "habits", To: 1})
+	acked(t, ack, true)
+	u := uiOf(t, r.h, r.id)
+	if v := u.Screens[0].Version; v != 3 || !strings.Contains(ack.Reason+ack.Text, "as version 3") {
+		t.Fatalf("one new version, named in the answer: version %d, ack %+v", v, ack)
 	}
 }

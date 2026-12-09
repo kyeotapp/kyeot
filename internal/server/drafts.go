@@ -23,9 +23,10 @@ import (
 const draftFenceFor = 15 * time.Second
 
 type draftFence struct {
-	screen string
-	task   string
-	until  time.Time
+	screen  string
+	task    string
+	bundles map[string]bool // in the draft at the stop
+	until   time.Time
 }
 
 // DraftView is a draft as the owner's app gets it in ui.drafts: the spec expanded like screens, and bundles by name (null when removed).
@@ -97,15 +98,20 @@ func (h *hub) draftForData(ownerID, agentID, name string) (store.Draft, bool) {
 	return store.Draft{}, false
 }
 
-// fenced refuses a late write of a stopped edit: one that names the stopped task. A write without a task is not refused.
-func (h *hub) fenced(agentID, task string) error {
-	if task == "" || len(h.fences[agentID]) == 0 {
+// fenced refuses a late write of a stopped edit for draftFenceFor. A write naming a task is refused when it is the stopped task's.
+// A write without one is refused when it is the stopped screen or a bundle the draft held at the stop.
+func (h *hub) fenced(agentID, task, screenID, bundle string) error {
+	if len(h.fences[agentID]) == 0 {
 		return nil
 	}
 	now := time.Now()
 	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
 	for _, f := range h.fences[agentID] {
-		if f.task == task {
+		hit := f.task == task
+		if task == "" {
+			hit = (screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle])
+		}
+		if hit {
 			return reject(http.StatusConflict, "the person stopped editing the screen "+f.screen+"; this write is dropped")
 		}
 	}
@@ -118,7 +124,7 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place st
 		ID string `json:"id"`
 	}
 	json.Unmarshal(raw, &head)
-	if err := h.fenced(agentID, task); err != nil {
+	if err := h.fenced(agentID, task, head.ID, ""); err != nil {
 		return head.ID, "", err
 	}
 	if d, ok := h.openDraft(ownerID, agentID, head.ID); ok {
@@ -201,7 +207,7 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if h.sensorWrite(agentID, name) {
 		return h.putData(ownerID, agentID, name, raw)
 	}
-	if err := h.fenced(agentID, task); err != nil {
+	if err := h.fenced(agentID, task, "", name); err != nil {
 		return "", err
 	}
 	d, ok := h.draftForData(ownerID, agentID, name)
@@ -241,7 +247,7 @@ func (h *hub) agentRemoveData(ownerID, agentID, task, name string) error {
 	if h.sensorWrite(agentID, name) {
 		return h.removeData(ownerID, agentID, name)
 	}
-	if err := h.fenced(agentID, task); err != nil {
+	if err := h.fenced(agentID, task, "", name); err != nil {
 		return err
 	}
 	d, ok := h.draftForData(ownerID, agentID, name)
@@ -264,7 +270,7 @@ func (h *hub) agentRemoveData(ownerID, agentID, task, name string) error {
 
 // agentRemoveScreen refuses to remove a screen the person is editing; the person removes it from the tab menu.
 func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
-	if err := h.fenced(agentID, task); err != nil {
+	if err := h.fenced(agentID, task, screenID, ""); err != nil {
 		return err
 	}
 	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
@@ -331,7 +337,13 @@ func (h *hub) stopDraft(ownerID, agentID, screenID string) error {
 	if id == "" {
 		return nil
 	}
-	h.fences[agentID] = append(h.fences[agentID], draftFence{screen: screenID, task: id, until: time.Now().Add(draftFenceFor)})
+	held := map[string]bool{}
+	if d, ok, _ := h.store.DraftOf(agentID, screenID); ok {
+		for name := range d.Data {
+			held[name] = true
+		}
+	}
+	h.fences[agentID] = append(h.fences[agentID], draftFence{screen: screenID, task: id, bundles: held, until: time.Now().Add(draftFenceFor)})
 	if t, err := h.store.Task(id); err != nil || protocol.TaskFinished(t.State) {
 		return nil
 	}

@@ -779,9 +779,12 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 	}
 	for _, r := range rows {
 		if r.Version == version {
-			_, note, err := h.putScreen(ownerID, agentID, r.Spec, "")
+			var note string
+			var err error
 			if agent {
 				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "")
+			} else {
+				_, note, err = h.putScreen(ownerID, agentID, r.Spec, "")
 			}
 			if err != nil {
 				return "", err
