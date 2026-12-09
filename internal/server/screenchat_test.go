@@ -3,6 +3,8 @@ package server_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/server"
 	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
@@ -160,6 +163,10 @@ func TestScreenChatApprovalStaysInSheetAndPushes(t *testing.T) {
 	if len(tasks) != 0 {
 		t.Fatalf("the approval stays in the sheet, not the list: %+v", tasks)
 	}
+	var pending []protocol.Event
+	if h.API("GET", "/api/approvals", nil, &pending); len(pending) != 0 {
+		t.Fatalf("nor the approvals list and its badge: %+v", pending)
+	}
 	var got protocol.Task
 	h.API("GET", "/api/tasks/"+task.ID, nil, &got)
 	if got.State != protocol.TaskWaiting {
@@ -240,4 +247,33 @@ func TestOrdinaryQuietTaskUnaffectedByScreenChats(t *testing.T) {
 		}
 		return m.Type == "event" && m.Event.TaskID == loud.ID && m.Event.Type == "message"
 	})
+}
+
+// Files sent into a screen chat (through the API; the app's sheet takes text only) go with it.
+func TestDeletingScreenDeletesItsChatFiles(t *testing.T) {
+	dir := t.TempDir()
+	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath, o.UploadDir = filepath.Join(dir, "k.db"), filepath.Join(dir, "uploads") })
+	a := h.CreateAgent("A")
+	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
+	putHabits(t, h, a.Agent.ID)
+	task := chatSend(t, h, a.Agent.ID, "habits", "add a count", http.StatusOK)
+	readTaskStart(t, conn, task.ID)
+	var up struct{ ID string }
+	if s := h.Post("/api/uploads?name=a.png", "image/png", []byte("PNGDATA"), &up); s != http.StatusCreated {
+		t.Fatalf("upload: %d", s)
+	}
+	if s := h.API("POST", "/api/tasks/"+task.ID+"/messages", map[string]any{"text": "this", "attachments": []string{up.ID}}, nil); s != http.StatusNoContent {
+		t.Fatalf("attach: %d", s)
+	}
+	file := filepath.Join(dir, "uploads", up.ID)
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("the file is on disk: %v", err)
+	}
+	if s := h.API("DELETE", "/api/agents/"+a.Agent.ID+"/ui/screens/habits", nil, nil); s != http.StatusNoContent {
+		t.Fatalf("delete screen: %d", s)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("the chat's file goes with the screen: %v", err)
+	}
 }

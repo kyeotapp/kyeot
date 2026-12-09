@@ -47,11 +47,12 @@ type hub struct {
 	forgets  map[string]bool   // agents that restart with the server and lose memory (same-computer Hermes adapter)
 	live     map[string]string // last state written for attached agents. Restored if the stored state is overwritten from outside
 
-	push     push.Sender                         // nil turns push off
-	sign     func(protocol.Event) protocol.Event // re-signs attachment addresses. nil leaves them as is
-	signFile func(id string) string              // signs one attachment's address. nil means no address
-	pushCtx  context.Context
-	pushes   sync.WaitGroup
+	push      push.Sender                         // nil turns push off
+	sign      func(protocol.Event) protocol.Event // re-signs attachment addresses. nil leaves them as is
+	signFile  func(id string) string              // signs one attachment's address. nil means no address
+	dropFiles func(why string, ids []string)      // deletes attachment files. nil keeps them
+	pushCtx   context.Context
+	pushes    sync.WaitGroup
 
 	sensorData    map[string]store.DataRow // bundles the server measured on this computer. Not stored (re-measured at startup)
 	sensorRefresh map[string]func()        // nil if sensors are off
@@ -807,7 +808,7 @@ func (h *hub) AnswerApproval(ownerID, taskID, approvalID, choice string) error {
 	if err != nil {
 		return err
 	}
-	pending, err := h.store.PendingApprovals(ownerID)
+	pending, err := h.store.OpenApprovals(ownerID)
 	if err != nil {
 		return err
 	}

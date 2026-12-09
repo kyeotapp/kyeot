@@ -49,20 +49,36 @@ func (s *Store) TieScreenTask(ownerID, agentID, screenID, taskID string) error {
 	return err
 }
 
-// DeleteScreenTask deletes the screen's conversation with its events. Returns the task id, "" if there was none.
-func (s *Store) DeleteScreenTask(ownerID, agentID, screenID string) (string, error) {
+// DeleteScreenTask deletes the screen's conversation with its events. Returns the task id ("" if none) and its attachment ids.
+func (s *Store) DeleteScreenTask(ownerID, agentID, screenID string) (task string, files []string, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer tx.Rollback()
 	var id string
 	err = tx.QueryRow(`SELECT task_id FROM screen_tasks WHERE owner_id = ? AND agent_id = ? AND screen_id = ?`, ownerID, agentID, screenID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return "", nil, nil
 	}
 	if err != nil {
-		return "", err
+		return "", nil, err
+	}
+	rows, err := tx.Query(`SELECT id FROM uploads WHERE task_id = ?`, id)
+	if err != nil {
+		return "", nil, err
+	}
+	for rows.Next() {
+		var f string
+		if err := rows.Scan(&f); err != nil {
+			rows.Close()
+			return "", nil, err
+		}
+		files = append(files, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", nil, err
 	}
 	for _, q := range []string{
 		`DELETE FROM screen_tasks WHERE task_id = ?`,
@@ -72,8 +88,8 @@ func (s *Store) DeleteScreenTask(ownerID, agentID, screenID string) (string, err
 		`DELETE FROM tasks WHERE id = ?`,
 	} {
 		if _, err := tx.Exec(q, id); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
-	return id, tx.Commit()
+	return id, files, tx.Commit()
 }

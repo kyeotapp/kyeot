@@ -111,9 +111,9 @@ func screenChatText(note, about, text, lang string) string {
 // screenChatNote tells the agent the conversation is about one screen. The agent contract does not change: it may just answer.
 func screenChatNote(title, id, lang string) string {
 	if lang == "en" {
-		return fmt.Sprintf("This conversation is about the screen %q (id %s) in the person's app. They want to change that screen: update the same screen (keep id %s) as they ask, then say briefly what changed.", title, id, id)
+		return fmt.Sprintf("This conversation is about the screen %q (id %s) in the person's app. They want to change that screen: update the same screen (put it again with id %s; removing it ends this conversation) as they ask, then say briefly what changed.", title, id, id)
 	}
-	return fmt.Sprintf("이 대화는 사용자 앱의 「%s」 화면(id %s)을 고치는 대화예요. 사용자가 말하는 대로 같은 화면(id %s 그대로)을 고치고, 무엇을 바꿨는지 짧게 알려 주세요.", title, id, id)
+	return fmt.Sprintf("이 대화는 사용자 앱의 「%s」 화면(id %s)을 고치는 대화예요. 사용자가 말하는 대로 같은 화면을 id %s 그대로 다시 올려 고치고(화면을 지우면 이 대화도 끝나요), 무엇을 바꿨는지 짧게 알려 주세요.", title, id, id)
 }
 
 // dropScreenChat deletes the screen's conversation with the screen. An open one is cancelled at the agent first.
@@ -125,6 +125,9 @@ func (h *hub) dropScreenChat(ownerID, agentID, screenID string) error {
 	if t, err := h.store.Task(id); err == nil && !protocol.TaskFinished(t.State) {
 		h.toAgent(agentID, protocol.ServerMessage{Type: "cancel", Task: id})
 	}
-	_, err := h.store.DeleteScreenTask(ownerID, agentID, screenID)
+	_, files, err := h.store.DeleteScreenTask(ownerID, agentID, screenID)
+	if err == nil && h.dropFiles != nil {
+		h.dropFiles("screen chat delete", files)
+	}
 	return err
 }
