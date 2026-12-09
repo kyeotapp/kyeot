@@ -37,10 +37,11 @@ type DraftView struct {
 
 func removedValue(v json.RawMessage) bool { return v == nil || string(v) == "null" }
 
-// openDraft is the screen's draft when its chat is open, so an agent write to it belongs to the edit.
+// openDraft is the screen's draft while a turn that asked for it is at work: the chat is running (not waiting on an approval)
+// and the person's latest message is not answered yet. Only then does an agent write belong to the edit.
 func (h *hub) openDraft(ownerID, agentID, screenID string) (store.Draft, bool) {
 	d, ok, err := h.store.DraftOf(agentID, screenID)
-	if err != nil || !ok {
+	if err != nil || !ok || !d.Want {
 		return store.Draft{}, false
 	}
 	id := h.store.ScreenTaskOf(ownerID, agentID, screenID)
@@ -48,10 +49,20 @@ func (h *hub) openDraft(ownerID, agentID, screenID string) (store.Draft, bool) {
 		return store.Draft{}, false
 	}
 	t, err := h.store.Task(id)
-	if err != nil || protocol.TaskFinished(t.State) {
+	if err != nil || t.State != protocol.TaskRunning || !h.store.TurnUnanswered(id) {
 		return store.Draft{}, false
 	}
 	return d, true
+}
+
+// sensorWrite is a bundle the agent's own sensor writes (sensor.* feature): it never goes to a draft or a fence.
+func (h *hub) sensorWrite(agentID, name string) bool {
+	f, ok := sensorFeature[name]
+	if !ok {
+		return false
+	}
+	ag, err := h.store.Agent(agentID)
+	return err == nil && slices.Contains(ag.Features, f)
 }
 
 // draftReads is every bundle the edit is about: those the saved and the draft screen read, and those already in the draft.
@@ -86,13 +97,20 @@ func (h *hub) draftForData(ownerID, agentID, name string) (store.Draft, bool) {
 	return store.Draft{}, false
 }
 
-// fenced refuses a write that a stopped edit would have taken: its screen, or a bundle it read.
+// fenced refuses a late write of a stopped edit: its screen, or a bundle it read, while the agent has no other open task
+// (a write cannot name its task, so with another task open it may be that task's and goes through).
 func (h *hub) fenced(agentID, screenID, bundle string) error {
 	if len(h.fences[agentID]) == 0 {
 		return nil
 	}
 	now := time.Now()
 	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
+	if len(h.fences[agentID]) == 0 {
+		return nil
+	}
+	if open, err := h.store.OpenTasks(agentID); err != nil || len(open) > 0 {
+		return nil
+	}
 	for _, f := range h.fences[agentID] {
 		if (screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle]) {
 			return reject(http.StatusConflict, "the person stopped editing the screen "+f.screen+"; this write is dropped")
@@ -187,6 +205,9 @@ func (h *hub) draftData(agentID string, d store.Draft) (map[string]store.DataRow
 
 // agentPutData is an agent's data.put: into the open draft whose screen reads the bundle, otherwise saved.
 func (h *hub) agentPutData(ownerID, agentID, name string, raw json.RawMessage) (string, error) {
+	if h.sensorWrite(agentID, name) {
+		return h.putData(ownerID, agentID, name, raw)
+	}
 	if err := h.fenced(agentID, "", name); err != nil {
 		return "", err
 	}
@@ -224,6 +245,9 @@ func (h *hub) agentPutData(ownerID, agentID, name string, raw json.RawMessage) (
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
 func (h *hub) agentRemoveData(ownerID, agentID, name string) error {
+	if h.sensorWrite(agentID, name) {
+		return h.removeData(ownerID, agentID, name)
+	}
 	if err := h.fenced(agentID, "", name); err != nil {
 		return err
 	}
@@ -352,7 +376,7 @@ func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 		}
 		if d.Spec != nil {
 			if _, _, err := uicatalog.Expand(d.Spec, parts); err != nil {
-				return reject(http.StatusConflict, "the draft no longer expands: "+err.Error())
+				return reject(http.StatusConflict, "draft.stale: the draft no longer expands: "+err.Error())
 			}
 		}
 		after, err := h.draftData(agentID, d)
@@ -362,40 +386,22 @@ func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 		if len(after) > uicatalog.MaxDataBundles() {
 			return reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
 		}
-		if d.Spec != nil && !bytes.Equal(d.Spec, screens[i].Spec) {
-			if _, err := h.store.PutScreen(agentID, screenID, d.Spec); err != nil {
-				return err
-			}
+		spec := d.Spec
+		if bytes.Equal(spec, screens[i].Spec) {
+			spec = nil
 		}
-		have, err := h.store.Data(agentID)
-		if err != nil {
+		if err := h.store.ApplyDraft(agentID, screenID, spec, d.Data); err != nil {
 			return err
-		}
-		for _, name := range slices.Sorted(maps.Keys(d.Data)) {
-			v := d.Data[name]
-			if removedValue(v) {
-				if _, ok := have[name]; ok {
-					if err := h.store.RemoveData(agentID, name); err != nil {
-						return err
-					}
-				}
-				continue
-			}
-			if err := h.store.PutData(agentID, name, v, nil); err != nil {
-				return err
-			}
 		}
 		h.recheckData(agentID)
-		if err := h.store.DropDraft(agentID, screenID); err != nil {
-			return err
-		}
 		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 		return nil
 	})
 }
 
-// DiscardDraft drops the screen's draft. With stop, the chat is cancelled first. Without a draft it does nothing.
-func (h *hub) DiscardDraft(ownerID, agentID, screenID string, stop bool) error {
+// DiscardDraft drops the screen's draft. With stop, the chat is cancelled first. With ifEmpty, a draft holding a change stays.
+// Without a draft it does nothing.
+func (h *hub) DiscardDraft(ownerID, agentID, screenID string, stop, ifEmpty bool) error {
 	return h.ownedUI(ownerID, agentID, func() error {
 		d, ok, err := h.store.DraftOf(agentID, screenID)
 		if err != nil || !ok {
@@ -406,7 +412,11 @@ func (h *hub) DiscardDraft(ownerID, agentID, screenID string, stop bool) error {
 				return err
 			}
 		}
-		if err := h.store.DropDraft(agentID, screenID); err != nil {
+		drop := h.store.DropDraft
+		if ifEmpty {
+			drop = h.store.DropEmptyDraft
+		}
+		if err := drop(agentID, screenID); err != nil {
 			return err
 		}
 		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})

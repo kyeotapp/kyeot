@@ -92,6 +92,8 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 		if err := h.store.StartDraft(ownerID, agentID, screenID); err != nil {
 			return protocol.Task{}, err
 		}
+	} else if err := h.store.SkipDraft(agentID, screenID); err != nil {
+		return protocol.Task{}, err
 	}
 	if id := h.store.ScreenTaskOf(ownerID, agentID, screenID); id != "" {
 		if err := h.sendMessage(ownerID, id, text, screenChatText("", about, block.line(lang), text, lang), 0, 0, nil, ""); err != nil {
@@ -100,7 +102,7 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 		t, err := h.store.Task(id)
 		return t.Task, err
 	}
-	agentText := screenChatText(screenChatNote(title, screenID, lang), about, block.line(lang), text, lang)
+	agentText := screenChatText(screenChatNote(title, screenID, lang, draft), about, block.line(lang), text, lang)
 	return h.startTaskLocked(ownerID, agentID, text, lang, nil, startOpts{hidden: true, screen: screenID, agentText: agentText})
 }
 
@@ -177,11 +179,20 @@ func screenChatText(note, about, block, text, lang string) string {
 }
 
 // screenChatNote tells the agent the conversation is about one screen. The agent contract does not change: it may just answer.
-func screenChatNote(title, id, lang string) string {
+// screenChatNote opens a screen's conversation for the agent. In a draft edit the screen cannot be removed, so the note does not offer it.
+func screenChatNote(title, id, lang string, draft bool) string {
 	if lang == "en" {
-		return fmt.Sprintf("This conversation is about the screen %q (id %s) in the person's app. They want to change that screen: update the same screen (put it again with id %s; removing it ends this conversation) as they ask, then say briefly what changed.", title, id, id)
+		remove := "; removing it ends this conversation"
+		if draft {
+			remove = ""
+		}
+		return fmt.Sprintf("This conversation is about the screen %q (id %s) in the person's app. They want to change that screen: update the same screen (put it again with id %s%s) as they ask, then say briefly what changed.", title, id, id, remove)
 	}
-	return fmt.Sprintf("이 대화는 사용자 앱의 「%s」 화면(id %s)을 고치는 대화예요. 사용자가 말하는 대로 같은 화면을 id %s 그대로 다시 올려 고치고(화면을 지우면 이 대화도 끝나요), 무엇을 바꿨는지 짧게 알려 주세요.", title, id, id)
+	remove := "(화면을 지우면 이 대화도 끝나요)"
+	if draft {
+		remove = ""
+	}
+	return fmt.Sprintf("이 대화는 사용자 앱의 「%s」 화면(id %s)을 고치는 대화예요. 사용자가 말하는 대로 같은 화면을 id %s 그대로 다시 올려 고치고%s, 무엇을 바꿨는지 짧게 알려 주세요.", title, id, id, remove)
 }
 
 // dropScreenChat deletes the screen's conversation with the screen. An open one is cancelled at the agent first.

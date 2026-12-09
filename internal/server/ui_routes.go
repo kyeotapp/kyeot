@@ -74,16 +74,19 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 	for _, act := range []string{"save", "discard"} {
 		m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/draft/"+act, s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 			var b struct {
-				Stop bool `json:"stop"`
+				Stop    bool `json:"stop"`
+				IfEmpty bool `json:"ifEmpty"` // discard: only a draft that holds nothing
 			}
 			if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&b) != nil {
 				return reject(http.StatusBadRequest, "invalid json")
 			}
-			do := s.hub.SaveDraft
+			var err error
 			if act == "discard" {
-				do = s.hub.DiscardDraft
+				err = s.hub.DiscardDraft(owner, r.PathValue("id"), r.PathValue("sid"), b.Stop, b.IfEmpty)
+			} else {
+				err = s.hub.SaveDraft(owner, r.PathValue("id"), r.PathValue("sid"), b.Stop)
 			}
-			if err := do(owner, r.PathValue("id"), r.PathValue("sid"), b.Stop); err != nil {
+			if err != nil {
 				return err
 			}
 			w.WriteHeader(http.StatusNoContent)

@@ -308,3 +308,95 @@ func TestDraftIsTheOwnersAndTheAgents(t *testing.T) {
 		t.Fatalf("the chat runs on: %d %s", s, task2.State)
 	}
 }
+
+// The agent's own sensor bundle is never an edit's: it stays live and is not fenced, even when the edited screen reads it.
+func TestDraftLeavesOwnSensorLive(t *testing.T) {
+	r := newDraftRig(t)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "hello", Kind: "Test", Features: []string{protocol.FeatureSensorNetwork}})
+	task := draftSend(t, r.h, r.id, "show the network", true)
+	readTaskStart(t, r.conn, task.ID)
+	net := strings.Replace(habitsV2, `"habits.streak"`, `"netwatch.state"`, 1)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(net)}), true)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "netwatch", Data: json.RawMessage(`{"state":"ok"}`)}), true)
+	u := uiOf(t, r.h, r.id)
+	if string(u.Data["netwatch"].Value) != `{"state":"ok"}` || len(u.Drafts["habits"].Data) != 0 {
+		t.Fatalf("a sensor write is saved, not drafted: %+v", u)
+	}
+	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
+		t.Fatalf("stop and discard: %d", s)
+	}
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "netwatch", Data: json.RawMessage(`{"state":"slow"}`)}), true)
+}
+
+// Only a turn at work drafts: once the agent answered, or while it waits on an approval, its writes are saved.
+func TestDraftOnlyWhileTheTurnWorks(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: task.ID, ID: "ap-1", Question: "Change it?", Options: []string{"Yes", "No"}})
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":5}`)}), true)
+	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":5}` || len(u.Drafts["habits"].Data) != 0 {
+		t.Fatalf("waiting on an approval, a write is saved: %+v", u)
+	}
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: task.ID, Text: "done"})
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":6}`)}), true)
+	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":6}` {
+		t.Fatalf("after the answer, a write is saved: %+v", u)
+	}
+}
+
+// A turn from an app without drafts is saved at once, even with an earlier draft left on the screen.
+func TestDraftLeftOverDoesNotTakeAnOldAppsTurn(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":4}`)}), true)
+	draftSend(t, r.h, r.id, "from the old app", false)
+	readUserMessage(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
+	u := uiOf(t, r.h, r.id)
+	if !strings.Contains(specOf(u, "habits"), "Read 20 pages") || u.Drafts["habits"].Spec != nil {
+		t.Fatalf("the old app's turn is saved: %+v", u)
+	}
+	if string(u.Drafts["habits"].Data["habits"].Value) != `{"streak":4}` {
+		t.Fatalf("the earlier draft stays as it was: %+v", u.Drafts)
+	}
+}
+
+// The fence after a stop only holds while the agent has no other open task: another task's write goes through.
+func TestDraftFenceSparesAnotherTask(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
+		t.Fatalf("stop and discard: %d", s)
+	}
+	var other protocol.Task
+	if s := r.h.API("POST", "/api/tasks", map[string]any{"agentId": r.id, "text": "update my habits"}, &other); s != http.StatusOK && s != http.StatusCreated {
+		t.Fatalf("start: %d", s)
+	}
+	readTaskStart(t, r.conn, other.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":7}`)}), true)
+}
+
+// Discarding with ifEmpty keeps a draft that holds a change.
+func TestDraftDiscardIfEmpty(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	ifEmpty := func() int {
+		return r.h.API("POST", "/api/agents/"+r.id+"/ui/screens/habits/draft/discard", map[string]bool{"ifEmpty": true}, nil)
+	}
+	if s := ifEmpty(); s != http.StatusNoContent {
+		t.Fatalf("discard: %d", s)
+	}
+	if _, ok := uiOf(t, r.h, r.id).Drafts["habits"]; ok {
+		t.Fatalf("an empty draft goes")
+	}
+	draftSend(t, r.h, r.id, "add reading", true)
+	readUserMessage(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
+	if s := ifEmpty(); s != http.StatusNoContent || uiOf(t, r.h, r.id).Drafts["habits"].Spec == nil {
+		t.Fatalf("a draft with a change stays: %d", s)
+	}
+}

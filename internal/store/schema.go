@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS ui_drafts (
   screen_id TEXT NOT NULL,
   spec TEXT,
   data TEXT NOT NULL DEFAULT '{}',
+  want INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (agent_id, screen_id)

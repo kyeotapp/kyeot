@@ -10,23 +10,72 @@ import (
 // Spec is nil while the screen itself is unchanged. A nil bundle value means the edit removed it.
 type Draft struct {
 	ScreenID  string                     `json:"screen"`
+	Want      bool                       `json:"-"` // the screen's latest chat turn asked for a draft
 	Spec      json.RawMessage            `json:"spec,omitempty"`
 	Data      map[string]json.RawMessage `json:"data"`
 	UpdatedAt int64                      `json:"updatedAt"`
 }
 
-// StartDraft makes an empty draft for the screen unless it has one.
+// StartDraft makes an empty draft for the screen unless it has one, and marks that this turn wants it.
 func (s *Store) StartDraft(ownerID, agentID, screenID string) error {
 	t := now()
-	_, err := s.db.Exec(`INSERT OR IGNORE INTO ui_drafts (owner_id, agent_id, screen_id, data, created_at, updated_at) VALUES (?, ?, ?, '{}', ?, ?)`, ownerID, agentID, screenID, t, t)
+	_, err := s.db.Exec(`INSERT INTO ui_drafts (owner_id, agent_id, screen_id, data, want, created_at, updated_at) VALUES (?, ?, ?, '{}', 1, ?, ?)
+		ON CONFLICT(agent_id, screen_id) DO UPDATE SET want = 1`, ownerID, agentID, screenID, t, t)
 	return err
+}
+
+// SkipDraft marks that the screen's latest turn did not ask for a draft (an app without ui.chatDraft), so its writes are saved.
+func (s *Store) SkipDraft(agentID, screenID string) error {
+	_, err := s.db.Exec(`UPDATE ui_drafts SET want = 0 WHERE agent_id = ? AND screen_id = ?`, agentID, screenID)
+	return err
+}
+
+// DropEmptyDraft deletes the screen's draft only while it holds nothing.
+func (s *Store) DropEmptyDraft(agentID, screenID string) error {
+	_, err := s.db.Exec(`DELETE FROM ui_drafts WHERE agent_id = ? AND screen_id = ? AND spec IS NULL AND data = '{}'`, agentID, screenID)
+	return err
+}
+
+// ApplyDraft saves the draft in one transaction: the screen's new version when spec is set, each bundle (nil removes it), and drops the draft.
+func (s *Store) ApplyDraft(agentID, screenID string, spec json.RawMessage, data map[string]json.RawMessage) (err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			tx.Rollback()
+		}
+	}()
+	t := now()
+	if spec != nil {
+		if _, err = tx.Exec(`INSERT INTO ui_screens (agent_id, screen_id, version, spec, created_at)
+			SELECT ?, ?, COALESCE(MAX(version), 0) + 1, ?, ? FROM ui_screens WHERE agent_id = ? AND screen_id = ?`, agentID, screenID, string(spec), t, agentID, screenID); err != nil {
+			return err
+		}
+	}
+	for name, v := range data {
+		if v == nil || string(v) == "null" {
+			_, err = tx.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
+		} else {
+			_, err = tx.Exec(`INSERT INTO ui_data (agent_id, name, value, updated_at, warnings) VALUES (?, ?, ?, ?, '[]')
+				ON CONFLICT(agent_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, warnings = '[]'`, agentID, name, string(v), t)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(`DELETE FROM ui_drafts WHERE agent_id = ? AND screen_id = ?`, agentID, screenID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DraftOf is the screen's draft. ok is false when it has none.
 func (s *Store) DraftOf(agentID, screenID string) (d Draft, ok bool, err error) {
 	var spec sql.NullString
 	var data string
-	err = s.db.QueryRow(`SELECT spec, data, updated_at FROM ui_drafts WHERE agent_id = ? AND screen_id = ?`, agentID, screenID).Scan(&spec, &data, &d.UpdatedAt)
+	err = s.db.QueryRow(`SELECT spec, data, want, updated_at FROM ui_drafts WHERE agent_id = ? AND screen_id = ?`, agentID, screenID).Scan(&spec, &data, &d.Want, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Draft{}, false, nil
 	}

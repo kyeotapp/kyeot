@@ -31,7 +31,7 @@ var schemaFingerprints = map[int]string{
 	9:  "a60e6b9221913349", // list_prefs.group_pos
 	10: "ae0e530eb3262b76", // ui_layouts.pick_hidden
 	11: "c306c3a58cb91230", // screen_tasks
-	12: "a54ecbe6a5b97b21", // ui_drafts
+	12: "7dda1b2d07aa308a", // ui_drafts
 }
 
 func schemaFingerprint() string {
