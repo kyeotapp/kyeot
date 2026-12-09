@@ -19,6 +19,7 @@ type Agent struct {
 	Conn     *websocket.Conn
 	Errors   chan string
 	partial  sync.Map    // in-progress reply to keep when stopped
+	screens  sync.Map    // screen chat task → the screen it edits
 	Contexts chan string // context attached to user_message
 	Quotes   chan string // quote attached to user_message
 	Toggles  chan string // routine.toggle as "id=on"
@@ -79,6 +80,9 @@ func (a *Agent) Run(ctx context.Context) error {
 				send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 				continue
 			}
+			if a.editScreen(send, msg) {
+				continue
+			}
 			if a.Demo && strings.Contains(msg.Text, "골라") {
 				send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "좋아요. 하나만 골라 주세요!"})
 				send(protocol.AgentMessage{Type: "approval", Kind: "choice", Task: msg.Task, ID: "choice-1", Question: "로그인 방식을 알려 주시면 이어서 할게요",
@@ -126,6 +130,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			select {
 			case a.Quotes <- msg.Quote:
 			default:
+			}
+			if a.editScreen(send, msg) {
+				continue
 			}
 			if a.Demo {
 				go demoAnswer(ctx, send, msg.Task, msg.Text)
@@ -271,6 +278,30 @@ const longAnswer = "검증 결과를 정리해요. 한 단계는 막혀서 못 �
 	"다음에 돌 때 로그를 남기게 해 둘게요.\n\n마지막 줄 표식: 접힘 끝"
 
 // quoted is the text between the first 「 and the next 」.
+// editScreen answers a screen chat like an agent with the deck-ui skill: "「line」 줄 넣어 줘" puts the screen again
+// with that line. The screen comes from the server's note on the first message ("(id habits)").
+func (a *Agent) editScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bool {
+	if _, rest, ok := strings.Cut(msg.Text, "(id "); ok {
+		if id, _, ok := strings.Cut(rest, ")"); ok {
+			a.screens.Store(msg.Task, id)
+		}
+	}
+	said := msg.Text
+	if _, after, ok := strings.Cut(said, "사용자의 말:\n"); ok {
+		said = after
+	}
+	line, ok := quoted(said)
+	id, tied := a.screens.Load(msg.Task)
+	if !ok || !tied || !strings.Contains(said, "줄 넣어 줘") {
+		return false
+	}
+	spec, _ := json.Marshal(map[string]any{"version": 1, "id": id, "title": "습관", "icon": "check", "blocks": []map[string]string{{"type": "text", "text": line}}})
+	send(protocol.AgentMessage{Type: "ui.put", Screen: spec})
+	send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "「" + line + "」 줄을 넣었어요"})
+	send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
+	return true
+}
+
 func quoted(s string) (string, bool) {
 	_, rest, ok := strings.Cut(s, "「")
 	if !ok {

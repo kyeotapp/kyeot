@@ -356,6 +356,9 @@ func (h *hub) removeScreen(ownerID, agentID, screenID string) error {
 	if err := h.store.RemoveScreen(agentID, screenID); err != nil {
 		return err
 	}
+	if err := h.dropScreenChat(ownerID, agentID, screenID); err != nil {
+		return err
+	}
 	h.recheckData(agentID)
 	tabs, _, err := h.store.Tabs(agentID)
 	if err != nil {

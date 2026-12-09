@@ -43,6 +43,7 @@ type Notice struct {
 	AgentID  string
 	ServerID string
 	RoomID   string // room report notification; tapping opens that room's report inbox
+	ScreenID string // conversation tied to a screen (ui.chat); tapping opens that screen's chat sheet
 }
 
 type Sender interface {
@@ -159,11 +160,12 @@ type payload struct {
 	Agent  string `json:"agent,omitempty"`
 	Server string `json:"server,omitempty"`
 	Room   string `json:"room,omitempty"`
+	Screen string `json:"screen,omitempty"`
 }
 
 // Send sends to one device. It returns ErrBadToken only when the device token is definitely invalid.
 func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
-	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID})
+	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID})
 	status, reason, err := a.sendRetry(ctx, a.base(d.Env), d.Token, body)
 	if err == nil && reason == "BadDeviceToken" {
 		// a dev token sent to the production server (or vice versa) gets the same answer, so try the other environment once more

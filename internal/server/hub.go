@@ -105,6 +105,9 @@ func (h *hub) roomMembers(roomID string) []store.Member {
 // toTask sends to the task owner and to members of shared rooms that hold the task as a post. Hidden tasks go to no one.
 func (h *hub) toTask(ownerID, taskID string, msg protocol.ClientMessage) {
 	if h.store.TaskHidden(taskID) {
+		if (msg.Type == "event" || msg.Type == "draft") && h.store.ScreenOfTask(taskID) != "" {
+			h.toClients(ownerID, msg) // a screen chat: its sheet follows it, lists never see it
+		}
 		return
 	}
 	h.toClients(ownerID, msg)
@@ -392,7 +395,7 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 			return err
 		}
 	}
-	if msg.Type == "approval" && !protocol.TaskFinished(task.State) && h.store.TaskHidden(task.ID) {
+	if msg.Type == "approval" && !protocol.TaskFinished(task.State) && h.store.TaskHidden(task.ID) && h.store.ScreenOfTask(task.ID) == "" {
 		if err := h.store.UnhideTask(task.ID); err != nil { // a quiet task the agent needs an answer in
 			return err
 		}
@@ -567,13 +570,13 @@ func (h *hub) requireOnline(agentID string) error {
 }
 
 func (h *hub) StartTask(ownerID, agentID, text, lang string, atts []protocol.Attachment) (protocol.Task, error) {
-	return h.startTask(ownerID, agentID, "", text, lang, atts, "", false)
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{})
 }
 
 // StartQuietTask starts a task that no list, screen or notification shows, for actions taken on a screen (a checklist tick).
 // The task surfaces only if the agent asks for approval.
 func (h *hub) StartQuietTask(ownerID, agentID, text, lang string, atts []protocol.Attachment) (protocol.Task, error) {
-	return h.startTask(ownerID, agentID, "", text, lang, atts, "", true)
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: true, quiet: true})
 }
 
 // withFiles attaches files to the post record kept for the screen.
@@ -599,12 +602,25 @@ func titleOf(text string, atts []protocol.Attachment) string {
 // StartTaskIn puts a task in room roomID. With an empty string, no room. lang is the app language (ko, en); unknown values are dropped.
 // With by set, a room member called the owner's (ownerID) agent. The task is the owner's and records who called.
 func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string) (protocol.Task, error) {
-	return h.startTask(ownerID, agentID, roomID, text, lang, atts, by, false)
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{roomID: roomID, by: by})
 }
 
-func (h *hub) startTask(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string, quiet bool) (protocol.Task, error) {
+// startOpts: roomID and by as in StartTaskIn; hidden keeps the task out of lists, quiet tells the agent nobody reads it;
+// screen ties the task to that screen (its chat).
+type startOpts struct {
+	roomID, by, screen string
+	agentText          string // what the agent gets instead of text (the stored post stays text)
+	hidden, quiet      bool
+}
+
+func (h *hub) startTask(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.startTaskLocked(ownerID, agentID, text, lang, atts, o)
+}
+
+func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
+	roomID, by := o.roomID, o.by
 	if !h.store.AgentOwnedBy(agentID, ownerID) {
 		return protocol.Task{}, reject(http.StatusNotFound, "agent not found")
 	}
@@ -615,10 +631,15 @@ func (h *hub) startTask(ownerID, agentID, roomID, text, lang string, atts []prot
 	if err := h.attach(taskID, atts); err != nil { // reject before creating the task
 		return protocol.Task{}, err
 	}
-	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: quiet})
+	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden})
 	if err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
+	}
+	if o.screen != "" {
+		if err := h.store.TieScreenTask(ownerID, agentID, o.screen, t.ID); err != nil {
+			return protocol.Task{}, err
+		}
 	}
 	h.publishTask(ownerID, t.Task)
 	if err := h.record(ownerID, t.ID, "user", "task.start", h.writtenBy(withFiles(map[string]any{"text": text}, atts), by)); err != nil {
@@ -632,7 +653,7 @@ func (h *hub) startTask(ownerID, agentID, roomID, text, lang string, atts []prot
 	if roomID != "" {
 		context = h.roomContext(ownerID, roomID)
 	}
-	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: text, Context: context, Lang: lang, Attachments: atts, Quiet: quiet}, by))
+	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: cmp.Or(o.agentText, text), Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet}, by))
 	return t.Task, nil
 }
 
@@ -642,6 +663,11 @@ func (h *hub) startTask(ownerID, agentID, roomID, text, lang string, atts []prot
 func (h *hub) SendMessage(ownerID, taskID, text string, quoteID, editID int64, atts []protocol.Attachment, by string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.sendMessage(ownerID, taskID, text, "", quoteID, editID, atts, by)
+}
+
+// sendMessage stores text; the agent gets agentText instead when it is set.
+func (h *hub) sendMessage(ownerID, taskID, text, agentText string, quoteID, editID int64, atts []protocol.Attachment, by string) error {
 	t, err := h.ownedTask(ownerID, taskID)
 	if err != nil {
 		return err
@@ -694,7 +720,7 @@ func (h *hub) SendMessage(ownerID, taskID, text string, quoteID, editID int64, a
 			return err
 		}
 	}
-	h.toAgent(t.AgentID, h.askedBy(protocol.ServerMessage{Type: "user_message", Task: taskID, Text: text, Context: context, Quote: quote, Edit: edit, Attachments: atts}, by))
+	h.toAgent(t.AgentID, h.askedBy(protocol.ServerMessage{Type: "user_message", Task: taskID, Text: cmp.Or(agentText, text), Context: context, Quote: quote, Edit: edit, Attachments: atts}, by))
 	return nil
 }
 

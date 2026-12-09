@@ -30,6 +30,7 @@ var schemaFingerprints = map[int]string{
 	8:  "005b6359551fbfcd", // room_reports, blocks, owners.terms_*, rooms.filter_off, room_messages.removed_at
 	9:  "a60e6b9221913349", // list_prefs.group_pos
 	10: "ae0e530eb3262b76", // ui_layouts.pick_hidden
+	11: "c306c3a58cb91230", // screen_tasks
 }
 
 func schemaFingerprint() string {
@@ -55,6 +56,7 @@ func TestSchemaVersionFollowsDefinitions(t *testing.T) {
 var dataFixFingerprints = map[int]string{
 	9:  "ae6316d61e0454f2",
 	10: "ae6316d61e0454f2",
+	11: "ae6316d61e0454f2",
 }
 
 var dataFixFuncs = []string{"migrate", "migrateUploadsUsed", "uniqueRuns", "scanStrings", "DefaultAvatar"}

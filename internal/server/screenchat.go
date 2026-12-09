@@ -1,0 +1,130 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/kyeotapp/kyeot/internal/protocol"
+)
+
+// ScreenChat is the hidden conversation tied to one agent screen: the app opens it over the tab to change that screen.
+type ScreenChat struct {
+	Screen string        `json:"screen"`
+	Task   protocol.Task `json:"task"`
+}
+
+// ScreenChats lists the agent's screen conversations.
+func (h *hub) ScreenChats(ownerID, agentID string) ([]ScreenChat, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.store.AgentOwnedBy(agentID, ownerID) {
+		return nil, reject(http.StatusNotFound, "agent not found")
+	}
+	rows, err := h.store.ScreenTasks(ownerID, agentID)
+	if err != nil {
+		return nil, err
+	}
+	out := []ScreenChat{}
+	for _, r := range rows {
+		t, err := h.store.Task(r.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ScreenChat{Screen: r.ScreenID, Task: t.Task})
+	}
+	return out, nil
+}
+
+// SendScreenChat sends text in the screen's conversation. The first send starts it, hidden and tied to the screen,
+// with a note telling the agent which screen to change. Later sends continue the same task (same agent session).
+// about is the screen's own request from the entry the person pressed (a button's say); it goes to the agent with this text.
+// The note and about go only to the agent, in its text, so any agent reads them; the conversation keeps the person's words.
+func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang string) (protocol.Task, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.store.AgentOwnedBy(agentID, ownerID) {
+		return protocol.Task{}, reject(http.StatusNotFound, "agent not found")
+	}
+	if text == "" {
+		return protocol.Task{}, reject(http.StatusBadRequest, "text is required")
+	}
+	screens, err := h.store.Screens(agentID)
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	var title string
+	found := false
+	for _, s := range screens {
+		if s.ID == screenID {
+			found = true
+			var spec struct {
+				Title string `json:"title"`
+			}
+			json.Unmarshal(s.Spec, &spec)
+			title = spec.Title
+		}
+	}
+	if !found {
+		return protocol.Task{}, reject(http.StatusNotFound, "없는 화면 "+screenID)
+	}
+	if len([]rune(about)) > maxScreenChatAbout {
+		return protocol.Task{}, reject(http.StatusBadRequest, fmt.Sprintf("about: %d characters max", maxScreenChatAbout))
+	}
+	if id := h.store.ScreenTaskOf(ownerID, agentID, screenID); id != "" {
+		if err := h.sendMessage(ownerID, id, text, screenChatText("", about, text, lang), 0, 0, nil, ""); err != nil {
+			return protocol.Task{}, err
+		}
+		t, err := h.store.Task(id)
+		return t.Task, err
+	}
+	agentText := screenChatText(screenChatNote(title, screenID, lang), about, text, lang)
+	return h.startTaskLocked(ownerID, agentID, text, lang, nil, startOpts{hidden: true, screen: screenID, agentText: agentText})
+}
+
+const maxScreenChatAbout = 4000
+
+// screenChatText is what the agent reads: the note, the screen's request, then the person's words. Just text when both are empty.
+func screenChatText(note, about, text, lang string) string {
+	if note == "" && about == "" {
+		return ""
+	}
+	head := []string{}
+	if note != "" {
+		head = append(head, note)
+	}
+	if about != "" {
+		if lang == "en" {
+			head = append(head, "Request from the screen: "+about)
+		} else {
+			head = append(head, "화면의 부탁: "+about)
+		}
+	}
+	said := "사용자의 말:"
+	if lang == "en" {
+		said = "The person says:"
+	}
+	return strings.Join(head, "\n\n") + "\n\n" + said + "\n" + text
+}
+
+// screenChatNote tells the agent the conversation is about one screen. The agent contract does not change: it may just answer.
+func screenChatNote(title, id, lang string) string {
+	if lang == "en" {
+		return fmt.Sprintf("This conversation is about the screen %q (id %s) in the person's app. They want to change that screen: update the same screen (keep id %s) as they ask, then say briefly what changed.", title, id, id)
+	}
+	return fmt.Sprintf("이 대화는 사용자 앱의 「%s」 화면(id %s)을 고치는 대화예요. 사용자가 말하는 대로 같은 화면(id %s 그대로)을 고치고, 무엇을 바꿨는지 짧게 알려 주세요.", title, id, id)
+}
+
+// dropScreenChat deletes the screen's conversation with the screen. An open one is cancelled at the agent first.
+func (h *hub) dropScreenChat(ownerID, agentID, screenID string) error {
+	id := h.store.ScreenTaskOf(ownerID, agentID, screenID)
+	if id == "" {
+		return nil
+	}
+	if t, err := h.store.Task(id); err == nil && !protocol.TaskFinished(t.State) {
+		h.toAgent(agentID, protocol.ServerMessage{Type: "cancel", Task: id})
+	}
+	_, err := h.store.DeleteScreenTask(ownerID, agentID, screenID)
+	return err
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/store"
 	"github.com/kyeotapp/kyeot/internal/uicatalog"
@@ -34,6 +35,30 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "note": note})
 		return nil
+	}))
+
+	m.HandleFunc("GET /api/agents/{id}/ui/chats", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		chats, err := s.hub.ScreenChats(owner, r.PathValue("id"))
+		if err == nil {
+			writeJSON(w, http.StatusOK, chats)
+		}
+		return err
+	}))
+
+	m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/chat", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Text  string `json:"text"`
+			About string `json:"about"`
+			Lang  string `json:"lang"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&b) != nil {
+			return reject(http.StatusBadRequest, "invalid json")
+		}
+		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang)
+		if err == nil {
+			writeJSON(w, http.StatusOK, task)
+		}
+		return err
 	}))
 
 	m.HandleFunc("DELETE /api/agents/{id}/ui/screens/{sid}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
