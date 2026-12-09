@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -85,9 +84,6 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 			block.Index, block.part = uicatalog.StoredIndex(stored, parts, block.Index)
 		}
 	}
-	if len(h.fences[agentID]) > 0 { // a new request: its writes are wanted
-		h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return f.screen == screenID })
-	}
 	if draft {
 		if err := h.store.StartDraft(ownerID, agentID, screenID); err != nil {
 			return protocol.Task{}, err
@@ -99,11 +95,16 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 		if err := h.sendMessage(ownerID, id, text, screenChatText("", about, block.line(lang), text, lang), 0, 0, nil, ""); err != nil {
 			return protocol.Task{}, err
 		}
+		delete(h.fences, agentID) // the person is talking to this agent again: its writes are wanted, on any screen
 		t, err := h.store.Task(id)
 		return t.Task, err
 	}
 	agentText := screenChatText(screenChatNote(title, screenID, lang, draft), about, block.line(lang), text, lang)
-	return h.startTaskLocked(ownerID, agentID, text, lang, nil, startOpts{hidden: true, screen: screenID, agentText: agentText})
+	t, err := h.startTaskLocked(ownerID, agentID, text, lang, nil, startOpts{hidden: true, screen: screenID, agentText: agentText})
+	if err == nil {
+		delete(h.fences, agentID)
+	}
+	return t, err
 }
 
 const maxScreenChatAbout = 4000

@@ -427,8 +427,8 @@ func TestDraftAcrossTheBridgeSwitchingRuns(t *testing.T) {
 	}
 }
 
-// After a stop a write naming a task is held only when it is the stopped task's, even with an approval waiting in another task;
-// a write without a task to a bundle the draft did not hold (a routine's) goes through.
+// After a stop the fence holds the stopped screen and what it reads, even with an approval waiting in another task;
+// another task's write and a write to a bundle the screen does not read go through.
 func TestDraftFenceIsTheStoppedTasks(t *testing.T) {
 	r := newDraftRig(t)
 	task := draftSend(t, r.h, r.id, "add reading", true)
@@ -446,9 +446,12 @@ func TestDraftFenceIsTheStoppedTasks(t *testing.T) {
 		t.Fatalf("with another task waiting, the stopped task's write is still refused: %+v", ack)
 	}
 	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Task: other.ID, Name: "other", Data: json.RawMessage(`{"v":1}`)}), true)
-	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":7}`)}), true)
-	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":7}` {
-		t.Fatalf("a write without a task goes through: %+v", u)
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":7}`)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a write without a task to a bundle the stopped screen reads is refused: %+v", ack)
+	}
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "weather", Data: json.RawMessage(`{"t":1}`)}), true)
+	if u := uiOf(t, r.h, r.id); string(u.Data["weather"].Value) != `{"t":1}` || string(u.Data["habits"].Value) != `{"streak":3}` {
+		t.Fatalf("a write without a task to a bundle the screen does not read goes through: %+v", u)
 	}
 }
 

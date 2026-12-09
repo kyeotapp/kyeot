@@ -265,36 +265,7 @@ func writeUI(w http.ResponseWriter, status int, res uiResult) {
 }
 
 // uiAck sends ui.put/remove/layout and data.put/remove and relays ui.ack over HTTP. A rejection is 400 with the deck's reason.
-// writeTask is the task a ui.* or data.* write from Hermes belongs to when there is only one it can be: one run going
-// or stopped in the last 15 seconds, and no routine running. Otherwise empty, and the server decides without it.
-func (b *Bridge) writeTask() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if len(b.running) > 0 {
-		return ""
-	}
-	seen := map[string]bool{}
-	for t := range b.runs {
-		seen[t] = true
-	}
-	for t, at := range b.stopped {
-		if time.Since(at) > 15*time.Second {
-			delete(b.stopped, t)
-			continue
-		}
-		seen[t] = true
-	}
-	if len(seen) != 1 {
-		return ""
-	}
-	for t := range seen {
-		return t
-	}
-	return ""
-}
-
 func (b *Bridge) uiAck(w http.ResponseWriter, msg protocol.AgentMessage, id string) {
-	msg.Task = b.writeTask()
 	reply, status, reason := b.uiRequest(msg, "ui.ack", id)
 	if status != http.StatusOK {
 		writeUI(w, status, uiResult{Reason: reason})

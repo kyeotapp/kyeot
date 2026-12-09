@@ -90,7 +90,6 @@ type Bridge struct {
 	sent     map[string]bool                        // routine results already sent
 	workers  map[string]chan protocol.ServerMessage // per-task processing order
 	running  map[string]bool                        // routines running now
-	stopped  map[string]time.Time                   // task id → when the deck cancelled it; a write may still be on its way
 	ended    map[string]time.Time                   // tasks whose run just ended, so an approval answer arriving in that gap is not mistaken for a restart
 
 	uiMu        sync.Mutex                  // one local-address request at a time
@@ -501,10 +500,6 @@ func (b *Bridge) handle(ctx context.Context, msg protocol.ServerMessage) {
 	case "cancel":
 		b.mu.Lock()
 		r := b.runs[msg.Task]
-		if b.stopped == nil {
-			b.stopped = map[string]time.Time{}
-		}
-		b.stopped[msg.Task] = time.Now()
 		b.mu.Unlock()
 		if r != nil {
 			b.denyPending(ctx, msg.Task, r)
