@@ -292,6 +292,13 @@ func (a *Agent) editScreen(send func(protocol.AgentMessage), msg protocol.Server
 	}
 	line, ok := quoted(said)
 	id, tied := a.screens.Load(msg.Task)
+	if ok && tied && strings.Contains(said, "항목 넣어 줘") { // a tab edit that changes a bundle instead of the screen
+		v, _ := json.Marshal(map[string]any{"items": []map[string]string{{"title": line}}})
+		send(protocol.AgentMessage{Type: "data.put", Name: "habit", Data: v})
+		send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "「" + line + "」 항목을 넣었어요"})
+		send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
+		return true
+	}
 	if !ok || !tied || !strings.Contains(said, "줄 넣어 줘") {
 		return false
 	}

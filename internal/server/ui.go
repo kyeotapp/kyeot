@@ -66,6 +66,12 @@ func (h *hub) ui(agentID string) (uiState, error) {
 		return uiState{}, err
 	}
 	h.withSensors(agentID, data)
+	for name, task := range h.dataBy[agentID] {
+		if row, ok := data[name]; ok && !row.Sensor {
+			row.Task = task
+			data[name] = row
+		}
+	}
 	parts, err := h.store.Parts(agentID)
 	if err != nil {
 		return uiState{}, err
@@ -594,9 +600,12 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		id, err = msg.ID, h.removePart(a.OwnerID, a.ID, msg.ID)
 	case "data.put":
 		id = msg.Name
-		note, err = h.putData(a.OwnerID, a.ID, msg.Name, msg.Data)
+		if note, err = h.putData(a.OwnerID, a.ID, msg.Name, msg.Data); err == nil {
+			h.noteDataWriter(a.ID, msg.Name)
+		}
 	case "data.remove":
 		id, err = msg.Name, h.removeData(a.OwnerID, a.ID, msg.Name)
+		h.setDataWriter(a.ID, msg.Name, "")
 	}
 	ok := err == nil
 	ack := protocol.ServerMessage{Type: "ui.ack", ID: id, OK: &ok, Reason: note, Req: msg.Req, UI: body}
@@ -750,13 +759,39 @@ func (h *hub) PutData(ownerID, agentID, name string, raw []byte) error {
 		if have[name].Sensor {
 			return reject(http.StatusBadRequest, "a server sensor bundle cannot be put")
 		}
-		_, err = h.putData(ownerID, agentID, name, raw)
+		if _, err = h.putData(ownerID, agentID, name, raw); err == nil {
+			h.setDataWriter(agentID, name, "")
+		}
 		return err
 	})
 }
 
+// noteDataWriter records the screen chat task behind an agent's data.put: the agent's only open task, when it is a screen chat. A routine running beside that chat without a task of its own still looks like the chat. Caller holds h.mu.
+func (h *hub) noteDataWriter(agentID, name string) {
+	open, err := h.store.OpenTasks(agentID)
+	task := ""
+	if err == nil && len(open) == 1 && h.store.ScreenOfTask(open[0].ID) != "" {
+		task = open[0].ID
+	}
+	h.setDataWriter(agentID, name, task)
+}
+
+func (h *hub) setDataWriter(agentID, name, task string) {
+	if task == "" {
+		delete(h.dataBy[agentID], name)
+		return
+	}
+	if h.dataBy == nil {
+		h.dataBy = map[string]map[string]string{}
+	}
+	if h.dataBy[agentID] == nil {
+		h.dataBy[agentID] = map[string]string{}
+	}
+	h.dataBy[agentID][name] = task
+}
+
 func (h *hub) RemoveData(ownerID, agentID, name string) error {
-	return h.ownedUI(ownerID, agentID, func() error { return h.removeData(ownerID, agentID, name) })
+	return h.ownedUI(ownerID, agentID, func() error { h.setDataWriter(agentID, name, ""); return h.removeData(ownerID, agentID, name) })
 }
 
 func (h *hub) ScreenVersions(ownerID, agentID, screenID string) (rows []store.ScreenRow, err error) {

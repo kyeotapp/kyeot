@@ -61,7 +61,8 @@ type hub struct {
 	sensorSeq     map[string]int // upload count per bundle. Basis for a refresh request waiting on a new bundle
 	sensorPub     chan struct{}  // closed and recreated each time a server sensor bundle arrives
 	sensorWait    time.Duration
-	sensorStop    <-chan struct{} // closed when the server closes. Ends refresh waits
+	dataBy        map[string]map[string]string // agent → bundle → screen chat task that last put it. Memory only: unknown after a restart
+	sensorStop    <-chan struct{}              // closed when the server closes. Ends refresh waits
 
 	modelChecks map[string]*modelCheck
 

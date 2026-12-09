@@ -375,6 +375,9 @@ func StoredIndex(raw []byte, parts map[string]Part, drawn int) (int, string) {
 	if json.Unmarshal(raw, &top) != nil || len(Uses(raw)) == 0 {
 		return drawn, ""
 	}
+	if _, _, err := Expand(raw, parts); err != nil {
+		return drawn, "" // the app got the stored spec as is
+	}
 	n := 0
 	for i, b := range top.Blocks {
 		var x struct {

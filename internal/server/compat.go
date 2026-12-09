@@ -63,5 +63,6 @@ var Features = []string{
 	"ui.chartEmptyText",    // emptyText on spark, line and area (the line shown while the value or every series is still empty), spark label and unit from {$data}, the metric tracker template. Older apps show — and the no-data line
 	"ui.chatBlock",         // POST /api/agents/{id}/ui/screens/{sid}/chat takes block {index, type, label}: the block the person picked on the screen, told to the agent with the text. Older servers drop it
 	"ui.dataPut",           // PUT /api/agents/{id}/ui/data/{name} (body is the bundle value, 204): the owner puts a bundle back, same checks as data.put. With screen revert it lets the app undo a tab edit
+	"ui.dataTask",          // a bundle in ui data carries task: the screen chat task that last put it (the agent's only open task then). The app undoes only those. Not kept across restarts
 	"uploads.delete",       // DELETE /api/uploads/{id}: the uploader drops an attachment not yet sent (204, 404 if sent, gone or not theirs). Frees the unsent quota at once
 }
