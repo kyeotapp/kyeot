@@ -442,3 +442,36 @@ func kindOf(v any) string {
 		return "객체다"
 	}
 }
+
+// BundlesRead names the bundles a screen spec reads: its {"$data"} paths, hideWhenData, hideWhenFilled and showWhenFilled. deck is left out.
+func BundlesRead(raw json.RawMessage) map[string]bool {
+	out := map[string]bool{}
+	add := func(path string) {
+		if name, _, _ := strings.Cut(path, "."); name != "" && name != "deck" {
+			out[name] = true
+		}
+	}
+	for _, p := range dataRefs(raw) {
+		add(p)
+	}
+	var v any
+	json.Unmarshal(raw, &v)
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case map[string]any:
+			for k, y := range t {
+				if s, ok := y.(string); ok && (k == "hideWhenData" || k == "hideWhenFilled" || k == "showWhenFilled") {
+					add(s)
+				}
+				walk(y)
+			}
+		case []any:
+			for _, y := range t {
+				walk(y)
+			}
+		}
+	}
+	walk(v)
+	return out
+}

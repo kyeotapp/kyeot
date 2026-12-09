@@ -62,7 +62,6 @@ var Features = []string{
 	"ui.hideWhenFilled",    // block props hideWhenFilled and showWhenFilled (a data path), button sentText. Older servers drop them, older apps ignore them
 	"ui.chartEmptyText",    // emptyText on spark, line and area (the line shown while the value or every series is still empty), spark label and unit from {$data}, the metric tracker template. Older apps show — and the no-data line
 	"ui.chatBlock",         // POST /api/agents/{id}/ui/screens/{sid}/chat takes block {index, type, label}: the block the person picked on the screen, told to the agent with the text. Older servers drop it
-	"ui.dataPut",           // PUT /api/agents/{id}/ui/data/{name} (body is the bundle value, 204): the owner puts a bundle back, same checks as data.put. With screen revert it lets the app undo a tab edit
-	"ui.dataTask",          // a bundle in ui data carries task: the screen chat task that last put it (the agent's only open task then). The app undoes only those. Not kept across restarts
+	"ui.chatDraft",         // chat takes draft: true; then what the agent writes for that screen (its put, revert and the bundles it reads) waits in a draft, shown in ui drafts, until POST …/screens/{sid}/draft/save or …/draft/discard ({stop} cancels the chat first). Older servers save at once
 	"uploads.delete",       // DELETE /api/uploads/{id}: the uploader drops an attachment not yet sent (204, 404 if sent, gone or not theirs). Frees the unsent quota at once
 }

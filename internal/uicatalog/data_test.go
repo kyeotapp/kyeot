@@ -240,3 +240,10 @@ func TestProgressLabelFromData(t *testing.T) {
 		t.Errorf("shown progress past the list end did not warn: %q", w)
 	}
 }
+
+func TestBundlesRead(t *testing.T) {
+	got := BundlesRead(json.RawMessage(`{"blocks":[{"type":"stat","value":{"$data":"habits.streak"}},{"type":"list","items":{"$data":"deck.tasks"}},{"type":"text","text":"x","hideWhenData":"gate"},{"type":"button","label":"a","showWhenFilled":"reading.rules"}]}`))
+	if len(got) != 3 || !got["habits"] || !got["gate"] || !got["reading"] {
+		t.Fatalf("bundles: %v", got)
+	}
+}

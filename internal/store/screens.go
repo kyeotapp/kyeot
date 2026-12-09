@@ -174,7 +174,6 @@ type DataRow struct {
 	UpdatedAt int64                  `json:"updatedAt"`
 	Warnings  []protocol.DataWarning `json:"warnings,omitempty"`
 	Sensor    bool                   `json:"sensor,omitempty"` // measured by the server, not the agent's
-	Task      string                 `json:"task,omitempty"`   // the screen chat task that last put it (ui.dataTask), not stored
 }
 
 // PutData replaces the whole bundle. Warnings are replaced too (cleared if none).

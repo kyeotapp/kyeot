@@ -1,0 +1,415 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/uicatalog"
+)
+
+// A tab edit that asked for a draft (ui.chatDraft) keeps what its agent writes out of the saved screen until the person saves.
+// While the screen's chat is open, the agent's put of that screen and of the bundles it reads land in the draft;
+// everyone else (the tab itself, other devices, other agents) keeps reading the saved values. The methods expect h.mu.
+
+// draftFenceFor is how long writes from an edit the person stopped are refused, so a late write does not land live.
+const draftFenceFor = 15 * time.Second
+
+type draftFence struct {
+	screen  string
+	bundles map[string]bool
+	until   time.Time
+}
+
+// DraftView is a draft as the owner's app gets it in ui.drafts: the spec expanded like screens, and bundles by name (null when removed).
+type DraftView struct {
+	Spec      json.RawMessage           `json:"spec,omitempty"`
+	Data      map[string]*store.DataRow `json:"data"`
+	UpdatedAt int64                     `json:"updatedAt"`
+}
+
+func removedValue(v json.RawMessage) bool { return v == nil || string(v) == "null" }
+
+// openDraft is the screen's draft when its chat is open, so an agent write to it belongs to the edit.
+func (h *hub) openDraft(ownerID, agentID, screenID string) (store.Draft, bool) {
+	d, ok, err := h.store.DraftOf(agentID, screenID)
+	if err != nil || !ok {
+		return store.Draft{}, false
+	}
+	id := h.store.ScreenTaskOf(ownerID, agentID, screenID)
+	if id == "" {
+		return store.Draft{}, false
+	}
+	t, err := h.store.Task(id)
+	if err != nil || protocol.TaskFinished(t.State) {
+		return store.Draft{}, false
+	}
+	return d, true
+}
+
+// draftReads is every bundle the edit is about: those the saved and the draft screen read, and those already in the draft.
+func (h *hub) draftReads(agentID string, d store.Draft) map[string]bool {
+	parts, _ := h.parts(agentID)
+	out := map[string]bool{}
+	if screens, err := h.store.Screens(agentID); err == nil {
+		if i := slices.IndexFunc(screens, func(r store.ScreenRow) bool { return r.ID == d.ScreenID }); i >= 0 {
+			maps.Copy(out, uicatalog.BundlesRead(uicatalog.ExpandStored(screens[i].Spec, parts)))
+		}
+	}
+	if d.Spec != nil {
+		maps.Copy(out, uicatalog.BundlesRead(uicatalog.ExpandStored(d.Spec, parts)))
+	}
+	for name := range d.Data {
+		out[name] = true
+	}
+	return out
+}
+
+// draftForData is the open draft a bundle write belongs to: the first whose screen reads the bundle.
+func (h *hub) draftForData(ownerID, agentID, name string) (store.Draft, bool) {
+	drafts, err := h.store.Drafts(agentID)
+	if err != nil {
+		return store.Draft{}, false
+	}
+	for _, d := range drafts {
+		if open, ok := h.openDraft(ownerID, agentID, d.ScreenID); ok && h.draftReads(agentID, open)[name] {
+			return open, true
+		}
+	}
+	return store.Draft{}, false
+}
+
+// fenced refuses a write that a stopped edit would have taken: its screen, or a bundle it read.
+func (h *hub) fenced(agentID, screenID, bundle string) error {
+	if len(h.fences[agentID]) == 0 {
+		return nil
+	}
+	now := time.Now()
+	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
+	for _, f := range h.fences[agentID] {
+		if (screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle]) {
+			return reject(http.StatusConflict, "the person stopped editing the screen "+f.screen+"; this write is dropped")
+		}
+	}
+	return nil
+}
+
+// agentPutScreen is an agent's ui.put: into the draft while the screen's edit is open, otherwise saved.
+func (h *hub) agentPutScreen(ownerID, agentID string, raw []byte, place string) (string, string, error) {
+	var head struct {
+		ID string `json:"id"`
+	}
+	json.Unmarshal(raw, &head)
+	if err := h.fenced(agentID, head.ID, ""); err != nil {
+		return head.ID, "", err
+	}
+	if d, ok := h.openDraft(ownerID, agentID, head.ID); ok {
+		note, err := h.draftPutScreen(ownerID, agentID, d, raw, place)
+		return head.ID, note, err
+	}
+	return h.putScreen(ownerID, agentID, raw, place)
+}
+
+func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {
+	if place != "" && !slices.Contains(protocol.Places, any(place)) {
+		return "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+	}
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return "", err
+	}
+	exp, _, err := uicatalog.Expand(raw, parts)
+	if err != nil {
+		return "", reject(http.StatusBadRequest, err.Error())
+	}
+	raw, iconNote := uicatalog.FitIcon(raw)
+	var spec bytes.Buffer
+	if err := json.Compact(&spec, raw); err != nil {
+		return "", reject(http.StatusBadRequest, "invalid json")
+	}
+	if err := h.store.SetDraftSpec(agentID, d.ScreenID, spec.Bytes()); err != nil {
+		return "", err
+	}
+	d.Spec = spec.Bytes()
+	notes := append([]string{iconNote}, uicatalog.Warnings(exp)...)
+	if place != "" {
+		notes = append(notes, "place is kept as it is while the person edits this screen")
+	}
+	screens := h.draftScreens(agentID, d)
+	data, _ := h.draftData(agentID, d)
+	for _, name := range slices.Sorted(maps.Keys(data)) {
+		n, _ := splitWarnings(screens.DataWarnings(name, data[name].Value))
+		notes = append(notes, slices.DeleteFunc(n, func(s string) bool { return !strings.HasPrefix(s, d.ScreenID+" 탭: ") })...)
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / "), nil
+}
+
+// draftScreens is the agent's screens, parts expanded, with the edited one as the draft has it.
+func (h *hub) draftScreens(agentID string, d store.Draft) uicatalog.Screens {
+	screens, err := h.store.Screens(agentID)
+	if err != nil {
+		return nil
+	}
+	parts, _ := h.parts(agentID)
+	specs := make([]json.RawMessage, len(screens))
+	for i, s := range screens {
+		if s.ID == d.ScreenID && d.Spec != nil {
+			s.Spec = d.Spec
+		}
+		specs[i] = uicatalog.ExpandStored(s.Spec, parts)
+	}
+	return uicatalog.ParseScreens(specs)
+}
+
+// draftData is the saved bundles with the draft's on top; a bundle the draft removed is gone.
+func (h *hub) draftData(agentID string, d store.Draft) (map[string]store.DataRow, error) {
+	data, err := h.store.Data(agentID)
+	if err != nil {
+		return nil, err
+	}
+	for name, v := range d.Data {
+		if removedValue(v) {
+			delete(data, name)
+		} else {
+			data[name] = store.DataRow{Value: v, UpdatedAt: d.UpdatedAt}
+		}
+	}
+	return data, nil
+}
+
+// agentPutData is an agent's data.put: into the open draft whose screen reads the bundle, otherwise saved.
+func (h *hub) agentPutData(ownerID, agentID, name string, raw json.RawMessage) (string, error) {
+	if err := h.fenced(agentID, "", name); err != nil {
+		return "", err
+	}
+	d, ok := h.draftForData(ownerID, agentID, name)
+	if !ok {
+		return h.putData(ownerID, agentID, name, raw)
+	}
+	switch {
+	case name == "deck":
+		return "", reject(http.StatusBadRequest, "deck 은 덱 값 이름이라 묶음 이름으로 쓸 수 없다")
+	case !uicatalog.ValidBundleName(name):
+		return "", reject(http.StatusBadRequest, "묶음 이름은 소문자, 숫자, - 로 32자 이하")
+	}
+	var value bytes.Buffer
+	if err := json.Compact(&value, raw); err != nil {
+		return "", reject(http.StatusBadRequest, "invalid json")
+	}
+	if value.Len() > uicatalog.MaxDataBytes() {
+		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBytes())+"바이트까지")
+	}
+	have, err := h.draftData(agentID, d)
+	if err != nil {
+		return "", err
+	}
+	if _, ok := have[name]; !ok && len(have) >= uicatalog.MaxDataBundles() {
+		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
+	}
+	if err := h.store.SetDraftData(agentID, d.ScreenID, name, value.Bytes()); err != nil {
+		return "", err
+	}
+	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, value.Bytes()))
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return strings.Join(notes, " / "), nil
+}
+
+// agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
+func (h *hub) agentRemoveData(ownerID, agentID, name string) error {
+	if err := h.fenced(agentID, "", name); err != nil {
+		return err
+	}
+	d, ok := h.draftForData(ownerID, agentID, name)
+	if !ok {
+		return h.removeData(ownerID, agentID, name)
+	}
+	have, err := h.draftData(agentID, d)
+	if err != nil {
+		return err
+	}
+	if _, ok := have[name]; !ok {
+		return reject(http.StatusNotFound, "없는 묶음 "+name)
+	}
+	if err := h.store.SetDraftData(agentID, d.ScreenID, name, nil); err != nil {
+		return err
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return nil
+}
+
+// agentRemoveScreen refuses to remove a screen the person is editing; the person removes it from the tab menu.
+func (h *hub) agentRemoveScreen(ownerID, agentID, screenID string) error {
+	if err := h.fenced(agentID, screenID, ""); err != nil {
+		return err
+	}
+	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
+		return reject(http.StatusConflict, "the person is editing the screen "+screenID+"; it cannot be removed now")
+	}
+	return h.removeScreen(ownerID, agentID, screenID)
+}
+
+// withOpenDrafts shows an agent its open drafts in ui.list, so it edits on top of what it already changed.
+func (h *hub) withOpenDrafts(ownerID, agentID string, state *uiState) {
+	drafts, err := h.store.Drafts(agentID)
+	if err != nil {
+		return
+	}
+	for _, d := range drafts {
+		if _, ok := h.openDraft(ownerID, agentID, d.ScreenID); !ok {
+			continue
+		}
+		if i := slices.IndexFunc(state.Screens, func(r store.ScreenRow) bool { return r.ID == d.ScreenID }); i >= 0 && d.Spec != nil {
+			state.Screens = slices.Clone(state.Screens)
+			state.Screens[i].Spec = d.Spec
+		}
+		for name, v := range d.Data {
+			if removedValue(v) {
+				delete(state.Data, name)
+			} else {
+				state.Data[name] = store.DataRow{Value: v, UpdatedAt: d.UpdatedAt}
+			}
+		}
+	}
+}
+
+// draftViews is the owner's drafts for the app, specs expanded.
+func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
+	drafts, err := h.store.Drafts(agentID)
+	if err != nil || len(drafts) == 0 {
+		return nil, err
+	}
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]DraftView, len(drafts))
+	for _, d := range drafts {
+		v := DraftView{Data: map[string]*store.DataRow{}, UpdatedAt: d.UpdatedAt}
+		if d.Spec != nil {
+			v.Spec = uicatalog.ExpandStored(d.Spec, parts)
+		}
+		for name, raw := range d.Data {
+			if removedValue(raw) {
+				v.Data[name] = nil
+			} else {
+				v.Data[name] = &store.DataRow{Value: raw, UpdatedAt: d.UpdatedAt}
+			}
+		}
+		out[d.ScreenID] = v
+	}
+	return out, nil
+}
+
+// stopDraft cancels the screen's open chat and fences off its late writes.
+func (h *hub) stopDraft(ownerID, agentID string, d store.Draft) error {
+	h.fences[agentID] = append(h.fences[agentID], draftFence{screen: d.ScreenID, bundles: h.draftReads(agentID, d), until: time.Now().Add(draftFenceFor)})
+	id := h.store.ScreenTaskOf(ownerID, agentID, d.ScreenID)
+	if id == "" {
+		return nil
+	}
+	if t, err := h.store.Task(id); err != nil || protocol.TaskFinished(t.State) {
+		return nil
+	}
+	return h.cancelTask(ownerID, agentID, id)
+}
+
+// SaveDraft applies the screen's draft and drops it. With stop, the chat is cancelled first.
+// What the person saves wins: a bundle another writer changed since the edit began is replaced by the draft's.
+func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
+	return h.ownedUI(ownerID, agentID, func() error {
+		d, ok, err := h.store.DraftOf(agentID, screenID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return reject(http.StatusNotFound, "no draft for "+screenID)
+		}
+		if stop {
+			if err := h.stopDraft(ownerID, agentID, d); err != nil {
+				return err
+			}
+		}
+		screens, err := h.store.Screens(agentID)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(screens, func(r store.ScreenRow) bool { return r.ID == screenID })
+		if i < 0 {
+			h.store.DropDraft(agentID, screenID)
+			return reject(http.StatusNotFound, "없는 화면 "+screenID)
+		}
+		parts, err := h.parts(agentID)
+		if err != nil {
+			return err
+		}
+		if d.Spec != nil {
+			if _, _, err := uicatalog.Expand(d.Spec, parts); err != nil {
+				return reject(http.StatusConflict, "the draft no longer expands: "+err.Error())
+			}
+		}
+		after, err := h.draftData(agentID, d)
+		if err != nil {
+			return err
+		}
+		if len(after) > uicatalog.MaxDataBundles() {
+			return reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
+		}
+		if d.Spec != nil && !bytes.Equal(d.Spec, screens[i].Spec) {
+			if _, err := h.store.PutScreen(agentID, screenID, d.Spec); err != nil {
+				return err
+			}
+		}
+		have, err := h.store.Data(agentID)
+		if err != nil {
+			return err
+		}
+		for _, name := range slices.Sorted(maps.Keys(d.Data)) {
+			v := d.Data[name]
+			if removedValue(v) {
+				if _, ok := have[name]; ok {
+					if err := h.store.RemoveData(agentID, name); err != nil {
+						return err
+					}
+				}
+				continue
+			}
+			if err := h.store.PutData(agentID, name, v, nil); err != nil {
+				return err
+			}
+		}
+		h.recheckData(agentID)
+		if err := h.store.DropDraft(agentID, screenID); err != nil {
+			return err
+		}
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+		return nil
+	})
+}
+
+// DiscardDraft drops the screen's draft. With stop, the chat is cancelled first. Without a draft it does nothing.
+func (h *hub) DiscardDraft(ownerID, agentID, screenID string, stop bool) error {
+	return h.ownedUI(ownerID, agentID, func() error {
+		d, ok, err := h.store.DraftOf(agentID, screenID)
+		if err != nil || !ok {
+			return err
+		}
+		if stop {
+			if err := h.stopDraft(ownerID, agentID, d); err != nil {
+				return err
+			}
+		}
+		if err := h.store.DropDraft(agentID, screenID); err != nil {
+			return err
+		}
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+		return nil
+	})
+}

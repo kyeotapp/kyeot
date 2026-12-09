@@ -122,6 +122,7 @@ var purgeAgent = []string{
 	`DELETE FROM ui_parts WHERE agent_id = ?1`,
 	`DELETE FROM ui_layouts WHERE agent_id = ?1`,
 	`DELETE FROM ui_data WHERE agent_id = ?1`,
+	`DELETE FROM ui_drafts WHERE agent_id = ?1`,
 	`DELETE FROM agent_routines WHERE agent_id = ?1`,
 	`DELETE FROM routine_history WHERE agent_id = ?1`,
 	`DELETE FROM agents WHERE id = ?1`,

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -42,7 +43,8 @@ func (h *hub) ScreenChats(ownerID, agentID string) ([]ScreenChat, error) {
 // with a note telling the agent which screen to change. Later sends continue the same task (same agent session).
 // about is the screen's own request from the entry the person pressed (a button's say); it goes to the agent with this text.
 // The note and about go only to the agent, in its text, so any agent reads them; the conversation keeps the person's words.
-func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang string, block *ChatBlock) (protocol.Task, error) {
+// With draft (ui.chatDraft) what the agent changes for the screen waits in a draft until the person saves it.
+func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang string, block *ChatBlock, draft bool) (protocol.Task, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.store.AgentOwnedBy(agentID, ownerID) {
@@ -81,6 +83,14 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 	if block != nil {
 		if parts, err := h.parts(agentID); err == nil {
 			block.Index, block.part = uicatalog.StoredIndex(stored, parts, block.Index)
+		}
+	}
+	if len(h.fences[agentID]) > 0 { // a new request: its writes are wanted
+		h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return f.screen == screenID })
+	}
+	if draft {
+		if err := h.store.StartDraft(ownerID, agentID, screenID); err != nil {
+			return protocol.Task{}, err
 		}
 	}
 	if id := h.store.ScreenTaskOf(ownerID, agentID, screenID); id != "" {

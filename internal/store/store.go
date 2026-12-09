@@ -21,7 +21,7 @@ import (
 const Owner = "me"
 
 // SchemaVersion is the DB schema number (PRAGMA user_version). Bump by 1 when tables, columns, indexes, or data fixes change.
-const SchemaVersion = 11
+const SchemaVersion = 12
 
 var ErrNotFound = errors.New("not found")
 

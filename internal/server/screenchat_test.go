@@ -16,7 +16,6 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
-	"github.com/kyeotapp/kyeot/internal/store"
 	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
@@ -270,7 +269,9 @@ func TestOrdinaryQuietTaskUnaffectedByScreenChats(t *testing.T) {
 // Files sent into a screen chat (through the API; the app's sheet takes text only) go with it.
 func TestDeletingScreenDeletesItsChatFiles(t *testing.T) {
 	dir := t.TempDir()
-	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath, o.UploadDir = filepath.Join(dir, "k.db"), filepath.Join(dir, "uploads") })
+	h := decktest.NewWith(t, func(o *server.Options) {
+		o.DBPath, o.UploadDir = filepath.Join(dir, "k.db"), filepath.Join(dir, "uploads")
+	})
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)
 	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
@@ -293,30 +294,6 @@ func TestDeletingScreenDeletesItsChatFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("the chat's file goes with the screen: %v", err)
-	}
-}
-
-func TestOwnerPutsBundleBack(t *testing.T) {
-	h := decktest.New(t)
-	a := h.CreateAgent("A")
-	path := "/api/agents/" + a.Agent.ID + "/ui/data/metrics"
-	if s := h.API("PUT", path, map[string]any{"cards": []int{1, 2}}, nil); s != http.StatusNoContent {
-		t.Fatalf("owner put: %d", s)
-	}
-	var st struct {
-		Data map[string]struct {
-			Value json.RawMessage `json:"value"`
-		} `json:"data"`
-	}
-	h.API("GET", "/api/agents/"+a.Agent.ID+"/ui", nil, &st)
-	if got := string(st.Data["metrics"].Value); got != `{"cards":[1,2]}` {
-		t.Fatalf("the bundle is back: %s", got)
-	}
-	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/deck", map[string]any{}, nil); s != http.StatusBadRequest {
-		t.Fatalf("deck is not a bundle name: %d", s)
-	}
-	if s := h.API("PUT", "/api/agents/nope/ui/data/metrics", map[string]any{}, nil); s != http.StatusNotFound {
-		t.Fatalf("someone else's agent: %d", s)
 	}
 }
 
@@ -348,46 +325,5 @@ func TestScreenChatBlockNamesStoredIndex(t *testing.T) {
 	h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/board/chat", body, nil)
 	if m := readUserMessage(t, conn, task.ID); !strings.Contains(m.Text, "blocks[1]") || !strings.Contains(m.Text, `part "card"`) {
 		t.Fatalf("a block inside a part names the use and the part: %s", m.Text)
-	}
-}
-
-// A bundle put while the agent's only open task is a screen chat carries that task; anything else carries none.
-func TestBundleCarriesScreenChatTask(t *testing.T) {
-	h := decktest.New(t)
-	c := h.ConnectClient()
-	a := h.CreateAgent("A")
-	conn, _ := dialAgent(t, h, a.Token)
-	h.WaitFor(c, "online", decktest.AgentState(a.Agent.ID, protocol.AgentIdle))
-	putHabits(t, h, a.Agent.ID)
-	data := func() map[string]store.DataRow {
-		var ui struct {
-			Data map[string]store.DataRow `json:"data"`
-		}
-		h.API("GET", "/api/agents/"+a.Agent.ID+"/ui", nil, &ui)
-		return ui.Data
-	}
-	put := func(name, v string) {
-		agentSays(t, conn, protocol.AgentMessage{Type: "data.put", Name: name, Data: json.RawMessage(v)})
-		eventually(t, "bundle "+name+" stored", func() bool { return string(data()[name].Value) == v })
-	}
-	put("before", `{"v":1}`)
-	task := chatSend(t, h, a.Agent.ID, "habits", "add water", http.StatusOK)
-	readTaskStart(t, conn, task.ID)
-	put("habit", `{"v":1}`)
-	if got := data(); got["habit"].Task != task.ID || got["before"].Task != "" {
-		t.Fatalf("the chat's put carries its task, an earlier one none: %+v", got)
-	}
-	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/habit", map[string]any{"v": 0}, nil); s != http.StatusNoContent {
-		t.Fatalf("owner put: %d", s)
-	}
-	if data()["habit"].Task != "" {
-		t.Fatal("the owner's put is not the chat's")
-	}
-	var other protocol.Task
-	h.API("POST", "/api/tasks", map[string]any{"agentId": a.Agent.ID, "text": "something else"}, &other)
-	readTaskStart(t, conn, other.ID)
-	put("habit", `{"v":2}`)
-	if data()["habit"].Task != "" {
-		t.Fatal("with two open tasks the writer is unknown")
 	}
 }

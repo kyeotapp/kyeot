@@ -51,11 +51,12 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 			About string     `json:"about"`
 			Lang  string     `json:"lang"`
 			Block *ChatBlock `json:"block"`
+			Draft bool       `json:"draft"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
-		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang, b.Block)
+		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang, b.Block, b.Draft)
 		if err == nil {
 			writeJSON(w, http.StatusOK, task)
 		}
@@ -70,17 +71,25 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		return nil
 	}))
 
-	m.HandleFunc("PUT /api/agents/{id}/ui/data/{name}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
-		raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, int64(uicatalog.MaxDataBytes())+1<<10))
-		if err != nil {
-			return reject(http.StatusBadRequest, "bundle too large")
-		}
-		if err := s.hub.PutData(owner, r.PathValue("id"), r.PathValue("name"), raw); err != nil {
-			return err
-		}
-		w.WriteHeader(http.StatusNoContent)
-		return nil
-	}))
+	for _, act := range []string{"save", "discard"} {
+		m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/draft/"+act, s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+			var b struct {
+				Stop bool `json:"stop"`
+			}
+			if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&b) != nil {
+				return reject(http.StatusBadRequest, "invalid json")
+			}
+			do := s.hub.SaveDraft
+			if act == "discard" {
+				do = s.hub.DiscardDraft
+			}
+			if err := do(owner, r.PathValue("id"), r.PathValue("sid"), b.Stop); err != nil {
+				return err
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return nil
+		}))
+	}
 
 	m.HandleFunc("DELETE /api/agents/{id}/ui/data/{name}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		if err := s.hub.RemoveData(owner, r.PathValue("id"), r.PathValue("name")); err != nil {
