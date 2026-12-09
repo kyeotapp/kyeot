@@ -225,11 +225,11 @@ func TestDraftStopFencesLateWrites(t *testing.T) {
 			break
 		}
 	}
-	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}); ack.OK == nil || *ack.OK {
-		t.Fatalf("a late put after the stop is refused: %+v", ack)
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Task: task.ID, Screen: json.RawMessage(habitsV2)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a late put of the stopped task is refused: %+v", ack)
 	}
-	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":0}`)}); ack.OK == nil || *ack.OK {
-		t.Fatalf("a late bundle put after the stop is refused: %+v", ack)
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Task: task.ID, Name: "habits", Data: json.RawMessage(`{"streak":0}`)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a late bundle put of the stopped task is refused: %+v", ack)
 	}
 	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "other", Data: json.RawMessage(`{"v":1}`)}), true)
 	u := uiOf(t, r.h, r.id)
@@ -243,7 +243,7 @@ func TestDraftStopFencesLateWrites(t *testing.T) {
 	}
 	draftSend(t, r.h, r.id, "add reading again", true)
 	readUserMessage(t, r.conn, task.ID)
-	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Task: task.ID, Screen: json.RawMessage(habitsV2)}), true)
 	if d := uiOf(t, r.h, r.id).Drafts["habits"]; !strings.Contains(string(d.Spec), "Read 20 pages") {
 		t.Fatalf("a new request lifts the fence: %+v", d)
 	}
@@ -328,23 +328,6 @@ func TestDraftLeavesOwnSensorLive(t *testing.T) {
 	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "netwatch", Data: json.RawMessage(`{"state":"slow"}`)}), true)
 }
 
-// Only a turn at work drafts: once the agent answered, or while it waits on an approval, its writes are saved.
-func TestDraftOnlyWhileTheTurnWorks(t *testing.T) {
-	r := newDraftRig(t)
-	task := draftSend(t, r.h, r.id, "add reading", true)
-	readTaskStart(t, r.conn, task.ID)
-	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: task.ID, ID: "ap-1", Question: "Change it?", Options: []string{"Yes", "No"}})
-	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":5}`)}), true)
-	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":5}` || len(u.Drafts["habits"].Data) != 0 {
-		t.Fatalf("waiting on an approval, a write is saved: %+v", u)
-	}
-	agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: task.ID, Text: "done"})
-	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":6}`)}), true)
-	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":6}` {
-		t.Fatalf("after the answer, a write is saved: %+v", u)
-	}
-}
-
 // A turn from an app without drafts is saved at once, even with an earlier draft left on the screen.
 func TestDraftLeftOverDoesNotTakeAnOldAppsTurn(t *testing.T) {
 	r := newDraftRig(t)
@@ -361,22 +344,6 @@ func TestDraftLeftOverDoesNotTakeAnOldAppsTurn(t *testing.T) {
 	if string(u.Drafts["habits"].Data["habits"].Value) != `{"streak":4}` {
 		t.Fatalf("the earlier draft stays as it was: %+v", u.Drafts)
 	}
-}
-
-// The fence after a stop only holds while the agent has no other open task: another task's write goes through.
-func TestDraftFenceSparesAnotherTask(t *testing.T) {
-	r := newDraftRig(t)
-	task := draftSend(t, r.h, r.id, "add reading", true)
-	readTaskStart(t, r.conn, task.ID)
-	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
-		t.Fatalf("stop and discard: %d", s)
-	}
-	var other protocol.Task
-	if s := r.h.API("POST", "/api/tasks", map[string]any{"agentId": r.id, "text": "update my habits"}, &other); s != http.StatusOK && s != http.StatusCreated {
-		t.Fatalf("start: %d", s)
-	}
-	readTaskStart(t, r.conn, other.ID)
-	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":7}`)}), true)
 }
 
 // Discarding with ifEmpty keeps a draft that holds a change.
@@ -398,5 +365,105 @@ func TestDraftDiscardIfEmpty(t *testing.T) {
 	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
 	if s := ifEmpty(); s != http.StatusNoContent || uiOf(t, r.h, r.id).Drafts["habits"].Spec == nil {
 		t.Fatalf("a draft with a change stays: %d", s)
+	}
+}
+
+// The turn ends by the task's state, not by a message: an approval wait or task.end saves at once; an answered approval,
+// a message mid-turn (the bridge's 「다시 골라 주세요」), or a new message after the end drafts again.
+func TestDraftFollowsTheTurnState(t *testing.T) {
+	r := newDraftRig(t)
+	put := func(streak string) { acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":` + streak + `}`)}), true) }
+	drafted := func(streak, why string) {
+		t.Helper()
+		if u := uiOf(t, r.h, r.id); string(u.Drafts["habits"].Data["habits"].Value) != `{"streak":`+streak+`}` || string(u.Data["habits"].Value) == `{"streak":`+streak+`}` {
+			t.Fatalf("%s: drafted, not saved: %+v", why, u)
+		}
+	}
+	saved := func(streak, why string) {
+		t.Helper()
+		if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":`+streak+`}` {
+			t.Fatalf("%s: saved: %+v", why, u)
+		}
+	}
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: task.ID, ID: "ap-1", Question: "Change it?", Options: []string{"Yes", "No"}})
+	put("5")
+	saved("5", "waiting on an approval")
+	if s := r.h.API("POST", "/api/tasks/"+task.ID+"/approvals/ap-1", map[string]string{"choice": "Yes"}, nil); s/100 != 2 {
+		t.Fatalf("answer: %d", s)
+	}
+	put("6")
+	drafted("6", "an answered approval")
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: task.ID, Text: "다시 골라 주세요"})
+	put("7")
+	drafted("7", "after a message mid-turn")
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: task.ID, Result: "done"})
+	put("8")
+	saved("8", "after task.end")
+	draftSend(t, r.h, r.id, "and more", true)
+	readUserMessage(t, r.conn, task.ID)
+	put("9")
+	drafted("9", "a new message after the end")
+}
+
+// The bridge's switch to a new run (Hermes): a new message while an approval waits closes it, the old run's text comes
+// as a message, and the new run's writes still go to the draft.
+func TestDraftAcrossTheBridgeSwitchingRuns(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: task.ID, ID: "ap-1", Question: "Change it?", Options: []string{"Yes", "No"}})
+	draftSend(t, r.h, r.id, "no, something else", true)
+	readUserMessage(t, r.conn, task.ID)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval.closed", Task: task.ID, ID: "ap-1", Reason: "superseded"})
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: task.ID, Text: "확인해 볼게요"})
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
+	u := uiOf(t, r.h, r.id)
+	if specOf(u, "habits") != r.saved || !strings.Contains(string(u.Drafts["habits"].Spec), "Read 20 pages") {
+		t.Fatalf("the new run's put goes to the draft: %+v", u)
+	}
+}
+
+// After a stop the fence holds only writes that name the stopped task: an approval waiting in another task does not lift it,
+// and a write without a task (a routine's) goes through.
+func TestDraftFenceIsTheStoppedTasks(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	var other protocol.Task
+	if s := r.h.API("POST", "/api/tasks", map[string]any{"agentId": r.id, "text": "book dinner"}, &other); s/100 != 2 {
+		t.Fatalf("start: %d", s)
+	}
+	readTaskStart(t, r.conn, other.ID)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: other.ID, ID: "ap-9", Question: "Book it?", Options: []string{"Yes", "No"}})
+	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
+		t.Fatalf("stop and discard: %d", s)
+	}
+	if ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Task: task.ID, Name: "habits", Data: json.RawMessage(`{"streak":0}`)}); ack.OK == nil || *ack.OK {
+		t.Fatalf("with another task waiting, the stopped task's write is still refused: %+v", ack)
+	}
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Task: other.ID, Name: "other", Data: json.RawMessage(`{"v":1}`)}), true)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"streak":7}`)}), true)
+	if u := uiOf(t, r.h, r.id); string(u.Data["habits"].Value) != `{"streak":7}` {
+		t.Fatalf("a write without a task goes through: %+v", u)
+	}
+}
+
+// 멈추고 나가기 stops the chat even when there is no draft to drop.
+func TestDraftStopWithoutADraft(t *testing.T) {
+	r := newDraftRig(t)
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	if s := draftAction(r.h, r.id, "discard", false); s != http.StatusNoContent {
+		t.Fatalf("discard: %d", s)
+	}
+	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
+		t.Fatalf("stop without a draft: %d", s)
+	}
+	for {
+		if m := readServer(t, r.conn); m.Type == "cancel" && m.Task == task.ID {
+			break
+		}
 	}
 }

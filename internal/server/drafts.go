@@ -23,9 +23,9 @@ import (
 const draftFenceFor = 15 * time.Second
 
 type draftFence struct {
-	screen  string
-	bundles map[string]bool
-	until   time.Time
+	screen string
+	task   string
+	until  time.Time
 }
 
 // DraftView is a draft as the owner's app gets it in ui.drafts: the spec expanded like screens, and bundles by name (null when removed).
@@ -37,8 +37,8 @@ type DraftView struct {
 
 func removedValue(v json.RawMessage) bool { return v == nil || string(v) == "null" }
 
-// openDraft is the screen's draft while a turn that asked for it is at work: the chat is running (not waiting on an approval)
-// and the person's latest message is not answered yet. Only then does an agent write belong to the edit.
+// openDraft is the screen's draft while a turn that asked for it is at work: the chat is running, not ended and not waiting
+// on an approval. Only then does an agent write belong to the edit. A message from the agent does not end the turn.
 func (h *hub) openDraft(ownerID, agentID, screenID string) (store.Draft, bool) {
 	d, ok, err := h.store.DraftOf(agentID, screenID)
 	if err != nil || !ok || !d.Want {
@@ -49,13 +49,13 @@ func (h *hub) openDraft(ownerID, agentID, screenID string) (store.Draft, bool) {
 		return store.Draft{}, false
 	}
 	t, err := h.store.Task(id)
-	if err != nil || t.State != protocol.TaskRunning || !h.store.TurnUnanswered(id) {
+	if err != nil || t.State != protocol.TaskRunning {
 		return store.Draft{}, false
 	}
 	return d, true
 }
 
-// sensorWrite is a bundle the agent's own sensor writes (sensor.* feature): it never goes to a draft or a fence.
+// sensorWrite is a bundle the agent's own sensor writes (sensor.* feature): it never goes to a draft. By name, so a tool write to it is live too.
 func (h *hub) sensorWrite(agentID, name string) bool {
 	f, ok := sensorFeature[name]
 	if !ok {
@@ -97,22 +97,15 @@ func (h *hub) draftForData(ownerID, agentID, name string) (store.Draft, bool) {
 	return store.Draft{}, false
 }
 
-// fenced refuses a late write of a stopped edit: its screen, or a bundle it read, while the agent has no other open task
-// (a write cannot name its task, so with another task open it may be that task's and goes through).
-func (h *hub) fenced(agentID, screenID, bundle string) error {
-	if len(h.fences[agentID]) == 0 {
+// fenced refuses a late write of a stopped edit: one that names the stopped task. A write without a task is not refused.
+func (h *hub) fenced(agentID, task string) error {
+	if task == "" || len(h.fences[agentID]) == 0 {
 		return nil
 	}
 	now := time.Now()
 	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
-	if len(h.fences[agentID]) == 0 {
-		return nil
-	}
-	if open, err := h.store.OpenTasks(agentID); err != nil || len(open) > 0 {
-		return nil
-	}
 	for _, f := range h.fences[agentID] {
-		if (screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle]) {
+		if f.task == task {
 			return reject(http.StatusConflict, "the person stopped editing the screen "+f.screen+"; this write is dropped")
 		}
 	}
@@ -120,12 +113,12 @@ func (h *hub) fenced(agentID, screenID, bundle string) error {
 }
 
 // agentPutScreen is an agent's ui.put: into the draft while the screen's edit is open, otherwise saved.
-func (h *hub) agentPutScreen(ownerID, agentID string, raw []byte, place string) (string, string, error) {
+func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place string) (string, string, error) {
 	var head struct {
 		ID string `json:"id"`
 	}
 	json.Unmarshal(raw, &head)
-	if err := h.fenced(agentID, head.ID, ""); err != nil {
+	if err := h.fenced(agentID, task); err != nil {
 		return head.ID, "", err
 	}
 	if d, ok := h.openDraft(ownerID, agentID, head.ID); ok {
@@ -204,11 +197,11 @@ func (h *hub) draftData(agentID string, d store.Draft) (map[string]store.DataRow
 }
 
 // agentPutData is an agent's data.put: into the open draft whose screen reads the bundle, otherwise saved.
-func (h *hub) agentPutData(ownerID, agentID, name string, raw json.RawMessage) (string, error) {
+func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMessage) (string, error) {
 	if h.sensorWrite(agentID, name) {
 		return h.putData(ownerID, agentID, name, raw)
 	}
-	if err := h.fenced(agentID, "", name); err != nil {
+	if err := h.fenced(agentID, task); err != nil {
 		return "", err
 	}
 	d, ok := h.draftForData(ownerID, agentID, name)
@@ -244,11 +237,11 @@ func (h *hub) agentPutData(ownerID, agentID, name string, raw json.RawMessage) (
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
-func (h *hub) agentRemoveData(ownerID, agentID, name string) error {
+func (h *hub) agentRemoveData(ownerID, agentID, task, name string) error {
 	if h.sensorWrite(agentID, name) {
 		return h.removeData(ownerID, agentID, name)
 	}
-	if err := h.fenced(agentID, "", name); err != nil {
+	if err := h.fenced(agentID, task); err != nil {
 		return err
 	}
 	d, ok := h.draftForData(ownerID, agentID, name)
@@ -270,8 +263,8 @@ func (h *hub) agentRemoveData(ownerID, agentID, name string) error {
 }
 
 // agentRemoveScreen refuses to remove a screen the person is editing; the person removes it from the tab menu.
-func (h *hub) agentRemoveScreen(ownerID, agentID, screenID string) error {
-	if err := h.fenced(agentID, screenID, ""); err != nil {
+func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
+	if err := h.fenced(agentID, task); err != nil {
 		return err
 	}
 	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
@@ -332,13 +325,13 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 	return out, nil
 }
 
-// stopDraft cancels the screen's open chat and fences off its late writes.
-func (h *hub) stopDraft(ownerID, agentID string, d store.Draft) error {
-	h.fences[agentID] = append(h.fences[agentID], draftFence{screen: d.ScreenID, bundles: h.draftReads(agentID, d), until: time.Now().Add(draftFenceFor)})
-	id := h.store.ScreenTaskOf(ownerID, agentID, d.ScreenID)
+// stopDraft cancels the screen's open chat and fences off its late writes, with or without a draft.
+func (h *hub) stopDraft(ownerID, agentID, screenID string) error {
+	id := h.store.ScreenTaskOf(ownerID, agentID, screenID)
 	if id == "" {
 		return nil
 	}
+	h.fences[agentID] = append(h.fences[agentID], draftFence{screen: screenID, task: id, until: time.Now().Add(draftFenceFor)})
 	if t, err := h.store.Task(id); err != nil || protocol.TaskFinished(t.State) {
 		return nil
 	}
@@ -349,17 +342,17 @@ func (h *hub) stopDraft(ownerID, agentID string, d store.Draft) error {
 // What the person saves wins: a bundle another writer changed since the edit began is replaced by the draft's.
 func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 	return h.ownedUI(ownerID, agentID, func() error {
+		if stop {
+			if err := h.stopDraft(ownerID, agentID, screenID); err != nil {
+				return err
+			}
+		}
 		d, ok, err := h.store.DraftOf(agentID, screenID)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return reject(http.StatusNotFound, "no draft for "+screenID)
-		}
-		if stop {
-			if err := h.stopDraft(ownerID, agentID, d); err != nil {
-				return err
-			}
 		}
 		screens, err := h.store.Screens(agentID)
 		if err != nil {
@@ -403,14 +396,13 @@ func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 // Without a draft it does nothing.
 func (h *hub) DiscardDraft(ownerID, agentID, screenID string, stop, ifEmpty bool) error {
 	return h.ownedUI(ownerID, agentID, func() error {
-		d, ok, err := h.store.DraftOf(agentID, screenID)
-		if err != nil || !ok {
-			return err
-		}
 		if stop {
-			if err := h.stopDraft(ownerID, agentID, d); err != nil {
+			if err := h.stopDraft(ownerID, agentID, screenID); err != nil {
 				return err
 			}
+		}
+		if _, ok, err := h.store.DraftOf(agentID, screenID); err != nil || !ok {
+			return err
 		}
 		drop := h.store.DropDraft
 		if ifEmpty {

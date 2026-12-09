@@ -586,11 +586,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		body, err = h.versionSummaries(a.ID, msg.ID)
 	case "ui.revert":
 		id = msg.ID
-		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To, true)
+		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To, true, msg.Task)
 	case "ui.put":
-		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Screen, msg.Place)
+		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place)
 	case "ui.remove":
-		id, err = msg.ID, h.agentRemoveScreen(a.OwnerID, a.ID, msg.ID)
+		id, err = msg.ID, h.agentRemoveScreen(a.OwnerID, a.ID, msg.Task, msg.ID)
 	case "ui.layout":
 		err = h.setTabs(a.OwnerID, a.ID, msg.Tabs)
 	case "ui.part.put":
@@ -599,9 +599,9 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		id, err = msg.ID, h.removePart(a.OwnerID, a.ID, msg.ID)
 	case "data.put":
 		id = msg.Name
-		note, err = h.agentPutData(a.OwnerID, a.ID, msg.Name, msg.Data)
+		note, err = h.agentPutData(a.OwnerID, a.ID, msg.Task, msg.Name, msg.Data)
 	case "data.remove":
-		id, err = msg.Name, h.agentRemoveData(a.OwnerID, a.ID, msg.Name)
+		id, err = msg.Name, h.agentRemoveData(a.OwnerID, a.ID, msg.Task, msg.Name)
 	}
 	ok := err == nil
 	ack := protocol.ServerMessage{Type: "ui.ack", ID: id, OK: &ok, Reason: note, Req: msg.Req, UI: body}
@@ -762,14 +762,14 @@ func (h *hub) ScreenVersions(ownerID, agentID, screenID string) (rows []store.Sc
 // RevertScreen re-uploads that revision's content as a new revision.
 func (h *hub) RevertScreen(ownerID, agentID, screenID string, version int) error {
 	return h.ownedUI(ownerID, agentID, func() error {
-		_, err := h.revertScreen(ownerID, agentID, screenID, version, false)
+		_, err := h.revertScreen(ownerID, agentID, screenID, version, false, "")
 		return err
 	})
 }
 
 // revertScreen runs under the hub lock. Lookups key on agentID, so another agent's screen has no versions here.
 // An agent's revert of a screen being edited goes to the draft, like its put.
-func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent bool) (string, error) {
+func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent bool, task string) (string, error) {
 	rows, err := h.store.ScreenVersions(agentID, screenID)
 	if err != nil {
 		return "", err
@@ -779,11 +779,10 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 	}
 	for _, r := range rows {
 		if r.Version == version {
-			put := h.putScreen
+			_, note, err := h.putScreen(ownerID, agentID, r.Spec, "")
 			if agent {
-				put = h.agentPutScreen
+				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "")
 			}
-			_, note, err := put(ownerID, agentID, r.Spec, "")
 			if err != nil {
 				return "", err
 			}

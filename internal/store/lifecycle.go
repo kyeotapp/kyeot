@@ -50,13 +50,6 @@ func (s *Store) LastEventSource(taskID string) string {
 	return src.String
 }
 
-// TurnUnanswered is whether the person's latest message in the task has no agent message after it yet.
-func (s *Store) TurnUnanswered(taskID string) bool {
-	var src sql.NullString
-	logLookup("TurnUnanswered", s.db.QueryRow(`SELECT source FROM events WHERE task_id = ? AND ((source = 'user' AND type IN ('task.start', 'user_message')) OR (source = 'agent' AND type = 'message')) ORDER BY id DESC LIMIT 1`, taskID).Scan(&src))
-	return src.String == "user"
-}
-
 // UnansweredApprovals counts approvals in the task not yet answered, regardless of task state.
 func (s *Store) UnansweredApprovals(taskID string) int {
 	var n int

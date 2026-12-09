@@ -299,6 +299,15 @@ func (a *Agent) editScreen(send func(protocol.AgentMessage), msg protocol.Server
 		send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 		return true
 	}
+	if ok && tied && strings.Contains(said, "줄 늦게 넣어 줘") { // puts the line after 3s and keeps working, so a change lands while a leave sheet is open
+		send(protocol.AgentMessage{Type: "status", State: "working"})
+		go func(task, id string) {
+			time.Sleep(3 * time.Second)
+			spec, _ := json.Marshal(map[string]any{"version": 1, "id": id, "title": "습관", "icon": "check", "blocks": []map[string]string{{"type": "text", "text": line}}})
+			send(protocol.AgentMessage{Type: "ui.put", Screen: spec})
+		}(msg.Task, id.(string))
+		return true
+	}
 	if !ok || !tied || !strings.Contains(said, "줄 넣어 줘") {
 		return false
 	}
