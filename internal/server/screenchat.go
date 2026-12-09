@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/uicatalog"
 )
 
 // ScreenChat is the hidden conversation tied to one agent screen: the app opens it over the tab to change that screen.
@@ -55,10 +56,12 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 		return protocol.Task{}, err
 	}
 	var title string
+	var stored []byte
 	found := false
 	for _, s := range screens {
 		if s.ID == screenID {
 			found = true
+			stored = s.Spec
 			var spec struct {
 				Title string `json:"title"`
 			}
@@ -74,6 +77,11 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 	}
 	if err := block.check(); err != nil {
 		return protocol.Task{}, err
+	}
+	if block != nil {
+		if parts, err := h.parts(agentID); err == nil {
+			block.Index, block.part = uicatalog.StoredIndex(stored, parts, block.Index)
+		}
 	}
 	if id := h.store.ScreenTaskOf(ownerID, agentID, screenID); id != "" {
 		if err := h.sendMessage(ownerID, id, text, screenChatText("", about, block.line(lang), text, lang), 0, 0, nil, ""); err != nil {
@@ -93,12 +101,14 @@ type ChatBlock struct {
 	Index int    `json:"index"`
 	Type  string `json:"type"`
 	Label string `json:"label"`
+	part  string // the use's part id when the block comes from an assembly part
 }
 
 func (b *ChatBlock) check() error {
 	if b == nil {
 		return nil
 	}
+	b.Label = strings.Join(strings.Fields(b.Label), " ") // one line for the agent
 	if b.Index < 0 || b.Index > 999 || len([]rune(b.Type)) > 40 || len([]rune(b.Label)) > 200 {
 		return reject(http.StatusBadRequest, "block: index 0-999, type 40 and label 200 characters max")
 	}
@@ -111,15 +121,21 @@ func (b *ChatBlock) line(lang string) string {
 		return ""
 	}
 	if lang == "en" {
-		s := fmt.Sprintf("The person picked one block before speaking: blocks[%d] as the app draws the screen, type %s", b.Index, b.Type)
+		s := fmt.Sprintf("The person picked one block before speaking: blocks[%d] of the screen you saved, type %s", b.Index, b.Type)
 		if b.Label != "" {
 			s += fmt.Sprintf(", shown as %q", b.Label)
 		}
+		if b.part != "" {
+			s += fmt.Sprintf(", drawn by your part %q (blocks[%d] is its use; change the part to change the block)", b.part, b.Index)
+		}
 		return s + ". \"This\" in their words means that block."
 	}
-	s := fmt.Sprintf("사용자가 말하기 전에 칸 하나를 골랐어요: 앱이 그리는 화면의 blocks[%d], 부품 %s", b.Index, b.Type)
+	s := fmt.Sprintf("사용자가 말하기 전에 칸 하나를 골랐어요: 저장한 화면의 blocks[%d], 부품 %s", b.Index, b.Type)
 	if b.Label != "" {
 		s += fmt.Sprintf(", 보이는 이름 「%s」", b.Label)
+	}
+	if b.part != "" {
+		s += fmt.Sprintf(", 조립 부품 %s 가 그리는 칸(blocks[%d] 는 그 use, 칸을 바꾸려면 부품을 고친다)", b.part, b.Index)
 	}
 	return s + ". 사용자의 말에서 「이 칸」은 그 칸이에요."
 }

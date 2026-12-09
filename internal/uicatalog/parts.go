@@ -367,6 +367,40 @@ func Expand(raw []byte, parts map[string]Part) ([]byte, Screen, error) {
 	return exp, s, nil
 }
 
+// StoredIndex maps a block index of the expanded screen back to the stored spec: its index there, and the part id when the block comes from a use.
+func StoredIndex(raw []byte, parts map[string]Part, drawn int) (int, string) {
+	var top struct {
+		Blocks []json.RawMessage `json:"blocks"`
+	}
+	if json.Unmarshal(raw, &top) != nil || len(Uses(raw)) == 0 {
+		return drawn, ""
+	}
+	n := 0
+	for i, b := range top.Blocks {
+		var x struct {
+			Type string `json:"type"`
+			Part string `json:"part"`
+		}
+		json.Unmarshal(b, &x)
+		size := 1
+		if x.Type == "use" {
+			got, err := expandUse(b, parts)
+			if err != nil {
+				return drawn, ""
+			}
+			size = len(got)
+		}
+		if drawn < n+size {
+			if x.Type == "use" {
+				return i, x.Part
+			}
+			return i, ""
+		}
+		n += size
+	}
+	return drawn, ""
+}
+
 func expandUse(b json.RawMessage, parts map[string]Part) ([]json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	json.Unmarshal(b, &fields)

@@ -173,6 +173,7 @@ type DataRow struct {
 	Value     json.RawMessage        `json:"value"`
 	UpdatedAt int64                  `json:"updatedAt"`
 	Warnings  []protocol.DataWarning `json:"warnings,omitempty"`
+	Sensor    bool                   `json:"sensor,omitempty"` // measured by the server, not the agent's
 }
 
 // PutData replaces the whole bundle. Warnings are replaced too (cleared if none).

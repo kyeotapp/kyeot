@@ -275,3 +275,22 @@ func TestRefreshTimesOutWhenSensorStuck(t *testing.T) {
 		t.Fatal("waited longer than the limit")
 	}
 }
+
+// A server sensor bundle is marked for the app and cannot be put by the owner: undoing a tab edit must not store a measurement as the agent's bundle.
+func TestOwnerCannotPutServerSensorBundle(t *testing.T) {
+	s := newSensorServer(t)
+	a := s.CreateAgent("Agent A")
+	eventually(t, "server netwatch in the agent screen bundles", func() bool { return samples(s.agentData(a.Agent.ID)) >= 1 })
+	if !s.agentData(a.Agent.ID)["netwatch"].Sensor {
+		t.Fatal("a server sensor bundle is marked sensor")
+	}
+	if code := s.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/netwatch", map[string]any{"v": 1}, nil); code != http.StatusBadRequest {
+		t.Fatalf("owner put of a sensor bundle: %d", code)
+	}
+	if code := s.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/mine", map[string]any{"v": 1}, nil); code != http.StatusNoContent {
+		t.Fatalf("owner put of its own bundle: %d", code)
+	}
+	if s.agentData(a.Agent.ID)["mine"].Sensor {
+		t.Fatal("an agent bundle is not marked sensor")
+	}
+}

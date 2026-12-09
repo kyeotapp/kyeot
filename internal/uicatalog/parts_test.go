@@ -144,3 +144,23 @@ func TestUses(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStoredIndexMapsExpandedBlocksBack(t *testing.T) {
+	parts := mustPart(t, moneyCard)
+	screen := []byte(`{"version": 1, "id": "money", "title": "Revenue", "blocks": [
+	  {"type": "heading", "text": "This month"},
+	  {"type": "use", "part": "money-card", "with": {"label": "App revenue", "value": 1}},
+	  {"type": "text", "text": "end"}]}`)
+	for drawn, want := range []struct {
+		at   int
+		part string
+	}{{0, ""}, {1, "money-card"}, {1, "money-card"}, {1, "money-card"}, {2, ""}} {
+		at, part := StoredIndex(screen, parts, drawn)
+		if at != want.at || part != want.part {
+			t.Fatalf("drawn %d: got %d %q, want %d %q", drawn, at, part, want.at, want.part)
+		}
+	}
+	if at, part := StoredIndex([]byte(`{"blocks": [{"type": "text", "text": "a"}]}`), parts, 0); at != 0 || part != "" {
+		t.Fatalf("no use: %d %q", at, part)
+	}
+}

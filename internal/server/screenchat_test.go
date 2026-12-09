@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -314,5 +316,36 @@ func TestOwnerPutsBundleBack(t *testing.T) {
 	}
 	if s := h.API("PUT", "/api/agents/nope/ui/data/metrics", map[string]any{}, nil); s != http.StatusNotFound {
 		t.Fatalf("someone else's agent: %d", s)
+	}
+}
+
+// A block picked inside an assembly part reaches the agent as the stored screen's use, not the expanded position.
+func TestScreenChatBlockNamesStoredIndex(t *testing.T) {
+	h := decktest.New(t)
+	c := h.ConnectClient()
+	a := h.CreateAgent("A")
+	conn, _ := dialAgent(t, h, a.Token)
+	h.WaitFor(c, "online", decktest.AgentState(a.Agent.ID, protocol.AgentIdle))
+	part := `{"version": 1, "id": "card", "title": "Card", "params": {"label": {"kind": "text", "required": true, "sample": "x"}},
+	  "blocks": [{"type": "heading", "text": {"$param": "label"}}, {"type": "text", "text": "one"}, {"type": "text", "text": "two"}]}`
+	if err := wsjson.Write(context.Background(), conn, map[string]any{"type": "ui.part.put", "part": json.RawMessage(part)}); err != nil {
+		t.Fatal(err)
+	}
+	screen := `{"version": 1, "id": "board", "title": "Board", "blocks": [{"type": "heading", "text": "Top"}, {"type": "use", "part": "card", "with": {"label": "Card"}}, {"type": "text", "text": "Last"}]}`
+	eventually(t, "the screen using the part is stored", func() bool {
+		return h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens", json.RawMessage(screen), nil) == http.StatusOK
+	})
+	body := map[string]any{"text": "change this", "lang": "en", "block": map[string]any{"index": 4, "type": "text", "label": "Last"}}
+	var task protocol.Task
+	if s := h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/board/chat", body, &task); s != http.StatusOK {
+		t.Fatalf("chat: %d", s)
+	}
+	if m := readTaskStart(t, conn, task.ID); !strings.Contains(m.Text, "blocks[2] of the screen you saved") {
+		t.Fatalf("the drawn index 4 is the stored blocks[2]: %s", m.Text)
+	}
+	body["block"] = map[string]any{"index": 2, "type": "text", "label": "two"}
+	h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/board/chat", body, nil)
+	if m := readUserMessage(t, conn, task.ID); !strings.Contains(m.Text, "blocks[1]") || !strings.Contains(m.Text, `part "card"`) {
+		t.Fatalf("a block inside a part names the use and the part: %s", m.Text)
 	}
 }

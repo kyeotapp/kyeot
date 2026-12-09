@@ -742,7 +742,15 @@ func (h *hub) SetLocked(ownerID, agentID string, ids []string) error {
 // PutData lets the owner put a bundle back (ui.dataPut), with the same checks as an agent's data.put. The app uses it to undo a tab edit.
 func (h *hub) PutData(ownerID, agentID, name string, raw []byte) error {
 	return h.ownedUI(ownerID, agentID, func() error {
-		_, err := h.putData(ownerID, agentID, name, raw)
+		have, err := h.store.Data(agentID)
+		if err != nil {
+			return err
+		}
+		h.withSensors(agentID, have)
+		if have[name].Sensor {
+			return reject(http.StatusBadRequest, "a server sensor bundle cannot be put")
+		}
+		_, err = h.putData(ownerID, agentID, name, raw)
 		return err
 	})
 }
