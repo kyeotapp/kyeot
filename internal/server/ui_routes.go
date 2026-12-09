@@ -47,14 +47,15 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 
 	m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/chat", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
-			Text  string `json:"text"`
-			About string `json:"about"`
-			Lang  string `json:"lang"`
+			Text  string     `json:"text"`
+			About string     `json:"about"`
+			Lang  string     `json:"lang"`
+			Block *ChatBlock `json:"block"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
-		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang)
+		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang, b.Block)
 		if err == nil {
 			writeJSON(w, http.StatusOK, task)
 		}
@@ -63,6 +64,18 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 
 	m.HandleFunc("DELETE /api/agents/{id}/ui/screens/{sid}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		if err := s.hub.RemoveScreen(owner, r.PathValue("id"), r.PathValue("sid")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
+	m.HandleFunc("PUT /api/agents/{id}/ui/data/{name}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, int64(uicatalog.MaxDataBytes())+1<<10))
+		if err != nil {
+			return reject(http.StatusBadRequest, "bundle too large")
+		}
+		if err := s.hub.PutData(owner, r.PathValue("id"), r.PathValue("name"), raw); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

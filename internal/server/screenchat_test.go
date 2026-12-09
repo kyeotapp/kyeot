@@ -122,6 +122,18 @@ func TestScreenChatIsHiddenStreamsAndContinues(t *testing.T) {
 	if again.State != protocol.TaskRunning {
 		t.Fatalf("talking reopens the finished chat: %+v", again)
 	}
+	body := map[string]any{"text": "make it closed issues", "lang": "en", "block": map[string]any{"index": 3, "type": "spark", "label": "Open issues"}}
+	if s := h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/habits/chat", body, nil); s != http.StatusOK {
+		t.Fatalf("send with a picked block: %d", s)
+	}
+	if m := readUserMessage(t, conn, task.ID); !strings.Contains(m.Text, "blocks[3]") || !strings.Contains(m.Text, "type spark") || !strings.Contains(m.Text, `"Open issues"`) || !strings.HasSuffix(m.Text, "\nmake it closed issues") {
+		t.Fatalf("the picked block goes with the words: %+v", m)
+	}
+	var after []protocol.Event
+	h.API("GET", "/api/tasks/"+task.ID+"/events", nil, &after)
+	if last := string(after[len(after)-1].Payload); strings.Contains(last, "blocks[3]") {
+		t.Fatalf("the chat keeps only the person's words: %s", last)
+	}
 }
 
 func TestScreenChatRejects(t *testing.T) {
@@ -135,6 +147,9 @@ func TestScreenChatRejects(t *testing.T) {
 	_ = conn
 	chatSend(t, h, a.Agent.ID, "nope", "hi", http.StatusNotFound)
 	chatSend(t, h, a.Agent.ID, "habits", "   ", http.StatusBadRequest)
+	if s := h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/habits/chat", map[string]any{"text": "hi", "block": map[string]any{"index": -1, "type": "text"}}, nil); s != http.StatusBadRequest {
+		t.Fatalf("a bad block is refused: %d", s)
+	}
 	chatSend(t, h, other.Agent.ID, "habits", "hi", http.StatusNotFound) // that agent has no such screen
 	var chats []screenChat
 	h.API("GET", "/api/agents/"+a.Agent.ID+"/ui/chats", nil, &chats)
@@ -275,5 +290,29 @@ func TestDeletingScreenDeletesItsChatFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("the chat's file goes with the screen: %v", err)
+	}
+}
+
+func TestOwnerPutsBundleBack(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("A")
+	path := "/api/agents/" + a.Agent.ID + "/ui/data/metrics"
+	if s := h.API("PUT", path, map[string]any{"cards": []int{1, 2}}, nil); s != http.StatusNoContent {
+		t.Fatalf("owner put: %d", s)
+	}
+	var st struct {
+		Data map[string]struct {
+			Value json.RawMessage `json:"value"`
+		} `json:"data"`
+	}
+	h.API("GET", "/api/agents/"+a.Agent.ID+"/ui", nil, &st)
+	if got := string(st.Data["metrics"].Value); got != `{"cards":[1,2]}` {
+		t.Fatalf("the bundle is back: %s", got)
+	}
+	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/deck", map[string]any{}, nil); s != http.StatusBadRequest {
+		t.Fatalf("deck is not a bundle name: %d", s)
+	}
+	if s := h.API("PUT", "/api/agents/nope/ui/data/metrics", map[string]any{}, nil); s != http.StatusNotFound {
+		t.Fatalf("someone else's agent: %d", s)
 	}
 }

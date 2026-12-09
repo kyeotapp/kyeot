@@ -41,7 +41,7 @@ func (h *hub) ScreenChats(ownerID, agentID string) ([]ScreenChat, error) {
 // with a note telling the agent which screen to change. Later sends continue the same task (same agent session).
 // about is the screen's own request from the entry the person pressed (a button's say); it goes to the agent with this text.
 // The note and about go only to the agent, in its text, so any agent reads them; the conversation keeps the person's words.
-func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang string) (protocol.Task, error) {
+func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang string, block *ChatBlock) (protocol.Task, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.store.AgentOwnedBy(agentID, ownerID) {
@@ -72,22 +72,61 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 	if len([]rune(about)) > maxScreenChatAbout {
 		return protocol.Task{}, reject(http.StatusBadRequest, fmt.Sprintf("about: %d characters max", maxScreenChatAbout))
 	}
+	if err := block.check(); err != nil {
+		return protocol.Task{}, err
+	}
 	if id := h.store.ScreenTaskOf(ownerID, agentID, screenID); id != "" {
-		if err := h.sendMessage(ownerID, id, text, screenChatText("", about, text, lang), 0, 0, nil, ""); err != nil {
+		if err := h.sendMessage(ownerID, id, text, screenChatText("", about, block.line(lang), text, lang), 0, 0, nil, ""); err != nil {
 			return protocol.Task{}, err
 		}
 		t, err := h.store.Task(id)
 		return t.Task, err
 	}
-	agentText := screenChatText(screenChatNote(title, screenID, lang), about, text, lang)
+	agentText := screenChatText(screenChatNote(title, screenID, lang), about, block.line(lang), text, lang)
 	return h.startTaskLocked(ownerID, agentID, text, lang, nil, startOpts{hidden: true, screen: screenID, agentText: agentText})
 }
 
 const maxScreenChatAbout = 4000
 
-// screenChatText is what the agent reads: the note, the screen's request, then the person's words. Just text when both are empty.
-func screenChatText(note, about, text, lang string) string {
-	if note == "" && about == "" {
+// ChatBlock is the block the person picked on the screen before speaking (ui.chatBlock): its place among the blocks the app draws, its type and its shown name.
+type ChatBlock struct {
+	Index int    `json:"index"`
+	Type  string `json:"type"`
+	Label string `json:"label"`
+}
+
+func (b *ChatBlock) check() error {
+	if b == nil {
+		return nil
+	}
+	if b.Index < 0 || b.Index > 999 || len([]rune(b.Type)) > 40 || len([]rune(b.Label)) > 200 {
+		return reject(http.StatusBadRequest, "block: index 0-999, type 40 and label 200 characters max")
+	}
+	return nil
+}
+
+// line tells the agent which block the person means. Empty without a block.
+func (b *ChatBlock) line(lang string) string {
+	if b == nil {
+		return ""
+	}
+	if lang == "en" {
+		s := fmt.Sprintf("The person picked one block before speaking: blocks[%d] as the app draws the screen, type %s", b.Index, b.Type)
+		if b.Label != "" {
+			s += fmt.Sprintf(", shown as %q", b.Label)
+		}
+		return s + ". \"This\" in their words means that block."
+	}
+	s := fmt.Sprintf("사용자가 말하기 전에 칸 하나를 골랐어요: 앱이 그리는 화면의 blocks[%d], 부품 %s", b.Index, b.Type)
+	if b.Label != "" {
+		s += fmt.Sprintf(", 보이는 이름 「%s」", b.Label)
+	}
+	return s + ". 사용자의 말에서 「이 칸」은 그 칸이에요."
+}
+
+// screenChatText is what the agent reads: the note, the screen's request, the picked block, then the person's words. Just text when all are empty.
+func screenChatText(note, about, block, text, lang string) string {
+	if note == "" && about == "" && block == "" {
 		return ""
 	}
 	head := []string{}
@@ -100,6 +139,9 @@ func screenChatText(note, about, text, lang string) string {
 		} else {
 			head = append(head, "화면의 부탁: "+about)
 		}
+	}
+	if block != "" {
+		head = append(head, block)
 	}
 	said := "사용자의 말:"
 	if lang == "en" {
