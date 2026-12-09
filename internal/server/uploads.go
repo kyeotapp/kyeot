@@ -215,6 +215,19 @@ func (s *Server) uploadRoutes() {
 		return nil
 	}))
 
+	// Drops an attachment the owner removed before sending, so it stops counting toward the unsent quota.
+	m.HandleFunc("DELETE /api/uploads/{id}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		id := r.PathValue("id")
+		if err := s.store.DeleteUnsentUpload(owner, id); errors.Is(err, store.ErrNotFound) {
+			return reject(http.StatusNotFound, "no unsent attachment "+id)
+		} else if err != nil {
+			return err
+		}
+		s.removeUploadFiles("upload delete", []string{id})
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
 	// The app's <Image> and the bridge can't attach headers, so they authenticate with the URL signature (sig). The owner token works too.
 	m.HandleFunc("GET /api/uploads/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
