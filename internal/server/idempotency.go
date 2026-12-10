@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -73,8 +74,11 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, idemMaxBody))
-	if err != nil {
+	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "body too large"})
+		return
+	} else if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unreadable body"})
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
