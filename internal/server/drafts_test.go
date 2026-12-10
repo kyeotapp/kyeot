@@ -61,6 +61,13 @@ func agentWrites(t *testing.T, conn *websocket.Conn, m protocol.AgentMessage) pr
 	}
 }
 
+// taskEvent waits for the server to have taken in the agent's message of that type for the task.
+func taskEvent(id, typ string) func(protocol.ClientMessage) bool {
+	return func(m protocol.ClientMessage) bool {
+		return m.Type == "event" && m.Event.TaskID == id && m.Event.Type == typ
+	}
+}
+
 func acked(t *testing.T, r protocol.ServerMessage, want bool) {
 	t.Helper()
 	if r.OK == nil || *r.OK != want {
@@ -165,9 +172,7 @@ func TestDraftSurvivesAppAndContinues(t *testing.T) {
 	readTaskStart(t, r.conn, task.ID)
 	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}), true)
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: task.ID, Result: protocol.TaskDone})
-	r.h.WaitFor(r.c, "chat done", func(m protocol.ClientMessage) bool {
-		return m.Type == "event" && m.Event.TaskID == task.ID && m.Event.Type == "task.end"
-	})
+	r.h.WaitFor(r.c, "chat done", taskEvent(task.ID, "task.end"))
 	r.h.ConnectClient()
 	if d := uiOf(t, r.h, r.id).Drafts["habits"]; !strings.Contains(string(d.Spec), "Read 20 pages") {
 		t.Fatalf("the draft is still there after the app is gone: %+v", d)
@@ -416,6 +421,7 @@ func TestDraftAcrossTheBridgeSwitchingRuns(t *testing.T) {
 	task := draftSend(t, r.h, r.id, "add reading", true)
 	readTaskStart(t, r.conn, task.ID)
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: task.ID, ID: "ap-1", Question: "Change it?", Options: []string{"Yes", "No"}})
+	r.h.WaitFor(r.c, "approval waits", taskEvent(task.ID, "approval"))
 	draftSend(t, r.h, r.id, "no, something else", true)
 	readUserMessage(t, r.conn, task.ID)
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval.closed", Task: task.ID, ID: "ap-1", Reason: "superseded"})
@@ -439,6 +445,7 @@ func TestDraftFenceIsTheStoppedTasks(t *testing.T) {
 	}
 	readTaskStart(t, r.conn, other.ID)
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: other.ID, ID: "ap-9", Question: "Book it?", Options: []string{"Yes", "No"}})
+	r.h.WaitFor(r.c, "approval waits", taskEvent(other.ID, "approval"))
 	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
 		t.Fatalf("stop and discard: %d", s)
 	}

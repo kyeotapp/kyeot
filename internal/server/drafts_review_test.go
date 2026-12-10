@@ -73,6 +73,7 @@ func TestDraftRvStopAfterFinishFences(t *testing.T) {
 	task := draftSend(t, r.h, r.id, "add reading", true)
 	readTaskStart(t, r.conn, task.ID)
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: task.ID, Result: protocol.TaskDone, Text: "done"})
+	r.h.WaitFor(r.c, "edit done", taskEvent(task.ID, "task.end"))
 	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
 		t.Fatalf("discard: %d", s)
 	}
