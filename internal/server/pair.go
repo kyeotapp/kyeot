@@ -159,6 +159,7 @@ func (s *Server) pairRoutes() {
 			return reject(http.StatusNotFound, "agent not found")
 		}
 		code, exp := s.pairs.issue(owner, id)
+		noKeep(w)
 		writeJSON(w, http.StatusOK, map[string]any{"code": code, "expiresAt": exp.UnixMilli()})
 		return nil
 	}))

@@ -150,6 +150,7 @@ func (s *Store) RevokeOwner(id string) (rooms []string, err error) {
 	for _, q := range []string{
 		`DELETE FROM owner_tokens WHERE owner_id = ?`,
 		`DELETE FROM devices WHERE owner_id = ?`,
+		`DELETE FROM idempotency_keys WHERE owner_id = ?`,
 		`DELETE FROM room_members WHERE owner_id = ?`,
 		`DELETE FROM list_prefs WHERE owner_id = ?1 AND kind = '` + ListRooms + `' AND target_id NOT IN (SELECT id FROM rooms WHERE owner_id = ?1)`,
 	} {

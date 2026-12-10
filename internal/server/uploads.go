@@ -73,10 +73,15 @@ func (s *Server) sweepLoop() {
 		case <-s.ctx.Done():
 			return
 		case <-t.C:
-			s.sweepUploads(time.Now().Add(-staleUpload))
-			s.sweepLinkPreviews(time.Now())
+			s.sweep(time.Now())
 		}
 	}
+}
+
+func (s *Server) sweep(now time.Time) {
+	s.sweepUploads(now.Add(-staleUpload))
+	s.sweepLinkPreviews(now)
+	s.pruneIdem(now)
 }
 
 func (s *Server) uploadDir() string {
@@ -140,9 +145,11 @@ func (s *Server) sign(id string, exp int64) string {
 	return hex.EncodeToString(mac.Sum(nil))[:32]
 }
 
+const signedMark = "&sig=" // a reply holding this is not kept (idempotency)
+
 func (s *Server) fileURL(id string) string {
 	exp := time.Now().Add(urlTTL).Unix()
-	return "/api/uploads/" + id + "?exp=" + strconv.FormatInt(exp, 10) + "&sig=" + s.sign(id, exp)
+	return "/api/uploads/" + id + "?exp=" + strconv.FormatInt(exp, 10) + signedMark + s.sign(id, exp)
 }
 
 func (s *Server) signedOK(r *http.Request, id string) bool {

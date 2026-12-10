@@ -26,6 +26,7 @@ func (s *Server) agentRoutes() {
 		}
 		agent, token, err := s.hub.CreateAgent(owner, b["name"])
 		if err == nil {
+			noKeep(w)
 			writeJSON(w, http.StatusCreated, map[string]any{"agent": agent, "token": token})
 		}
 		return err
@@ -81,6 +82,7 @@ func (s *Server) agentRoutes() {
 		if err != nil {
 			return err
 		}
+		noKeep(w)
 		writeJSON(w, http.StatusOK, map[string]string{"token": token})
 		return nil
 	}))

@@ -164,6 +164,7 @@ func (s *Server) memberRoutes() {
 			return reject(http.StatusForbidden, "only admins can invite")
 		}
 		code, exp := s.ownerInvites.issue(owner, ownerInviteKey)
+		noKeep(w)
 		writeJSON(w, http.StatusOK, map[string]any{"code": code, "expiresAt": exp.UnixMilli()})
 		return nil
 	}))
@@ -331,6 +332,7 @@ func (s *Server) roomMemberRoutes() {
 			return err
 		}
 		code, exp := s.roomInvites.issue(owner, room.ID)
+		noKeep(w)
 		writeJSON(w, http.StatusOK, map[string]any{"code": code, "expiresAt": exp.UnixMilli()})
 		return nil
 	}))
