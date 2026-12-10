@@ -1,0 +1,153 @@
+package server
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"log"
+	"net/http"
+	"time"
+)
+
+const (
+	idemHeader   = "Idempotency-Key"
+	idemReplayed = "Idempotent-Replayed"
+	idemKeep     = 24 * time.Hour
+	idemMaxKey   = 255
+	idemMaxBody  = maxUpload + 1<<20 // request bodies hashed in memory
+	idemMaxReply = 1 << 20           // larger responses are not kept
+)
+
+// idemOK is a key of 1–255 visible ASCII characters.
+func idemOK(key string) bool {
+	if key == "" || len(key) > idemMaxKey {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		if key[i] < 0x21 || key[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// recorder passes the response through and keeps a copy up to idemMaxReply.
+type recorder struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer
+	over   bool
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	if !r.over && r.body.Len()+len(b) <= idemMaxReply {
+		r.body.Write(b)
+	} else {
+		r.over = true
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+// once runs a write request at most once per owner and Idempotency-Key.
+// No key: runs as before. Same key again: the kept response. Still running: 409. Other method, path or body: 422.
+// 5xx is not kept, so the same key can try again.
+func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run func(http.ResponseWriter, *http.Request)) {
+	key := r.Header.Get(idemHeader)
+	if key == "" || r.Method == http.MethodGet || r.Method == http.MethodHead {
+		run(w, r)
+		return
+	}
+	if !idemOK(key) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid " + idemHeader})
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, idemMaxBody))
+	if err != nil {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "body too large"})
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	h := sha256.New()
+	io.WriteString(h, r.Method+" "+r.URL.RequestURI()+"\n")
+	h.Write(body)
+	hash := hex.EncodeToString(h.Sum(nil))
+
+	now := time.Now()
+	prev, err := s.store.ClaimIdem(owner, key, hash, now.Unix(), now.Add(-idemKeep).Unix())
+	if err != nil {
+		log.Printf("%s %s: idempotency: %v", r.Method, r.URL.Path, err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	switch {
+	case prev == nil:
+	case prev.Hash != hash:
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": idemHeader + " reused for a different request"})
+		return
+	case !prev.Done:
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "request in progress"})
+		return
+	case prev.Status == 0: // done, but the response was too large to keep
+		w.Header().Set(idemReplayed, "true")
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "request already done"})
+		return
+	default:
+		w.Header().Set(idemReplayed, "true")
+		if prev.ContentType != "" {
+			w.Header().Set("Content-Type", prev.ContentType)
+		}
+		w.WriteHeader(prev.Status)
+		w.Write(prev.Body)
+		return
+	}
+
+	rec := &recorder{ResponseWriter: w}
+	kept := false
+	defer func() {
+		if !kept { // 5xx or a panic: let the same key run again
+			if err := s.store.ReleaseIdem(owner, key); err != nil {
+				log.Printf("idempotency release: %v", err)
+			}
+		}
+	}()
+	run(rec, r)
+	status := cmpStatus(rec.status)
+	if status >= 500 {
+		return
+	}
+	var reply []byte
+	if rec.over {
+		status = 0
+	} else {
+		reply = rec.body.Bytes()
+	}
+	kept = true // if keeping fails, the claim stays unfinished (409) rather than run twice
+	if err := s.store.FinishIdem(owner, key, status, w.Header().Get("Content-Type"), reply); err != nil {
+		log.Printf("idempotency finish: %v", err)
+	}
+}
+
+func cmpStatus(s int) int {
+	if s == 0 {
+		return http.StatusOK
+	}
+	return s
+}
+
+func (s *Server) pruneIdem(now time.Time) {
+	if err := s.store.PruneIdem(now.Add(-idemKeep).Unix(), false); err != nil {
+		log.Printf("idempotency prune: %v", err)
+	}
+}

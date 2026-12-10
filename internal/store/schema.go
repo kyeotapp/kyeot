@@ -187,6 +187,16 @@ CREATE TABLE IF NOT EXISTS link_previews (
   fetched_at INTEGER NOT NULL,
   ok INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  owner_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  status INTEGER,
+  content_type TEXT NOT NULL DEFAULT '',
+  body BLOB,
+  PRIMARY KEY (owner_id, key)
+);
 `
 
 // Adds only the columns missing from an already created DB.
@@ -227,6 +237,7 @@ var addColumns = []struct{ table, column, def string }{
 
 // Indexes: pending approvals, room feed, lookups per agent, room, and member
 var indexes = []string{
+	`CREATE INDEX IF NOT EXISTS idempotency_keys_by_age ON idempotency_keys(created_at)`,
 	`CREATE INDEX IF NOT EXISTS events_by_task_type ON events(task_id, type, id)`,
 	`CREATE INDEX IF NOT EXISTS tasks_by_owner_state ON tasks(owner_id, state)`,
 	`CREATE INDEX IF NOT EXISTS tasks_by_owner_created ON tasks(owner_id, created_at)`,

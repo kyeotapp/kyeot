@@ -144,6 +144,10 @@ func New(opts Options) (*Server, error) {
 	} else if demoted != "" {
 		log.Printf("owner token changed after a handover, so a new owner account was created on this computer. %.8s became an admin", demoted)
 	}
+	if err := st.PruneIdem(time.Now().Add(-idemKeep).Unix(), true); err != nil { // claims the previous process left unfinished
+		st.Close()
+		return nil, err
+	}
 	if err := st.MarkAgentsOffline(); err != nil { // state left by the previous process. Connected agents will write idle again soon
 		st.Close()
 		return nil, err
@@ -203,7 +207,7 @@ func (s *Server) Handler() http.Handler {
 			w.Header().Set("Vary", "Origin")
 			if r.Method == http.MethodOptions {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, "+pairHeader+", X-Kyeot-Poll") // allowed origins only (the app's web build)
+				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, "+pairHeader+", X-Kyeot-Poll, "+idemHeader) // allowed origins only (the app's web build)
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
@@ -360,16 +364,18 @@ func (s *Server) api(h apiHandler) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
-		err := h(w, r, owner)
-		var ae *ActionError
-		switch {
-		case err == nil:
-		case errors.As(err, &ae):
-			writeJSON(w, ae.Status, map[string]string{"error": ae.Msg})
-		default:
-			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
-		}
+		s.once(w, r, owner, func(w http.ResponseWriter, r *http.Request) {
+			err := h(w, r, owner)
+			var ae *ActionError
+			switch {
+			case err == nil:
+			case errors.As(err, &ae):
+				writeJSON(w, ae.Status, map[string]string{"error": ae.Msg})
+			default:
+				log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			}
+		})
 	}
 }
 

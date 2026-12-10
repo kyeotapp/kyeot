@@ -75,6 +75,7 @@ func (s *Server) sweepLoop() {
 		case <-t.C:
 			s.sweepUploads(time.Now().Add(-staleUpload))
 			s.sweepLinkPreviews(time.Now())
+			s.pruneIdem(time.Now())
 		}
 	}
 }
