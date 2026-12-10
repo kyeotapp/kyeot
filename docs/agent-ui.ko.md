@@ -78,7 +78,9 @@
 
 모든 부품은 `hideWhenData: "<묶음 이름>"` 도 받는다. 그 묶음이 에이전트에 올라와 있으면 부품을 통째로 그리지 않는다. 견본의 채워 달라는 버튼이 데이터가 올라온 뒤 사라지게 할 때 쓴다.
 
-모든 부품은 `hideWhenFilled: "<묶음>.<키>"`(예: `reading.rules`)도 받는다. 그 경로의 값이 차 있으면(1개 이상인 목록, 빈 글이 아닌 값, 숫자, `true`) 부품을 통째로 그리지 않는다. 켜면 사라질 입구 줄에 쓴다. `showWhenFilled: "<묶음>.<키>"` 는 `hideWhenEmpty` 와 함께 쓴다. 그 경로가 차 있으면 자기 목록이 비어도 숨지 않고 `emptyText` 를 그린다(켠 직후 아직 빈 결과 칸). 옛 앱은 둘 다 무시하고(입구는 늘 보이고, 결과 칸은 전처럼 비면 숨는다), 옛 서버는 빼고 저장한다. 받는 서버는 Features 에 `ui.hideWhenFilled` 가 있다.
+모든 부품은 `hideWhenFilled: "<묶음>.<키>"`(예: `reading.rules`)도 받는다. 그 경로의 값이 차 있으면(1개 이상인 목록, 빈 글이 아닌 값, 숫자, `true`) 부품을 통째로 그리지 않는다. 켜면 사라질 입구 줄에 쓴다. `showWhenFilled: "<묶음>.<키>"` 는 `hideWhenEmpty` 와 함께 쓴다. 그 경로가 차 있으면 자기 목록이 비어도 숨지 않고 `emptyText` 를 그린다(켠 직후 아직 빈 결과 칸). 같은 화면에 그 경로를 `hideWhenFilled` 로 쓰는 입구가 있으면, `showWhenFilled` 칸은 그 경로가 빈 동안 자기 목록이 차 있어도 그리지 않는다. 입구와 결과 칸이 함께 보이지 않는다. 옛 앱은 둘 다 무시하고(입구는 늘 보이고, 결과 칸은 전처럼 비면 숨는다), 옛 서버는 빼고 저장한다. 받는 서버는 Features 에 `ui.hideWhenFilled` 가 있다.
+
+`list` 는 `emptyTitleOnly: true` 와 `titleStatus` 도 받는다. `emptyTitleOnly` 면 목록이 비었을 때(0개, 아직 없는 `$data`) 빈 칸 카드 대신 제목 줄만 그린다(`title` 이나 `link` 가 있어야 한다). `titleStatus` 는 제목 줄 오른쪽 꺾쇠 앞의 한 줄 20자 이하 상태 글자다(예: `꺼짐`). 그 줄이 여는 시트나 화면의 조용한 요청이 진행 중이면 그 자리에 도는 표시와 「「<요청 이름>」 진행 중」이 선다. 멈추기는 시트 안 요청 버튼 아래에만 있다. 둘을 함께 쓰면 제목 줄 하나뿐인 켜기 입구가 된다: `{"type": "list", "title": "추천 글", "items": [], "emptyTitleOnly": true, "titleStatus": "꺼짐", "emptyText": "자동 추천이 꺼져 있어요", "link": {"to": "reading-auto", "as": "sheet"}, "hideWhenFilled": "reading.rules"}`. 옛 앱은 `emptyText` 카드를 그리고 상태 글자를 빼며, 옛 서버는 둘 다 빼고 저장한다. 받는 서버는 Features 에 `ui.titleStatus` 가 있다.
 
 `spark`, `line`, `area` 는 `emptyText` 를 받는다. `spark` 는 `value` 가 null 이거나 아직 없을 때 「—」 대신, `line` 과 `area` 는 어느 기간에도 이웃한 숫자 둘이 없어 선을 그을 수 없을 때 「데이터가 아직 없어요」 대신 그 글을 그린다(하루 증가분 칸의 첫날 「내일 첫 값이 나와요」). `spark` 의 `label` 과 `unit` 은 `{$data}` 도 받아서, 견본이 칸 이름을 묶음에 맡기고 안 쓰는 칸을 `hideWhenEmpty` 로 숨길 수 있다. 옛 앱은 `emptyText` 자리에 「—」 와 「데이터가 아직 없어요」를 그리지만, `label` 이나 `unit` 이 `{$data}` 인 spark 는 「앱을 업데이트하면 보이는 부품」 카드로 그린다(안 쓰는 칸도 숨지 않는다). 옛 서버는 `emptyText` 를 빼고 `{$data}` 이름은 거절한다. 칸 이름이 고정이면 `label` 에 글을 그대로 쓴다. 받는 서버는 Features 에 `ui.chartEmptyText` 가 있다.
 

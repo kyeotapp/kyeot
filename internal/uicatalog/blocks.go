@@ -48,6 +48,12 @@ func validateBlock(raw json.RawMessage) error {
 		if err := checkListRemove(fields["remove"]); err != nil {
 			return err
 		}
+		if raw, ok := fields["titleStatus"]; ok {
+			var st string
+			if json.Unmarshal(raw, &st) != nil || !between(st, 1, 20) || strings.ContainsAny(st, "\r\n") {
+				return fmt.Errorf("list.titleStatus 는 한 줄 20자 이하 글이어야 한다")
+			}
+		}
 	}
 	if typ == "agenda" && !isDataRef(fields["items"]) {
 		var a []json.RawMessage

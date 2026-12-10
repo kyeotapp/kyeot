@@ -4619,21 +4619,25 @@
     },
     {
      "type": "list",
+     "title": "추천 글",
+     "items": [],
+     "emptyTitleOnly": true,
+     "titleStatus": "꺼짐",
+     "emptyText": "자동 추천이 꺼져 있어요",
+     "link": {
+      "to": "reading-auto",
+      "as": "sheet"
+     },
+     "hideWhenFilled": "reading.rules"
+    },
+    {
+     "type": "list",
      "title": "저장한 글",
      "items": {
       "$data": "reading.saved"
      },
      "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
      "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
-    },
-    {
-     "type": "button",
-     "label": "✦ 비슷한 글 자동 추천 켜기",
-     "size": "small",
-     "note": "하루 한 번, 새로 저장한 글이 있을 때만 찾아요",
-     "open": "reading-auto",
-     "as": "sheet",
-     "hideWhenFilled": "reading.rules"
     },
     {
      "type": "list",
