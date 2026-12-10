@@ -152,7 +152,7 @@ So users can add tabs without asking an agent, the app ships a few template tabs
 | Rooms | Your rooms | Deck data. No bundle |
 | Routines | This agent's routines | Deck data. No bundle |
 | Costs | Agent costs | Deck data. No bundle |
-| Today at a glance | Costs, approvals, chats, and routines, filled in right away | Deck data. No bundle |
+| Today at a glance | What needs you now and your next routines. Say what else to add | Deck data. No bundle |
 | My computer | Network, disk, CPU, memory and battery on one screen. Kyeot measures it itself | The kyeot sensors upload `netwatch`, `disk`, `system`. The agent is not involved |
 | Revenue | Empty frame. Ask your agent to fill it | `revenue`: `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `bySource[{label,value}]` |
 | Habits | Streak, progress per goal, today's check-ins, last 14 days | `habits`: `streak`, `goals[{label,value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]` |
