@@ -275,3 +275,13 @@ func TestRefreshTimesOutWhenSensorStuck(t *testing.T) {
 		t.Fatal("waited longer than the limit")
 	}
 }
+
+// A server sensor bundle is marked for the app, an agent's own bundle is not.
+func TestServerSensorBundleIsMarked(t *testing.T) {
+	s := newSensorServer(t)
+	a := s.CreateAgent("Agent A")
+	eventually(t, "server netwatch in the agent screen bundles", func() bool { return samples(s.agentData(a.Agent.ID)) >= 1 })
+	if !s.agentData(a.Agent.ID)["netwatch"].Sensor {
+		t.Fatal("a server sensor bundle is marked sensor")
+	}
+}

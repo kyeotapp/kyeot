@@ -61,7 +61,8 @@ type hub struct {
 	sensorSeq     map[string]int // upload count per bundle. Basis for a refresh request waiting on a new bundle
 	sensorPub     chan struct{}  // closed and recreated each time a server sensor bundle arrives
 	sensorWait    time.Duration
-	sensorStop    <-chan struct{} // closed when the server closes. Ends refresh waits
+	fences        map[string][]draftFence // agent → writes refused for a while after the person stopped a tab edit (drafts.go)
+	sensorStop    <-chan struct{}         // closed when the server closes. Ends refresh waits
 
 	modelChecks map[string]*modelCheck
 
@@ -69,7 +70,7 @@ type hub struct {
 }
 
 func newHub(s *store.Store) *hub {
-	return &hub{store: s, agents: map[string]*peer{}, clients: map[*peer]string{}, gone: map[string]*time.Timer{}, grace: time.Minute, live: map[string]string{}, sensorData: map[string]store.DataRow{}, sensorSeq: map[string]int{}, sensorPub: make(chan struct{}), sensorWait: 15 * time.Second}
+	return &hub{store: s, agents: map[string]*peer{}, clients: map[*peer]string{}, gone: map[string]*time.Timer{}, grace: time.Minute, live: map[string]string{}, sensorData: map[string]store.DataRow{}, sensorSeq: map[string]int{}, sensorPub: make(chan struct{}), sensorWait: 15 * time.Second, fences: map[string][]draftFence{}}
 }
 
 func (h *hub) toClients(ownerID string, msg protocol.ClientMessage) {
@@ -855,13 +856,18 @@ func (h *hub) CancelTask(ownerID, taskID string) error {
 	if protocol.TaskFinished(t.State) {
 		return reject(http.StatusConflict, "task is finished")
 	}
+	return h.cancelTask(ownerID, t.AgentID, taskID)
+}
+
+// cancelTask records the person's cancel, ends the task and tells the agent. Caller holds h.mu and checked the task is open.
+func (h *hub) cancelTask(ownerID, agentID, taskID string) error {
 	if err := h.record(ownerID, taskID, "user", "cancel", struct{}{}); err != nil {
 		return err
 	}
 	if err := h.moveTask(ownerID, taskID, protocol.TaskCancelled); err != nil {
 		return err
 	}
-	h.toAgent(t.AgentID, protocol.ServerMessage{Type: "cancel", Task: taskID})
+	h.toAgent(agentID, protocol.ServerMessage{Type: "cancel", Task: taskID})
 	return nil
 }
 

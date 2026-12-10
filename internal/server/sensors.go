@@ -154,6 +154,7 @@ func (h *hub) withSensors(agentID string, data map[string]store.DataRow) {
 	}
 	for name, row := range h.sensorData {
 		if !ownSensor(ag.Features, name, data) {
+			row.Sensor = true
 			data[name] = row
 		}
 	}

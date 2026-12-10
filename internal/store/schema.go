@@ -74,6 +74,17 @@ CREATE TABLE IF NOT EXISTS screen_tasks (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (agent_id, screen_id)
 );
+CREATE TABLE IF NOT EXISTS ui_drafts (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  screen_id TEXT NOT NULL,
+  spec TEXT,
+  data TEXT NOT NULL DEFAULT '{}',
+  want INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, screen_id)
+);
 CREATE TABLE IF NOT EXISTS ui_layouts (
   agent_id TEXT PRIMARY KEY REFERENCES agents(id),
   tabs TEXT NOT NULL,

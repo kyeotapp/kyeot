@@ -22,9 +22,10 @@ type uiState struct {
 	Hidden  []string                 `json:"hidden"`
 	Locked  []string                 `json:"locked"`
 	Data    map[string]store.DataRow `json:"data"`
-	Parts   []store.ScreenRow        `json:"parts"`      // raw assembly parts
-	Order   []string                 `json:"order"`      // off-tab order
-	Pick    map[string][]string      `json:"pickHidden"` // hidden pick choices by pick slot
+	Parts   []store.ScreenRow        `json:"parts"`            // raw assembly parts
+	Order   []string                 `json:"order"`            // off-tab order
+	Pick    map[string][]string      `json:"pickHidden"`       // hidden pick choices by pick slot
+	Drafts  map[string]DraftView     `json:"drafts,omitempty"` // unsaved tab edits by screen id (ui.chatDraft), owner only
 }
 
 // The lowercase methods below expect the caller to hold h.mu.
@@ -71,7 +72,7 @@ func (h *hub) ui(agentID string) (uiState, error) {
 		return uiState{}, err
 	}
 	order := slices.DeleteFunc(h.store.OffOrder(agentID), func(id string) bool { return !hasScreen(screens, id) })
-	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID)}, nil
+	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID), nil}, nil
 }
 
 // parts maps an agent's assembly parts by id. Stored parts have already been validated.
@@ -359,6 +360,9 @@ func (h *hub) removeScreen(ownerID, agentID, screenID string) error {
 	if err := h.dropScreenChat(ownerID, agentID, screenID); err != nil {
 		return err
 	}
+	if err := h.store.DropDraft(agentID, screenID); err != nil {
+		return err
+	}
 	h.recheckData(agentID)
 	tabs, _, err := h.store.Tabs(agentID)
 	if err != nil {
@@ -566,6 +570,7 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		}
 	}
 	if msg.Type == "ui.list" {
+		h.withOpenDrafts(a.OwnerID, a.ID, &state)
 		raw, err := json.Marshal(state)
 		if err != nil {
 			return err
@@ -581,11 +586,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		body, err = h.versionSummaries(a.ID, msg.ID)
 	case "ui.revert":
 		id = msg.ID
-		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To)
+		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To, true, msg.Task)
 	case "ui.put":
-		id, note, err = h.putScreen(a.OwnerID, a.ID, msg.Screen, msg.Place)
+		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place)
 	case "ui.remove":
-		id, err = msg.ID, h.removeScreen(a.OwnerID, a.ID, msg.ID)
+		id, err = msg.ID, h.agentRemoveScreen(a.OwnerID, a.ID, msg.Task, msg.ID)
 	case "ui.layout":
 		err = h.setTabs(a.OwnerID, a.ID, msg.Tabs)
 	case "ui.part.put":
@@ -594,9 +599,9 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		id, err = msg.ID, h.removePart(a.OwnerID, a.ID, msg.ID)
 	case "data.put":
 		id = msg.Name
-		note, err = h.putData(a.OwnerID, a.ID, msg.Name, msg.Data)
+		note, err = h.agentPutData(a.OwnerID, a.ID, msg.Task, msg.Name, msg.Data)
 	case "data.remove":
-		id, err = msg.Name, h.removeData(a.OwnerID, a.ID, msg.Name)
+		id, err = msg.Name, h.agentRemoveData(a.OwnerID, a.ID, msg.Task, msg.Name)
 	}
 	ok := err == nil
 	ack := protocol.ServerMessage{Type: "ui.ack", ID: id, OK: &ok, Reason: note, Req: msg.Req, UI: body}
@@ -629,6 +634,9 @@ func (h *hub) UI(ownerID, agentID string) (uiState, error) {
 	}
 	state, err := h.ui(agentID)
 	if err != nil {
+		return state, err
+	}
+	if state.Drafts, err = h.draftViews(agentID); err != nil {
 		return state, err
 	}
 	state.Screens, err = h.expanded(agentID, state.Screens)
@@ -754,13 +762,14 @@ func (h *hub) ScreenVersions(ownerID, agentID, screenID string) (rows []store.Sc
 // RevertScreen re-uploads that revision's content as a new revision.
 func (h *hub) RevertScreen(ownerID, agentID, screenID string, version int) error {
 	return h.ownedUI(ownerID, agentID, func() error {
-		_, err := h.revertScreen(ownerID, agentID, screenID, version)
+		_, err := h.revertScreen(ownerID, agentID, screenID, version, false, "")
 		return err
 	})
 }
 
 // revertScreen runs under the hub lock. Lookups key on agentID, so another agent's screen has no versions here.
-func (h *hub) revertScreen(ownerID, agentID, screenID string, version int) (string, error) {
+// An agent's revert of a screen being edited goes to the draft, like its put.
+func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent bool, task string) (string, error) {
 	rows, err := h.store.ScreenVersions(agentID, screenID)
 	if err != nil {
 		return "", err
@@ -770,7 +779,13 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int) (stri
 	}
 	for _, r := range rows {
 		if r.Version == version {
-			_, note, err := h.putScreen(ownerID, agentID, r.Spec, "")
+			var note string
+			var err error
+			if agent {
+				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "")
+			} else {
+				_, note, err = h.putScreen(ownerID, agentID, r.Spec, "")
+			}
 			if err != nil {
 				return "", err
 			}

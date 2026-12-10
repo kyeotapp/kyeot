@@ -61,5 +61,7 @@ var Features = []string{
 	"ui.pickHidden",        // PUT /api/agents/{id}/ui/pick-hidden {slot, hidden}, pickHidden {slot: keys} in the ui response. Per agent, so every device of the owner sees the same chips
 	"ui.hideWhenFilled",    // block props hideWhenFilled and showWhenFilled (a data path), button sentText. Older servers drop them, older apps ignore them
 	"ui.chartEmptyText",    // emptyText on spark, line and area (the line shown while the value or every series is still empty), spark label and unit from {$data}, the metric tracker template. Older apps show — and the no-data line
+	"ui.chatBlock",         // POST /api/agents/{id}/ui/screens/{sid}/chat takes block {index, type, label}: the block the person picked on the screen, told to the agent with the text. Older servers drop it
+	"ui.chatDraft",         // chat takes draft: true; then what the agent writes for that screen (its put, revert and the bundles it reads) waits in a draft, shown in ui drafts, until POST …/screens/{sid}/draft/save or …/draft/discard ({stop} cancels the chat first). Older servers save at once
 	"uploads.delete",       // DELETE /api/uploads/{id}: the uploader drops an attachment not yet sent (204, 404 if sent, gone or not theirs). Frees the unsent quota at once
 }

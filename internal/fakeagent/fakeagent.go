@@ -292,6 +292,22 @@ func (a *Agent) editScreen(send func(protocol.AgentMessage), msg protocol.Server
 	}
 	line, ok := quoted(said)
 	id, tied := a.screens.Load(msg.Task)
+	if ok && tied && strings.Contains(said, "항목 넣어 줘") { // a tab edit that changes a bundle instead of the screen
+		v, _ := json.Marshal(map[string]any{"items": []map[string]string{{"title": line}}})
+		send(protocol.AgentMessage{Type: "data.put", Name: "habit", Data: v})
+		send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "「" + line + "」 항목을 넣었어요"})
+		send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
+		return true
+	}
+	if ok && tied && strings.Contains(said, "줄 늦게 넣어 줘") { // puts the line after 3s and keeps working, so a change lands while a leave sheet is open
+		send(protocol.AgentMessage{Type: "status", State: "working"})
+		go func(task, id string) {
+			time.Sleep(3 * time.Second)
+			spec, _ := json.Marshal(map[string]any{"version": 1, "id": id, "title": "습관", "icon": "check", "blocks": []map[string]string{{"type": "text", "text": line}}})
+			send(protocol.AgentMessage{Type: "ui.put", Task: task, Screen: spec})
+		}(msg.Task, id.(string))
+		return true
+	}
 	if !ok || !tied || !strings.Contains(said, "줄 넣어 줘") {
 		return false
 	}

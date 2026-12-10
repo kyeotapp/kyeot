@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -122,6 +124,18 @@ func TestScreenChatIsHiddenStreamsAndContinues(t *testing.T) {
 	if again.State != protocol.TaskRunning {
 		t.Fatalf("talking reopens the finished chat: %+v", again)
 	}
+	body := map[string]any{"text": "make it closed issues", "lang": "en", "block": map[string]any{"index": 3, "type": "spark", "label": "Open issues"}}
+	if s := h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/habits/chat", body, nil); s != http.StatusOK {
+		t.Fatalf("send with a picked block: %d", s)
+	}
+	if m := readUserMessage(t, conn, task.ID); !strings.Contains(m.Text, "blocks[3]") || !strings.Contains(m.Text, "type spark") || !strings.Contains(m.Text, `"Open issues"`) || !strings.HasSuffix(m.Text, "\nmake it closed issues") {
+		t.Fatalf("the picked block goes with the words: %+v", m)
+	}
+	var after []protocol.Event
+	h.API("GET", "/api/tasks/"+task.ID+"/events", nil, &after)
+	if last := string(after[len(after)-1].Payload); strings.Contains(last, "blocks[3]") {
+		t.Fatalf("the chat keeps only the person's words: %s", last)
+	}
 }
 
 func TestScreenChatRejects(t *testing.T) {
@@ -135,6 +149,9 @@ func TestScreenChatRejects(t *testing.T) {
 	_ = conn
 	chatSend(t, h, a.Agent.ID, "nope", "hi", http.StatusNotFound)
 	chatSend(t, h, a.Agent.ID, "habits", "   ", http.StatusBadRequest)
+	if s := h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/habits/chat", map[string]any{"text": "hi", "block": map[string]any{"index": -1, "type": "text"}}, nil); s != http.StatusBadRequest {
+		t.Fatalf("a bad block is refused: %d", s)
+	}
 	chatSend(t, h, other.Agent.ID, "habits", "hi", http.StatusNotFound) // that agent has no such screen
 	var chats []screenChat
 	h.API("GET", "/api/agents/"+a.Agent.ID+"/ui/chats", nil, &chats)
@@ -252,7 +269,9 @@ func TestOrdinaryQuietTaskUnaffectedByScreenChats(t *testing.T) {
 // Files sent into a screen chat (through the API; the app's sheet takes text only) go with it.
 func TestDeletingScreenDeletesItsChatFiles(t *testing.T) {
 	dir := t.TempDir()
-	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath, o.UploadDir = filepath.Join(dir, "k.db"), filepath.Join(dir, "uploads") })
+	h := decktest.NewWith(t, func(o *server.Options) {
+		o.DBPath, o.UploadDir = filepath.Join(dir, "k.db"), filepath.Join(dir, "uploads")
+	})
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)
 	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
@@ -275,5 +294,36 @@ func TestDeletingScreenDeletesItsChatFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("the chat's file goes with the screen: %v", err)
+	}
+}
+
+// A block picked inside an assembly part reaches the agent as the stored screen's use, not the expanded position.
+func TestScreenChatBlockNamesStoredIndex(t *testing.T) {
+	h := decktest.New(t)
+	c := h.ConnectClient()
+	a := h.CreateAgent("A")
+	conn, _ := dialAgent(t, h, a.Token)
+	h.WaitFor(c, "online", decktest.AgentState(a.Agent.ID, protocol.AgentIdle))
+	part := `{"version": 1, "id": "card", "title": "Card", "params": {"label": {"kind": "text", "required": true, "sample": "x"}},
+	  "blocks": [{"type": "heading", "text": {"$param": "label"}}, {"type": "text", "text": "one"}, {"type": "text", "text": "two"}]}`
+	if err := wsjson.Write(context.Background(), conn, map[string]any{"type": "ui.part.put", "part": json.RawMessage(part)}); err != nil {
+		t.Fatal(err)
+	}
+	screen := `{"version": 1, "id": "board", "title": "Board", "blocks": [{"type": "heading", "text": "Top"}, {"type": "use", "part": "card", "with": {"label": "Card"}}, {"type": "text", "text": "Last"}]}`
+	eventually(t, "the screen using the part is stored", func() bool {
+		return h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens", json.RawMessage(screen), nil) == http.StatusOK
+	})
+	body := map[string]any{"text": "change this", "lang": "en", "block": map[string]any{"index": 4, "type": "text", "label": "Last"}}
+	var task protocol.Task
+	if s := h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/board/chat", body, &task); s != http.StatusOK {
+		t.Fatalf("chat: %d", s)
+	}
+	if m := readTaskStart(t, conn, task.ID); !strings.Contains(m.Text, "blocks[2] of the screen you saved") {
+		t.Fatalf("the drawn index 4 is the stored blocks[2]: %s", m.Text)
+	}
+	body["block"] = map[string]any{"index": 2, "type": "text", "label": "two"}
+	h.API("POST", "/api/agents/"+a.Agent.ID+"/ui/screens/board/chat", body, nil)
+	if m := readUserMessage(t, conn, task.ID); !strings.Contains(m.Text, "blocks[1]") || !strings.Contains(m.Text, `part "card"`) {
+		t.Fatalf("a block inside a part names the use and the part: %s", m.Text)
 	}
 }

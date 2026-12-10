@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.32
+version: 1.2.35
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -32,7 +32,7 @@ Use it when the user asks you to make or change a tab, screen, or dashboard. Bug
 
 Also use it for requests that only change the numbers, such as "refresh the revenue tab every morning" (「수익 탭 매일 아침 갱신해 줘」) or "recalculate the numbers" (「숫자 다시 계산해 줘」). When creating or editing any routine, even one unrelated to screens, follow the "Routine descriptions" and "Routine cost" sections.
 
-A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's chat sheet ("Edit by chat"). The person watches the tab above the sheet while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words.
+A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's edit state ("Edit by talking"). The person watches the tab, drawn full size, while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words. A line "The person picked one block before speaking: blocks[N] ..." names the block they mean by "this" (N is its place in the screen you saved; a block drawn by an assembly part also names the part, so change that part).
 
 ## Address
 
@@ -57,6 +57,8 @@ DECK=http://127.0.0.1:7701
 | `POST $DECK/data/remove` | Body `{ "name": "revenue" }` |
 
 The reply is `{ "ok": true, "id": "revenue" }`. For bundles, `id` is the bundle name. If `ok` comes with a `reason`, the deck accepted it but handled it differently from what you asked (for example, the tab bar was full so the screen went outside it). Tell the user. A rejection is HTTP 400 with `{ "ok": false, "reason": "..." }`. 503 means the bridge is not connected to the deck; 504 means the deck did not answer within 5 seconds. Tell the user either one as is.
+
+Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DECK/ui | jq '{name: "reading", data: (.data.reading.value | .picks = [])}' > /tmp/reading.json`, then `curl -s -X POST $DECK/data/put -H 'Content-Type: application/json' --data @/tmp/reading.json`. Do not run inline scripts (`python3 - <<'EOF'`, `python3 -c`, `node -e`): Hermes asks the user to approve them, and a hidden task (a quiet button, a checklist tick) that waits for an approval comes out into the chat list. If you need a script, write it to a file first and run `python3 /tmp/<name>.py`.
 
 ## Steps
 

@@ -47,14 +47,16 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 
 	m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/chat", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
-			Text  string `json:"text"`
-			About string `json:"about"`
-			Lang  string `json:"lang"`
+			Text  string     `json:"text"`
+			About string     `json:"about"`
+			Lang  string     `json:"lang"`
+			Block *ChatBlock `json:"block"`
+			Draft bool       `json:"draft"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
-		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang)
+		task, err := s.hub.SendScreenChat(owner, r.PathValue("id"), r.PathValue("sid"), strings.TrimSpace(b.Text), strings.TrimSpace(b.About), b.Lang, b.Block, b.Draft)
 		if err == nil {
 			writeJSON(w, http.StatusOK, task)
 		}
@@ -68,6 +70,29 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}))
+
+	for _, act := range []string{"save", "discard"} {
+		m.HandleFunc("POST /api/agents/{id}/ui/screens/{sid}/draft/"+act, s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+			var b struct {
+				Stop    bool `json:"stop"`
+				IfEmpty bool `json:"ifEmpty"` // discard: only a draft that holds nothing
+			}
+			if r.ContentLength != 0 && json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<10)).Decode(&b) != nil {
+				return reject(http.StatusBadRequest, "invalid json")
+			}
+			var err error
+			if act == "discard" {
+				err = s.hub.DiscardDraft(owner, r.PathValue("id"), r.PathValue("sid"), b.Stop, b.IfEmpty)
+			} else {
+				err = s.hub.SaveDraft(owner, r.PathValue("id"), r.PathValue("sid"), b.Stop)
+			}
+			if err != nil {
+				return err
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return nil
+		}))
+	}
 
 	m.HandleFunc("DELETE /api/agents/{id}/ui/data/{name}", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		if err := s.hub.RemoveData(owner, r.PathValue("id"), r.PathValue("name")); err != nil {

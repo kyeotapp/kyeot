@@ -144,3 +144,28 @@ func TestUses(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStoredIndexMapsExpandedBlocksBack(t *testing.T) {
+	parts := mustPart(t, moneyCard)
+	screen := []byte(`{"version": 1, "id": "money", "title": "Revenue", "icon": "wonsign", "blocks": [
+	  {"type": "heading", "text": "This month"},
+	  {"type": "use", "part": "money-card", "with": {"label": "App revenue", "value": 1, "daily": [{"label": "Mon", "value": 1}]}},
+	  {"type": "text", "text": "end"}]}`)
+	for drawn, want := range []struct {
+		at   int
+		part string
+	}{{0, ""}, {1, "money-card"}, {1, "money-card"}, {1, "money-card"}, {2, ""}} {
+		at, part := StoredIndex(screen, parts, drawn)
+		if at != want.at || part != want.part {
+			t.Fatalf("drawn %d: got %d %q, want %d %q", drawn, at, part, want.at, want.part)
+		}
+	}
+	broken := []byte(`{"version": 1, "id": "money", "title": "Revenue", "icon": "wonsign", "blocks": [{"type": "use", "part": "money-card", "with": {"label": "x", "value": 1}}, {"type": "text", "text": "end"}]}`)
+	if at, part := StoredIndex(broken, parts, 1); at != 1 || part != "" {
+		t.Fatalf("a spec that does not expand reaches the app as stored, so the index stays: %d %q", at, part)
+	}
+	if at, part := StoredIndex([]byte(`{"blocks": [{"type": "text", "text": "a"}]}`), parts, 0); at != 0 || part != "" {
+		t.Fatalf("no use: %d %q", at, part)
+	}
+}
+
