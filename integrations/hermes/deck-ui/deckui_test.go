@@ -47,6 +47,7 @@ var bodyHashes = map[string]string{
 	"1.2.32": "4c8e416d15734f4e57516c666acb13e8689294732be58a8c272c2569e77bcf6e",
 	"1.2.33": "88d8afceef31d89e16891f6ab3ff417b96684b0c345ac0a19bfa46adca79fbf0",
 	"1.2.34": "76736e8b177db7e9085c8f8e160b26509b504eeb3b8af752988fd70be698702b",
+	"1.2.35": "778aee8fac7f9105d54534b9ed2c5e8ce3601dad13559aca012cbc454265957b",
 }
 
 func TestVersionMovesWithContent(t *testing.T) {
@@ -92,6 +93,27 @@ func TestCompare(t *testing.T) {
 
 func withVersion(v string) []byte {
 	return versionLine.ReplaceAll(Skill, []byte("version: "+v))
+}
+
+// Hermes asks approval for inline scripts, which pulls a hidden (quiet) task into the chat list.
+func TestDeckCallsNeedNoApproval(t *testing.T) {
+	body := string(Body(Skill))
+	for _, s := range []string{"Do not run inline scripts", "python3 - <<'EOF'", "python3 -c", "comes out into the chat list"} {
+		if !strings.Contains(body, s) {
+			t.Errorf("SKILL.md does not warn about inline scripts: missing %q", s)
+		}
+	}
+	inCode := false
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(strings.TrimSpace(line), "```") {
+			inCode = !inCode
+			continue
+		}
+		calls := strings.Contains(line, "$DECK") || strings.Contains(line, "127.0.0.1:7701")
+		if inCode && calls && (strings.Contains(line, "<<") || strings.Contains(line, "python3 -c") || strings.Contains(line, "node -e")) {
+			t.Errorf("example calls the deck from an inline script: %s", line)
+		}
+	}
 }
 
 func backups(t *testing.T, home string) []string {
