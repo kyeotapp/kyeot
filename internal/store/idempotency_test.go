@@ -16,14 +16,14 @@ func TestIdemExpiresAndPrunes(t *testing.T) {
 	if r, err := st.ClaimIdem("me", "k", "h", 100, 100-day); r != nil || err != nil {
 		t.Fatalf("first claim: %+v %v", r, err)
 	}
-	st.FinishIdem("me", "k", 201, "application/json", []byte(`{}`))
+	st.FinishIdem("me", "k", 100, 201, "application/json", []byte(`{}`))
 	if r, _ := st.ClaimIdem("me", "k", "h", 200, 200-day); r == nil || !r.Done || r.Status != 201 {
 		t.Fatalf("within a day: %+v", r)
 	}
 	if r, _ := st.ClaimIdem("me", "k", "h2", 101+day, 101); r != nil {
 		t.Fatalf("expired key must be claimable again: %+v", r)
 	}
-	st.FinishIdem("me", "k", 200, "", nil)
+	st.FinishIdem("me", "k", 101+day, 200, "", nil)
 	if r, _ := st.ClaimIdem("you", "k", "h", 101+day, 101); r != nil {
 		t.Fatalf("another owner shares the key: %+v", r)
 	}

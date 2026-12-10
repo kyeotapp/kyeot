@@ -18,6 +18,8 @@ const (
 	idemMaxKey   = 255
 	idemMaxBody  = maxUpload + 1<<20 // request bodies hashed in memory
 	idemMaxReply = 1 << 20           // larger responses are not kept
+	idemPerOwner = 1000              // newest finished keys kept per person
+	idemOwnerMax = 32 << 20          // and at most this many response bytes per person
 )
 
 // idemOK is a key of 1–255 visible ASCII characters.
@@ -39,6 +41,16 @@ type recorder struct {
 	status int
 	body   bytes.Buffer
 	over   bool
+	secret bool
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// noKeep marks a response that carries a token or code: only its status is kept, a repeat gets 409 request already done.
+func noKeep(w http.ResponseWriter) {
+	if r, ok := w.(*recorder); ok {
+		r.secret = true
+	}
 }
 
 func (r *recorder) WriteHeader(code int) {
@@ -103,7 +115,7 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 		w.Header().Set("Retry-After", "1")
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "request in progress"})
 		return
-	case prev.Status == 0: // done, but the response was too large to keep
+	case prev.Status == 0: // done, but the response was too large or secret to keep
 		w.Header().Set(idemReplayed, "true")
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "request already done"})
 		return
@@ -121,7 +133,7 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 	kept := false
 	defer func() {
 		if !kept { // 5xx or a panic: let the same key run again
-			if err := s.store.ReleaseIdem(owner, key); err != nil {
+			if err := s.store.ReleaseIdem(owner, key, now.Unix()); err != nil {
 				log.Printf("idempotency release: %v", err)
 			}
 		}
@@ -132,13 +144,13 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 		return
 	}
 	var reply []byte
-	if rec.over {
+	if rec.over || rec.secret {
 		status = 0
 	} else {
 		reply = rec.body.Bytes()
 	}
 	kept = true // if keeping fails, the claim stays unfinished (409) rather than run twice
-	if err := s.store.FinishIdem(owner, key, status, w.Header().Get("Content-Type"), reply); err != nil {
+	if err := s.store.FinishIdem(owner, key, now.Unix(), status, w.Header().Get("Content-Type"), reply); err != nil {
 		log.Printf("idempotency finish: %v", err)
 	}
 }
@@ -153,5 +165,8 @@ func cmpStatus(s int) int {
 func (s *Server) pruneIdem(now time.Time) {
 	if err := s.store.PruneIdem(now.Add(-idemKeep).Unix(), false); err != nil {
 		log.Printf("idempotency prune: %v", err)
+	}
+	if err := s.store.TrimIdem(idemPerOwner, idemOwnerMax); err != nil {
+		log.Printf("idempotency trim: %v", err)
 	}
 }

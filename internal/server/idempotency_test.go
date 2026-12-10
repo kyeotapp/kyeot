@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
@@ -159,5 +161,102 @@ func TestIdempotencyFeatureAndCORS(t *testing.T) {
 	res.Body.Close()
 	if got := res.Header.Get("Access-Control-Allow-Headers"); !bytes.Contains([]byte(got), []byte("Idempotency-Key")) {
 		t.Fatalf("web build cannot send the key: %q", got)
+	}
+}
+
+// Responses carrying a token or a code are not kept: the table and its backups would hold live credentials.
+func TestIdempotencyKeepsNoSecrets(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "k.db")
+	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath = dbPath })
+	var created struct {
+		Agent protocol.Agent `json:"agent"`
+		Token string         `json:"token"`
+	}
+	call := func(method, path, key string, body any, out any) keyed {
+		t.Helper()
+		r := sendKeyed(t, h, decktest.OwnerToken, method, path, key, body)
+		if r.status >= 300 {
+			t.Fatalf("%s %s: %d %s", method, path, r.status, r.body)
+		}
+		if out != nil {
+			json.Unmarshal(r.body, out)
+		}
+		return r
+	}
+	call("POST", "/api/agents", "s-agent", map[string]string{"name": "secret"}, &created)
+	id := created.Agent.ID
+	var tok, pair, invite, roomInvite, restore struct{ Token, Code string }
+	call("POST", "/api/agents/"+id+"/token", "s-token", nil, &tok)
+	call("POST", "/api/agents/"+id+"/pair", "s-pair", nil, &pair)
+	call("POST", "/api/owners/invite", "s-invite", nil, &invite)
+	var room struct{ ID string }
+	call("POST", "/api/rooms", "s-room", map[string]string{"name": "r", "agentId": id}, &room)
+	call("POST", "/api/rooms/"+room.ID+"/invite", "s-room-invite", nil, &roomInvite)
+	call("DELETE", "/api/agents/"+id, "s-unlink", nil, nil)
+	call("POST", "/api/agents/"+id+"/restore", "s-restore", nil, &restore)
+	secrets := []string{created.Token, tok.Token, pair.Code, invite.Code, roomInvite.Code, restore.Code}
+	for i, v := range secrets {
+		if v == "" {
+			t.Fatalf("secret %d missing", i)
+		}
+	}
+	if rows := rowsContaining(t, dbPath, secrets...); len(rows) > 0 {
+		t.Fatalf("secrets kept in the DB: %v", rows)
+	}
+	again := sendKeyed(t, h, decktest.OwnerToken, "POST", "/api/agents", "s-agent", map[string]string{"name": "secret"})
+	if again.status != http.StatusConflict || !bytes.Contains(again.body, []byte("request already done")) {
+		t.Fatalf("repeat of a secret response: %d %s", again.status, again.body)
+	}
+	var agents []protocol.Agent
+	h.API("GET", "/api/agents", nil, &agents)
+	if len(agents) != 1 {
+		t.Fatalf("agents: %d, want 1", len(agents))
+	}
+}
+
+func idemRowsOf(t *testing.T, dbPath, owner string) []string {
+	t.Helper()
+	var out []string
+	for _, r := range rowsContaining(t, dbPath, owner) {
+		if strings.HasPrefix(r, "idempotency_keys:") {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func TestIdempotencyKeysLeaveWithAccount(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "k.db")
+	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath = dbPath })
+	tok := invite(t, h, "leaver")
+	var me struct{ OwnerID string }
+	h.APIAs(tok, "GET", "/api/me", nil, &me)
+	if r := sendKeyed(t, h, tok, "PATCH", "/api/me", "l-1", map[string]string{"name": "leaver two"}); r.status != http.StatusOK {
+		t.Fatalf("rename: %d", r.status)
+	}
+	if rows := idemRowsOf(t, dbPath, me.OwnerID); len(rows) != 1 {
+		t.Fatalf("before delete: %v", rows)
+	}
+	if r := sendKeyed(t, h, tok, "DELETE", "/api/me", "l-2", nil); r.status != http.StatusNoContent {
+		t.Fatalf("delete: %d", r.status)
+	}
+	if rows := idemRowsOf(t, dbPath, me.OwnerID); len(rows) > 0 {
+		t.Fatalf("a deleted person's responses are kept: %v", rows)
+	}
+}
+
+func TestIdempotencyKeysLeaveWithHandover(t *testing.T) {
+	h, dbPath, _ := handoverHarness(t)
+	var me struct{ OwnerID string }
+	h.API("GET", "/api/me", nil, &me)
+	sendKeyed(t, h, decktest.OwnerToken, "PATCH", "/api/me", "h-1", map[string]string{"name": "old owner"})
+	heirTok := invite(t, h, "heir")
+	var heir struct{ OwnerID string }
+	h.APIAs(heirTok, "GET", "/api/me", nil, &heir)
+	if r := sendKeyed(t, h, decktest.OwnerToken, "POST", "/api/owner/handover", "h-2", map[string]string{"heirId": heir.OwnerID, "confirm": "지우기"}); r.status != http.StatusNoContent {
+		t.Fatalf("handover: %d %s", r.status, r.body)
+	}
+	if rows := idemRowsOf(t, dbPath, me.OwnerID); len(rows) > 0 {
+		t.Fatalf("the old owner's responses are kept: %v", rows)
 	}
 }

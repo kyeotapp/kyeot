@@ -59,6 +59,7 @@ func (s *Server) removedRoutes() {
 			return restoreErr(err)
 		}
 		code, exp := s.pairs.issue(owner, id)
+		noKeep(w)
 		writeJSON(w, http.StatusOK, restoredAgent{Agent: a, Code: code, ExpiresAt: exp.UnixMilli()})
 		return nil
 	}))

@@ -73,11 +73,15 @@ func (s *Server) sweepLoop() {
 		case <-s.ctx.Done():
 			return
 		case <-t.C:
-			s.sweepUploads(time.Now().Add(-staleUpload))
-			s.sweepLinkPreviews(time.Now())
-			s.pruneIdem(time.Now())
+			s.sweep(time.Now())
 		}
 	}
+}
+
+func (s *Server) sweep(now time.Time) {
+	s.sweepUploads(now.Add(-staleUpload))
+	s.sweepLinkPreviews(now)
+	s.pruneIdem(now)
 }
 
 func (s *Server) uploadDir() string {

@@ -2,11 +2,14 @@ package server
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func idemServer(t *testing.T) *Server {
@@ -105,5 +108,59 @@ func TestIdempotencyRunSeesBody(t *testing.T) {
 	})
 	if got != `{"a":1}` {
 		t.Fatalf("handler body: %q", got)
+	}
+}
+
+func TestIdempotencyRestartDropsUnfinished(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "k.db")
+	open := func() *Server {
+		srv, err := New(Options{DBPath: dbPath, OwnerToken: "test-owner-token-0123456789", UploadDir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return srv
+	}
+	s := open()
+	now := time.Now().Unix()
+	s.store.ClaimIdem("me", "left", "h", now, 0)
+	s.store.ClaimIdem("me", "done", "h", now, 0)
+	s.store.FinishIdem("me", "done", now, 201, "", []byte(`{}`))
+	s.Close()
+	s = open()
+	defer s.Close()
+	if r, _ := s.store.ClaimIdem("me", "left", "h", now, 0); r != nil {
+		t.Fatalf("a claim left by the previous process must run again: %+v", r)
+	}
+	if r, _ := s.store.ClaimIdem("me", "done", "h", now, 0); r == nil || r.Status != 201 {
+		t.Fatalf("a finished key must survive a restart: %+v", r)
+	}
+}
+
+func TestIdempotencySweepDropsOldAndOverflow(t *testing.T) {
+	s := idemServer(t)
+	now := time.Now()
+	old := now.Add(-idemKeep - time.Minute).Unix()
+	s.store.ClaimIdem("me", "old", "h", old, 0)
+	s.store.FinishIdem("me", "old", old, 200, "", nil)
+	for i := range idemPerOwner + 1 {
+		k := fmt.Sprintf("n-%d", i)
+		s.store.ClaimIdem("me", k, "h", now.Unix()-int64(idemPerOwner-i), 0)
+		s.store.FinishIdem("me", k, now.Unix()-int64(idemPerOwner-i), 200, "", nil)
+	}
+	big := bytes.Repeat([]byte("x"), idemOwnerMax/2+1)
+	for _, k := range []string{"big-1", "big-2"} {
+		s.store.ClaimIdem("you", k, "h", now.Unix(), 0)
+		s.store.FinishIdem("you", k, now.Unix(), 200, "", big)
+	}
+	s.sweep(now)
+	gone := func(owner, k string) bool { r, _ := s.store.ClaimIdem(owner, k, "h", now.Unix()+1, 0); return r == nil }
+	if !gone("me", "old") {
+		t.Fatal("hourly sweep must drop keys older than a day")
+	}
+	if !gone("me", "n-0") || gone("me", fmt.Sprintf("n-%d", idemPerOwner)) {
+		t.Fatalf("per person only the newest %d keys stay", idemPerOwner)
+	}
+	if !gone("you", "big-1") || gone("you", "big-2") {
+		t.Fatal("per person responses are capped in bytes, newest first")
 	}
 }
