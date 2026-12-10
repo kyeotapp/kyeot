@@ -80,7 +80,7 @@
 
 모든 부품은 `hideWhenFilled: "<묶음>.<키>"`(예: `reading.rules`)도 받는다. 그 경로의 값이 차 있으면(1개 이상인 목록, 빈 글이 아닌 값, 숫자, `true`) 부품을 통째로 그리지 않는다. 켜면 사라질 입구 줄에 쓴다. `showWhenFilled: "<묶음>.<키>"` 는 `hideWhenEmpty` 와 함께 쓴다. 그 경로가 차 있으면 자기 목록이 비어도 숨지 않고 `emptyText` 를 그린다(켠 직후 아직 빈 결과 칸). 옛 앱은 둘 다 무시하고(입구는 늘 보이고, 결과 칸은 전처럼 비면 숨는다), 옛 서버는 빼고 저장한다. 받는 서버는 Features 에 `ui.hideWhenFilled` 가 있다.
 
-`spark`, `line`, `area` 는 `emptyText` 를 받는다. `spark` 는 `value` 가 null 이거나 아직 없을 때 「—」 대신, `line` 과 `area` 는 어느 기간에도 숫자가 없을 때 「데이터가 아직 없어요」 대신 그 글을 그린다(하루 증가분 칸의 첫날 「내일 첫 값이 나와요」). `spark` 의 `label` 과 `unit` 은 `{$data}` 도 받아서, 견본이 칸 이름을 묶음에 맡기고 안 쓰는 칸을 `hideWhenEmpty` 로 숨길 수 있다. 옛 앱은 `emptyText` 자리에 「—」 와 「데이터가 아직 없어요」를 그리지만, `label` 이나 `unit` 이 `{$data}` 인 spark 는 「앱을 업데이트하면 보이는 부품」 카드로 그린다(안 쓰는 칸도 숨지 않는다). 옛 서버는 `emptyText` 를 빼고 `{$data}` 이름은 거절한다. 칸 이름이 고정이면 `label` 에 글을 그대로 쓴다. 받는 서버는 Features 에 `ui.chartEmptyText` 가 있다.
+`spark`, `line`, `area` 는 `emptyText` 를 받는다. `spark` 는 `value` 가 null 이거나 아직 없을 때 「—」 대신, `line` 과 `area` 는 어느 기간에도 이웃한 숫자 둘이 없어 선을 그을 수 없을 때 「데이터가 아직 없어요」 대신 그 글을 그린다(하루 증가분 칸의 첫날 「내일 첫 값이 나와요」). `spark` 의 `label` 과 `unit` 은 `{$data}` 도 받아서, 견본이 칸 이름을 묶음에 맡기고 안 쓰는 칸을 `hideWhenEmpty` 로 숨길 수 있다. 옛 앱은 `emptyText` 자리에 「—」 와 「데이터가 아직 없어요」를 그리지만, `label` 이나 `unit` 이 `{$data}` 인 spark 는 「앱을 업데이트하면 보이는 부품」 카드로 그린다(안 쓰는 칸도 숨지 않는다). 옛 서버는 `emptyText` 를 빼고 `{$data}` 이름은 거절한다. 칸 이름이 고정이면 `label` 에 글을 그대로 쓴다. 받는 서버는 Features 에 `ui.chartEmptyText` 가 있다.
 
 화면은 탭 막대, 탭 밖, 숨김 중 한 자리에 놓인다. 에이전트는 화면을 올릴 때 `place` 로 자리를 정한다. 결산 화면에서 링크로만 들어가는 상세 화면은 `hidden` 으로 두어 탭 칸을 아낀다. 사용자가 링크가 걸린 화면을 지우려 하면 어느 화면에서 링크가 오는지 확인창에 알린다.
 
