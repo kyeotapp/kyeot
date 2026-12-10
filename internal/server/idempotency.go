@@ -144,7 +144,7 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 		return
 	}
 	var reply []byte
-	if rec.over || rec.secret {
+	if rec.over || rec.secret || signedIn(rec.body.Bytes()) {
 		status = 0
 	} else {
 		reply = rec.body.Bytes()
@@ -153,6 +153,11 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 	if err := s.store.FinishIdem(owner, key, now.Unix(), status, w.Header().Get("Content-Type"), reply); err != nil {
 		log.Printf("idempotency finish: %v", err)
 	}
+}
+
+// signedIn reports a signed attachment address in a reply, as written or JSON-escaped.
+func signedIn(b []byte) bool {
+	return bytes.Contains(b, []byte(signedMark)) || bytes.Contains(b, []byte(`\u0026`+signedMark[1:]))
 }
 
 func cmpStatus(s int) int {

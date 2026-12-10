@@ -194,7 +194,32 @@ func TestIdempotencyKeepsNoSecrets(t *testing.T) {
 	call("POST", "/api/rooms/"+room.ID+"/invite", "s-room-invite", nil, &roomInvite)
 	call("DELETE", "/api/agents/"+id, "s-unlink", nil, nil)
 	call("POST", "/api/agents/"+id+"/restore", "s-restore", nil, &restore)
-	secrets := []string{created.Token, tok.Token, pair.Code, invite.Code, roomInvite.Code, restore.Code}
+	req, _ := http.NewRequest("POST", h.URL+"/api/uploads?name=a.txt", strings.NewReader("hello"))
+	req.Header.Set("Authorization", "Bearer "+decktest.OwnerToken)
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("Idempotency-Key", "s-upload")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var up struct{ ID, URL string }
+	json.NewDecoder(res.Body).Decode(&up)
+	res.Body.Close()
+	var posted struct {
+		Attachments []struct{ URL string } `json:"attachments"`
+	}
+	call("POST", "/api/rooms/"+room.ID+"/messages", "s-post", map[string]any{"text": "file", "ask": false, "attachments": []string{up.ID}}, &posted)
+	sig := func(u string) string {
+		if _, v, ok := strings.Cut(u, "sig="); ok {
+			return v
+		}
+		return ""
+	}
+	var postedURL string
+	if len(posted.Attachments) == 1 {
+		postedURL = posted.Attachments[0].URL
+	}
+	secrets := []string{created.Token, tok.Token, pair.Code, invite.Code, roomInvite.Code, restore.Code, sig(up.URL), sig(postedURL)}
 	for i, v := range secrets {
 		if v == "" {
 			t.Fatalf("secret %d missing", i)
@@ -258,5 +283,23 @@ func TestIdempotencyKeysLeaveWithHandover(t *testing.T) {
 	}
 	if rows := idemRowsOf(t, dbPath, me.OwnerID); len(rows) > 0 {
 		t.Fatalf("the old owner's responses are kept: %v", rows)
+	}
+}
+
+func TestIdempotencyKeysLeaveWithRevoke(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "k.db")
+	h := decktest.NewWith(t, func(o *server.Options) { o.DBPath = dbPath })
+	tok := invite(t, h, "revoked")
+	var me struct{ OwnerID string }
+	h.APIAs(tok, "GET", "/api/me", nil, &me)
+	sendKeyed(t, h, tok, "PATCH", "/api/me", "r-1", map[string]string{"name": "revoked two"})
+	if rows := idemRowsOf(t, dbPath, me.OwnerID); len(rows) != 1 {
+		t.Fatalf("before revoke: %v", rows)
+	}
+	if s := h.API("DELETE", "/api/owners/"+me.OwnerID, nil, nil); s >= 300 {
+		t.Fatalf("revoke: %d", s)
+	}
+	if rows := idemRowsOf(t, dbPath, me.OwnerID); len(rows) > 0 {
+		t.Fatalf("a removed person's responses are kept: %v", rows)
 	}
 }
