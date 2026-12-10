@@ -150,7 +150,7 @@ iOS 시스템 탭 막대는 탭 칸을 코드에 미리 적어 둬야 한다. �
 | 방 | 내 방 목록 | 덱이 가진 데이터. 묶음 없음 |
 | 루틴 | 이 에이전트의 루틴 | 덱이 가진 데이터. 묶음 없음 |
 | 비용 | 에이전트 비용 | 덱이 가진 데이터. 묶음 없음 |
-| 오늘 한눈에 | 비용과 확인 요청, 대화, 루틴이 바로 채워져요 | 덱이 가진 데이터. 묶음 없음 |
+| 오늘 한눈에 | 지금 확인할 것과 다음 루틴. 보고 싶은 것은 말로 더해요 | 덱이 가진 데이터. 묶음 없음 |
 | 내 컴퓨터 | 네트워크, 디스크, CPU, 메모리, 배터리를 한 화면에. 곁이 직접 재요 | 곁 센서가 `netwatch`, `disk`, `system` 묶음을 올린다. 에이전트는 관여하지 않는다 |
 | 수익 | 빈 틀. 에이전트에게 채워 달라고 해요 | `revenue`: `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `bySource[{label,value}]` |
 | 습관 | 연속 일수와 목표별 진행, 오늘 체크, 최근 14일 기록 | `habits`: `streak`, `goals[{label,value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]` |
