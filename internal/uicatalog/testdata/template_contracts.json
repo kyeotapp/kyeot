@@ -4620,9 +4620,7 @@
     {
      "type": "list",
      "title": "추천 글",
-     "items": {
-      "$data": "reading.picks"
-     },
+     "items": [],
      "emptyTitleOnly": true,
      "titleStatus": "꺼짐",
      "emptyText": "자동 추천이 꺼져 있어요",
