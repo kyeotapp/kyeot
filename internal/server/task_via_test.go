@@ -66,4 +66,5 @@ func TestTaskViaRejectsBadShape(t *testing.T) {
 	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
 	startVia(t, h, a.Agent.ID, map[string]string{"kind": "typed", "screen": "habits"}, false, http.StatusBadRequest)
 	startVia(t, h, a.Agent.ID, map[string]string{"kind": "refresh"}, false, http.StatusBadRequest)
+	startVia(t, h, a.Agent.ID, map[string]string{"kind": "refresh", "screen": "Not An Id!"}, false, http.StatusBadRequest)
 }

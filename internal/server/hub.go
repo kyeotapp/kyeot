@@ -20,6 +20,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/report"
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/uicatalog"
 )
 
 // ActionError is the reason a user request was rejected, with an HTTP status code.
@@ -623,8 +624,8 @@ func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.
 		if !slices.Contains(protocol.TaskViaKinds, via.Kind) {
 			return protocol.Task{}, reject(http.StatusBadRequest, "via.kind: one of "+strings.Join(protocol.TaskViaKinds, ", "))
 		}
-		if via.Screen == "" || len(via.Screen) > 64 {
-			return protocol.Task{}, reject(http.StatusBadRequest, "via.screen: 1-64 characters")
+		if !uicatalog.ValidBundleName(via.Screen) {
+			return protocol.Task{}, reject(http.StatusBadRequest, "via.screen: a screen id")
 		}
 	}
 	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via})
