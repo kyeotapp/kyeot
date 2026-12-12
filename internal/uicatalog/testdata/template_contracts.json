@@ -2459,7 +2459,7 @@
   "id": "my-apps",
   "title": "내 앱",
   "bundle": "apps",
-  "shape": "`ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,items[{label,value}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`",
+  "shape": "`ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `totals{installs,updates,revenue}`, `releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}]`, `rating{average,prev}`, `recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `countries[{label,value,color}]`, `funnel[{label,value}]`, `list[{key,label,ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}],totals{installs,updates,revenue},releases[{title,subtitle,tags[{label,color}],link{title,sheet[{type,label,value,goal,showPercent,showValue,items[{label,value}]}]}}],rating{average,prev},recentReviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}],countries[{label,value,color}],funnel[{label,value}]}]`, `reviews[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]`",
   "spec": {
    "version": 1,
    "id": "my-apps",
@@ -2474,10 +2474,13 @@
      }
     },
     {
-     "type": "bars",
+     "type": "stackbars",
      "unit": "회",
-     "items": {
-      "$data": "apps.ranges.0.items"
+     "labels": {
+      "$data": "apps.ranges.0.labels"
+     },
+     "series": {
+      "$data": "apps.ranges.0.series"
      },
      "ranges": {
       "$data": "apps.ranges"
@@ -2574,7 +2577,7 @@
     {
      "type": "button",
      "label": "에이전트에게 채워 달라고 하기",
-     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges, totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 앱이 여러 개면 list 에 앱마다 {key, label} 과 바깥과 같은 키를 넣고 바깥에는 첫 앱 값을 둬. 하나여도 list 에 그 앱 하나를 넣어. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘",
+     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges(series 는 새 설치, 재설치, 업데이트), totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 앱이 여러 개면 list 에 앱마다 {key, label} 과 바깥과 같은 키를 넣고 바깥에는 첫 앱 값을 둬. 하나여도 list 에 그 앱 하나를 넣어. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘",
      "hideWhenData": "apps"
     }
    ]
@@ -2616,38 +2619,56 @@
     {
      "key": "day",
      "label": "하루",
-     "items": [
+     "labels": [
+      "11/25",
+      "11/26",
+      "11/27",
+      "11/28",
+      "11/29",
+      "11/30",
+      "12/1"
+     ],
+     "series": [
       {
-       "label": "11/25",
-       "value": 86
+       "name": "새 설치",
+       "values": [
+        86,
+        102,
+        95,
+        118,
+        140,
+        111,
+        128
+       ]
       },
       {
-       "label": "11/26",
-       "value": 102
+       "name": "재설치",
+       "values": [
+        12,
+        14,
+        13,
+        17,
+        20,
+        16,
+        18
+       ],
+       "color": "purple"
       },
       {
-       "label": "11/27",
-       "value": 95
-      },
-      {
-       "label": "11/28",
-       "value": 118
-      },
-      {
-       "label": "11/29",
-       "value": 140
-      },
-      {
-       "label": "11/30",
-       "value": 111
-      },
-      {
-       "label": "12/1",
-       "value": 128
+       "name": "업데이트",
+       "values": [
+        43,
+        59,
+        63,
+        59,
+        81,
+        73,
+        64
+       ]
       }
      ],
      "head": {
-      "label": "어제 다운로드",
+      "label": "어제 새 설치",
       "value": 128,
       "unit": "회",
       "change": "+17 15%"
@@ -2656,38 +2677,56 @@
     {
      "key": "week",
      "label": "주",
-     "items": [
+     "labels": [
+      "10/20",
+      "10/27",
+      "11/3",
+      "11/10",
+      "11/17",
+      "11/24",
+      "12/1"
+     ],
+     "series": [
       {
-       "label": "10/20",
-       "value": 512
+       "name": "새 설치",
+       "values": [
+        512,
+        560,
+        604,
+        588,
+        671,
+        716,
+        780
+       ]
       },
       {
-       "label": "10/27",
-       "value": 560
+       "name": "재설치",
+       "values": [
+        72,
+        78,
+        85,
+        82,
+        94,
+        100,
+        109
+       ],
+       "color": "purple"
       },
       {
-       "label": "11/3",
-       "value": 604
-      },
-      {
-       "label": "11/10",
-       "value": 588
-      },
-      {
-       "label": "11/17",
-       "value": 671
-      },
-      {
-       "label": "11/24",
-       "value": 716
-      },
-      {
-       "label": "12/1",
-       "value": 780
+       "name": "업데이트",
+       "values": [
+        256,
+        325,
+        399,
+        294,
+        389,
+        473,
+        390
+       ]
       }
      ],
      "head": {
-      "label": "최근 7일 다운로드",
+      "label": "최근 7일 새 설치",
       "value": 780,
       "unit": "회",
       "change": "+64 9%"
@@ -2696,30 +2735,48 @@
     {
      "key": "month",
      "label": "달",
-     "items": [
+     "labels": [
+      "7월",
+      "8월",
+      "9월",
+      "10월",
+      "11월"
+     ],
+     "series": [
       {
-       "label": "7월",
-       "value": 1840
+       "name": "새 설치",
+       "values": [
+        1840,
+        2120,
+        2390,
+        2693,
+        3105
+       ]
       },
       {
-       "label": "8월",
-       "value": 2120
+       "name": "재설치",
+       "values": [
+        258,
+        297,
+        335,
+        377,
+        435
+       ],
+       "color": "purple"
       },
       {
-       "label": "9월",
-       "value": 2390
-      },
-      {
-       "label": "10월",
-       "value": 2693
-      },
-      {
-       "label": "11월",
-       "value": 3105
+       "name": "업데이트",
+       "values": [
+        920,
+        1230,
+        1577,
+        1347,
+        1801
+       ]
       }
      ],
      "head": {
-      "label": "지난달 다운로드",
+      "label": "지난달 새 설치",
       "value": 3105,
       "unit": "회",
       "change": "+412 15%"
@@ -2936,38 +2993,56 @@
       {
        "key": "day",
        "label": "하루",
-       "items": [
+       "labels": [
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30",
+        "12/1"
+       ],
+       "series": [
         {
-         "label": "11/25",
-         "value": 86
+         "name": "새 설치",
+         "values": [
+          86,
+          102,
+          95,
+          118,
+          140,
+          111,
+          128
+         ]
         },
         {
-         "label": "11/26",
-         "value": 102
+         "name": "재설치",
+         "values": [
+          12,
+          14,
+          13,
+          17,
+          20,
+          16,
+          18
+         ],
+         "color": "purple"
         },
         {
-         "label": "11/27",
-         "value": 95
-        },
-        {
-         "label": "11/28",
-         "value": 118
-        },
-        {
-         "label": "11/29",
-         "value": 140
-        },
-        {
-         "label": "11/30",
-         "value": 111
-        },
-        {
-         "label": "12/1",
-         "value": 128
+         "name": "업데이트",
+         "values": [
+          43,
+          59,
+          63,
+          59,
+          81,
+          73,
+          64
+         ]
         }
        ],
        "head": {
-        "label": "어제 다운로드",
+        "label": "어제 새 설치",
         "value": 128,
         "unit": "회",
         "change": "+17 15%"
@@ -2976,38 +3051,56 @@
       {
        "key": "week",
        "label": "주",
-       "items": [
+       "labels": [
+        "10/20",
+        "10/27",
+        "11/3",
+        "11/10",
+        "11/17",
+        "11/24",
+        "12/1"
+       ],
+       "series": [
         {
-         "label": "10/20",
-         "value": 512
+         "name": "새 설치",
+         "values": [
+          512,
+          560,
+          604,
+          588,
+          671,
+          716,
+          780
+         ]
         },
         {
-         "label": "10/27",
-         "value": 560
+         "name": "재설치",
+         "values": [
+          72,
+          78,
+          85,
+          82,
+          94,
+          100,
+          109
+         ],
+         "color": "purple"
         },
         {
-         "label": "11/3",
-         "value": 604
-        },
-        {
-         "label": "11/10",
-         "value": 588
-        },
-        {
-         "label": "11/17",
-         "value": 671
-        },
-        {
-         "label": "11/24",
-         "value": 716
-        },
-        {
-         "label": "12/1",
-         "value": 780
+         "name": "업데이트",
+         "values": [
+          256,
+          325,
+          399,
+          294,
+          389,
+          473,
+          390
+         ]
         }
        ],
        "head": {
-        "label": "최근 7일 다운로드",
+        "label": "최근 7일 새 설치",
         "value": 780,
         "unit": "회",
         "change": "+64 9%"
@@ -3016,30 +3109,48 @@
       {
        "key": "month",
        "label": "달",
-       "items": [
+       "labels": [
+        "7월",
+        "8월",
+        "9월",
+        "10월",
+        "11월"
+       ],
+       "series": [
         {
-         "label": "7월",
-         "value": 1840
+         "name": "새 설치",
+         "values": [
+          1840,
+          2120,
+          2390,
+          2693,
+          3105
+         ]
         },
         {
-         "label": "8월",
-         "value": 2120
+         "name": "재설치",
+         "values": [
+          258,
+          297,
+          335,
+          377,
+          435
+         ],
+         "color": "purple"
         },
         {
-         "label": "9월",
-         "value": 2390
-        },
-        {
-         "label": "10월",
-         "value": 2693
-        },
-        {
-         "label": "11월",
-         "value": 3105
+         "name": "업데이트",
+         "values": [
+          920,
+          1230,
+          1577,
+          1347,
+          1801
+         ]
         }
        ],
        "head": {
-        "label": "지난달 다운로드",
+        "label": "지난달 새 설치",
         "value": 3105,
         "unit": "회",
         "change": "+412 15%"
@@ -3256,38 +3367,56 @@
       {
        "key": "day",
        "label": "하루",
-       "items": [
+       "labels": [
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30",
+        "12/1"
+       ],
+       "series": [
         {
-         "label": "11/25",
-         "value": 30
+         "name": "새 설치",
+         "values": [
+          30,
+          35,
+          28,
+          40,
+          44,
+          38,
+          41
+         ]
         },
         {
-         "label": "11/26",
-         "value": 35
+         "name": "재설치",
+         "values": [
+          4,
+          5,
+          4,
+          6,
+          6,
+          5,
+          6
+         ],
+         "color": "purple"
         },
         {
-         "label": "11/27",
-         "value": 28
-        },
-        {
-         "label": "11/28",
-         "value": 40
-        },
-        {
-         "label": "11/29",
-         "value": 44
-        },
-        {
-         "label": "11/30",
-         "value": 38
-        },
-        {
-         "label": "12/1",
-         "value": 41
+         "name": "업데이트",
+         "values": [
+          15,
+          20,
+          18,
+          20,
+          26,
+          25,
+          21
+         ]
         }
        ],
        "head": {
-        "label": "어제 다운로드",
+        "label": "어제 새 설치",
         "value": 41,
         "unit": "회",
         "change": "+3 8%"
@@ -3296,38 +3425,56 @@
       {
        "key": "week",
        "label": "주",
-       "items": [
+       "labels": [
+        "10/20",
+        "10/27",
+        "11/3",
+        "11/10",
+        "11/17",
+        "11/24",
+        "12/1"
+       ],
+       "series": [
         {
-         "label": "10/20",
-         "value": 190
+         "name": "새 설치",
+         "values": [
+          190,
+          205,
+          220,
+          214,
+          240,
+          251,
+          267
+         ]
         },
         {
-         "label": "10/27",
-         "value": 205
+         "name": "재설치",
+         "values": [
+          27,
+          29,
+          31,
+          30,
+          34,
+          35,
+          37
+         ],
+         "color": "purple"
         },
         {
-         "label": "11/3",
-         "value": 220
-        },
-        {
-         "label": "11/10",
-         "value": 214
-        },
-        {
-         "label": "11/17",
-         "value": 240
-        },
-        {
-         "label": "11/24",
-         "value": 251
-        },
-        {
-         "label": "12/1",
-         "value": 267
+         "name": "업데이트",
+         "values": [
+          95,
+          119,
+          145,
+          107,
+          139,
+          166,
+          134
+         ]
         }
        ],
        "head": {
-        "label": "최근 7일 다운로드",
+        "label": "최근 7일 새 설치",
         "value": 267,
         "unit": "회",
         "change": "+16 6%"
@@ -3336,30 +3483,48 @@
       {
        "key": "month",
        "label": "달",
-       "items": [
+       "labels": [
+        "7월",
+        "8월",
+        "9월",
+        "10월",
+        "11월"
+       ],
+       "series": [
         {
-         "label": "7월",
-         "value": 700
+         "name": "새 설치",
+         "values": [
+          700,
+          760,
+          820,
+          905,
+          990
+         ]
         },
         {
-         "label": "8월",
-         "value": 760
+         "name": "재설치",
+         "values": [
+          98,
+          106,
+          115,
+          127,
+          139
+         ],
+         "color": "purple"
         },
         {
-         "label": "9월",
-         "value": 820
-        },
-        {
-         "label": "10월",
-         "value": 905
-        },
-        {
-         "label": "11월",
-         "value": 990
+         "name": "업데이트",
+         "values": [
+          350,
+          441,
+          541,
+          453,
+          574
+         ]
         }
        ],
        "head": {
-        "label": "지난달 다운로드",
+        "label": "지난달 새 설치",
         "value": 990,
         "unit": "회",
         "change": "+85 9%"
@@ -3548,38 +3713,56 @@
       {
        "key": "day",
        "label": "하루",
-       "items": [
+       "labels": [
+        "11/25",
+        "11/26",
+        "11/27",
+        "11/28",
+        "11/29",
+        "11/30",
+        "12/1"
+       ],
+       "series": [
         {
-         "label": "11/25",
-         "value": 12
+         "name": "새 설치",
+         "values": [
+          12,
+          9,
+          14,
+          11,
+          10,
+          13,
+          12
+         ]
         },
         {
-         "label": "11/26",
-         "value": 9
+         "name": "재설치",
+         "values": [
+          2,
+          1,
+          2,
+          2,
+          1,
+          2,
+          2
+         ],
+         "color": "purple"
         },
         {
-         "label": "11/27",
-         "value": 14
-        },
-        {
-         "label": "11/28",
-         "value": 11
-        },
-        {
-         "label": "11/29",
-         "value": 10
-        },
-        {
-         "label": "11/30",
-         "value": 13
-        },
-        {
-         "label": "12/1",
-         "value": 12
+         "name": "업데이트",
+         "values": [
+          6,
+          5,
+          9,
+          6,
+          6,
+          9,
+          6
+         ]
         }
        ],
        "head": {
-        "label": "어제 다운로드",
+        "label": "어제 새 설치",
         "value": 12,
         "unit": "회",
         "change": "-1 8%"
@@ -3588,38 +3771,56 @@
       {
        "key": "week",
        "label": "주",
-       "items": [
+       "labels": [
+        "10/20",
+        "10/27",
+        "11/3",
+        "11/10",
+        "11/17",
+        "11/24",
+        "12/1"
+       ],
+       "series": [
         {
-         "label": "10/20",
-         "value": 70
+         "name": "새 설치",
+         "values": [
+          70,
+          66,
+          81,
+          77,
+          74,
+          79,
+          84
+         ]
         },
         {
-         "label": "10/27",
-         "value": 66
+         "name": "재설치",
+         "values": [
+          10,
+          9,
+          11,
+          11,
+          10,
+          11,
+          12
+         ],
+         "color": "purple"
         },
         {
-         "label": "11/3",
-         "value": 81
-        },
-        {
-         "label": "11/10",
-         "value": 77
-        },
-        {
-         "label": "11/17",
-         "value": 74
-        },
-        {
-         "label": "11/24",
-         "value": 79
-        },
-        {
-         "label": "12/1",
-         "value": 84
+         "name": "업데이트",
+         "values": [
+          35,
+          38,
+          53,
+          39,
+          43,
+          52,
+          42
+         ]
         }
        ],
        "head": {
-        "label": "최근 7일 다운로드",
+        "label": "최근 7일 새 설치",
         "value": 84,
         "unit": "회",
         "change": "+5 6%"
@@ -3628,30 +3829,48 @@
       {
        "key": "month",
        "label": "달",
-       "items": [
+       "labels": [
+        "7월",
+        "8월",
+        "9월",
+        "10월",
+        "11월"
+       ],
+       "series": [
         {
-         "label": "7월",
-         "value": 260
+         "name": "새 설치",
+         "values": [
+          260,
+          290,
+          305,
+          330,
+          352
+         ]
         },
         {
-         "label": "8월",
-         "value": 290
+         "name": "재설치",
+         "values": [
+          36,
+          41,
+          43,
+          46,
+          49
+         ],
+         "color": "purple"
         },
         {
-         "label": "9월",
-         "value": 305
-        },
-        {
-         "label": "10월",
-         "value": 330
-        },
-        {
-         "label": "11월",
-         "value": 352
+         "name": "업데이트",
+         "values": [
+          130,
+          168,
+          201,
+          165,
+          204
+         ]
         }
        ],
        "head": {
-        "label": "지난달 다운로드",
+        "label": "지난달 새 설치",
         "value": 352,
         "unit": "회",
         "change": "+22 7%"
