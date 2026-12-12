@@ -88,6 +88,8 @@ type Screen struct {
 	Title   string            `json:"title"`
 	Icon    string            `json:"icon"`
 	Blocks  []json.RawMessage `json:"blocks"`
+	// Template is the app template the screen came from. Optional; KeepTemplate carries it to later versions.
+	Template string `json:"template,omitempty"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -105,7 +107,7 @@ func Validate(raw []byte) (Screen, error) {
 		return s, fmt.Errorf("JSON 객체가 아니다")
 	}
 	// encoding/json ignores key case, so keys are matched exactly by hand
-	fields := map[string]any{"version": &s.Version, "id": &s.ID, "title": &s.Title, "icon": &s.Icon, "blocks": &s.Blocks}
+	fields := map[string]any{"version": &s.Version, "id": &s.ID, "title": &s.Title, "icon": &s.Icon, "blocks": &s.Blocks, "template": &s.Template}
 	for k := range top {
 		if _, ok := fields[k]; !ok {
 			return s, fmt.Errorf("설계도에 없는 속성 %q", k)
@@ -113,8 +115,8 @@ func Validate(raw []byte) (Screen, error) {
 	}
 	for k, dst := range fields {
 		v, ok := top[k]
-		if k == "icon" && (!ok || isNull(v)) {
-			continue // if empty, FitIcon fills it
+		if (k == "icon" || k == "template") && (!ok || isNull(v)) {
+			continue // icon: FitIcon fills it. template: optional
 		}
 		if !ok || isNull(v) {
 			return s, fmt.Errorf("%s 가 필요하다", k)
@@ -132,6 +134,8 @@ func Validate(raw []byte) (Screen, error) {
 		return s, fmt.Errorf("title 은 1~20자")
 	case !between(s.Icon, 0, 60):
 		return s, fmt.Errorf("icon 은 SF Symbols 이름 60자 이하")
+	case s.Template != "" && !idPattern.MatchString(s.Template):
+		return s, fmt.Errorf("template 은 소문자, 숫자, - 로 32자 이하")
 	case len(s.Blocks) == 0 || len(s.Blocks) > cat.Limits.MaxBlocks:
 		return s, fmt.Errorf("blocks 는 1~%d개", cat.Limits.MaxBlocks)
 	}

@@ -114,6 +114,14 @@ func partUsers(screens []store.ScreenRow) map[string][]string {
 	return out
 }
 
+// savedSpec is the saved spec of screen id, or nil.
+func savedSpec(rows []store.ScreenRow, id string) []byte {
+	if i := slices.IndexFunc(rows, func(r store.ScreenRow) bool { return r.ID == id }); i >= 0 {
+		return rows[i].Spec
+	}
+	return nil
+}
+
 func hasScreen(rows []store.ScreenRow, id string) bool {
 	return slices.ContainsFunc(rows, func(r store.ScreenRow) bool { return r.ID == id })
 }
@@ -132,14 +140,14 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place string) (id, 
 	if err != nil {
 		return s.ID, "", reject(http.StatusBadRequest, err.Error())
 	}
-	raw, iconNote := uicatalog.FitIcon(raw)
-	var spec bytes.Buffer
-	if err := json.Compact(&spec, raw); err != nil {
-		return s.ID, "", reject(http.StatusBadRequest, "invalid json")
-	}
 	screens, err := h.store.Screens(agentID)
 	if err != nil {
 		return s.ID, "", err
+	}
+	raw, iconNote := uicatalog.FitIcon(uicatalog.KeepTemplate(raw, savedSpec(screens, s.ID)))
+	var spec bytes.Buffer
+	if err := json.Compact(&spec, raw); err != nil {
+		return s.ID, "", reject(http.StatusBadRequest, "invalid json")
 	}
 	existed := hasScreen(screens, s.ID)
 	if !existed && len(screens) >= uicatalog.MaxScreens() {
