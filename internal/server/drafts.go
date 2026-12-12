@@ -142,7 +142,15 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	if err != nil {
 		return "", reject(http.StatusBadRequest, err.Error())
 	}
-	raw, iconNote := uicatalog.FitIcon(raw)
+	prev := []byte(d.Spec)
+	if prev == nil {
+		saved, err := h.store.Screens(agentID)
+		if err != nil {
+			return "", err
+		}
+		prev = savedSpec(saved, d.ScreenID)
+	}
+	raw, iconNote := uicatalog.FitIcon(uicatalog.KeepTemplate(raw, prev))
 	var spec bytes.Buffer
 	if err := json.Compact(&spec, raw); err != nil {
 		return "", reject(http.StatusBadRequest, "invalid json")

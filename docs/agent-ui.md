@@ -118,6 +118,8 @@ A screen spec is JSON that describes one tab. It is the only thing the agent mak
 
 A value slot can hold a number directly, or point to one field of a data bundle with `{ "$data": "…" }`. Keeping layout and numbers apart means the agent does not resend the screen spec when only the numbers change each morning.
 
+`template` is optional. The app sets it to the id of the app template a screen came from, and uses it to show that template as added and to offer its newer versions, even after the screen is renamed or copied to another id. Agents need not send it: a put without `template` (or with `null`) keeps the one the screen had, in a chat edit's draft too. Servers without the `ui.template` feature refuse the key.
+
 ## Data
 
 Data comes from three places.
