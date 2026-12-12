@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -613,6 +614,20 @@ type startOpts struct {
 	roomID, by, screen string
 	agentText          string // what the agent gets instead of text (the stored post stays text)
 	hidden, quiet      bool
+	via                *protocol.TaskVia // the screen entry that sent text (tasks.via)
+}
+
+// StartTaskVia starts a task from a screen entry. via (may be nil) gets the screen's title from the server, never the client's; quiet as in StartQuietTask.
+func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia) (protocol.Task, error) {
+	if via != nil {
+		if !slices.Contains(protocol.TaskViaKinds, via.Kind) {
+			return protocol.Task{}, reject(http.StatusBadRequest, "via.kind: one of "+strings.Join(protocol.TaskViaKinds, ", "))
+		}
+		if via.Screen == "" || len(via.Screen) > 64 {
+			return protocol.Task{}, reject(http.StatusBadRequest, "via.screen: 1-64 characters")
+		}
+	}
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via})
 }
 
 func (h *hub) startTask(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
@@ -633,7 +648,10 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	if err := h.attach(taskID, atts); err != nil { // reject before creating the task
 		return protocol.Task{}, err
 	}
-	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden})
+	if o.via != nil {
+		o.via.Title = h.screenTitle(agentID, o.via.Screen) // an unknown screen keeps no title: the press still goes through
+	}
+	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden, Via: o.via})
 	if err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
@@ -644,7 +662,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 		}
 	}
 	h.publishTask(ownerID, t.Task)
-	if err := h.record(ownerID, t.ID, "user", "task.start", h.writtenBy(withFiles(map[string]any{"text": text}, atts), by)); err != nil {
+	start := map[string]any{"text": text}
+	if o.via != nil {
+		start["via"] = o.via
+	}
+	if err := h.record(ownerID, t.ID, "user", "task.start", h.writtenBy(withFiles(start, atts), by)); err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
 	}
@@ -740,6 +762,24 @@ func (h *hub) detach(taskID string, atts []protocol.Attachment) {
 	if err := h.store.DetachUploads(taskID, atts); err != nil {
 		log.Printf("detach uploads %s: %v", taskID, err)
 	}
+}
+
+// screenTitle is the title of the agent's saved screen id, or empty.
+func (h *hub) screenTitle(agentID, id string) string {
+	screens, err := h.store.Screens(agentID)
+	if err != nil {
+		return ""
+	}
+	for _, s := range screens {
+		if s.ID == id {
+			var spec struct {
+				Title string `json:"title"`
+			}
+			json.Unmarshal(s.Spec, &spec)
+			return spec.Title
+		}
+	}
+	return ""
 }
 
 // askedBy tells the agent who called when a member did. Empty for the owner.

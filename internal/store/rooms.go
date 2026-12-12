@@ -202,11 +202,13 @@ func (s *Store) RoomPosts(room protocol.Room, ownerID string, limit int) ([]Room
 	defer rows.Close()
 	out := []RoomPost{}
 	for rows.Next() {
-		var t OwnedTask
 		var p RoomPost
-		if err := rows.Scan(&t.ID, &t.AgentID, &t.Title, &t.State, &t.CreatedAt, &t.UpdatedAt, &t.OwnerID, &t.RoomID, &t.RoutineID, &t.AskedBy, &p.Preview, &p.Replies, &t.Question, &p.First); err != nil {
+		var q string
+		t, err := scanTask(rows, &p.Preview, &p.Replies, &q, &p.First)
+		if err != nil {
 			return nil, err
 		}
+		t.Question = q
 		p.Task = t.Task
 		out = append(out, p)
 	}
