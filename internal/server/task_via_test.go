@@ -59,12 +59,14 @@ func TestTaskViaIsKeptOnTaskAndStartEvent(t *testing.T) {
 	}
 }
 
-func TestTaskViaRejectsBadShape(t *testing.T) {
+func TestTaskViaDropsBadShapeAndStillStarts(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("A")
 	dialAgent(t, h, a.Token)
 	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
-	startVia(t, h, a.Agent.ID, map[string]string{"kind": "typed", "screen": "habits"}, false, http.StatusBadRequest)
-	startVia(t, h, a.Agent.ID, map[string]string{"kind": "refresh"}, false, http.StatusBadRequest)
-	startVia(t, h, a.Agent.ID, map[string]string{"kind": "refresh", "screen": "Not An Id!"}, false, http.StatusBadRequest)
+	for _, via := range []map[string]string{{"kind": "typed", "screen": "habits"}, {"kind": "refresh"}, {"kind": "refresh", "screen": "Not An Id!"}} {
+		if task := startVia(t, h, a.Agent.ID, via, false, http.StatusCreated); task.Via != nil {
+			t.Fatalf("a malformed via %v is dropped: %+v", via, task.Via)
+		}
+	}
 }

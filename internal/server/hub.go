@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -618,15 +617,14 @@ type startOpts struct {
 	via                *protocol.TaskVia // the screen entry that sent text (tasks.via)
 }
 
-// StartTaskVia starts a task from a screen entry. via (may be nil) gets the screen's title from the server, never the client's; quiet as in StartQuietTask.
+// StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
+// a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
 func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia) (protocol.Task, error) {
+	if via != nil && (!slices.Contains(protocol.TaskViaKinds, via.Kind) || !uicatalog.ValidBundleName(via.Screen)) {
+		via = nil
+	}
 	if via != nil {
-		if !slices.Contains(protocol.TaskViaKinds, via.Kind) {
-			return protocol.Task{}, reject(http.StatusBadRequest, "via.kind: one of "+strings.Join(protocol.TaskViaKinds, ", "))
-		}
-		if !uicatalog.ValidBundleName(via.Screen) {
-			return protocol.Task{}, reject(http.StatusBadRequest, "via.screen: a screen id")
-		}
+		via.Title = h.store.ScreenTitle(agentID, via.Screen) // outside the hub lock: one row read
 	}
 	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via})
 }
@@ -648,9 +646,6 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	taskID := uuid.NewString()
 	if err := h.attach(taskID, atts); err != nil { // reject before creating the task
 		return protocol.Task{}, err
-	}
-	if o.via != nil {
-		o.via.Title = h.screenTitle(agentID, o.via.Screen) // an unknown screen keeps no title: the press still goes through
 	}
 	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden, Via: o.via})
 	if err != nil {
@@ -763,24 +758,6 @@ func (h *hub) detach(taskID string, atts []protocol.Attachment) {
 	if err := h.store.DetachUploads(taskID, atts); err != nil {
 		log.Printf("detach uploads %s: %v", taskID, err)
 	}
-}
-
-// screenTitle is the title of the agent's saved screen id, or empty.
-func (h *hub) screenTitle(agentID, id string) string {
-	screens, err := h.store.Screens(agentID)
-	if err != nil {
-		return ""
-	}
-	for _, s := range screens {
-		if s.ID == id {
-			var spec struct {
-				Title string `json:"title"`
-			}
-			json.Unmarshal(s.Spec, &spec)
-			return spec.Title
-		}
-	}
-	return ""
 }
 
 // askedBy tells the agent who called when a member did. Empty for the owner.
