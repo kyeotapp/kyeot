@@ -93,14 +93,15 @@ func (s *Server) uploadDir() string {
 
 // message is a request body carrying text and a list of attachment ids. At least one of the two is required.
 type message struct {
-	Text        string   `json:"text"`
-	AgentID     string   `json:"agentId"`
-	QuoteID     int64    `json:"quoteId,string"`
-	EditID      int64    `json:"editId,string"`
-	Attachments []string `json:"attachments"`
-	Lang        string   `json:"lang"`
-	Ask         *bool    `json:"ask"`   // room message: true asks the agent, false is a people message. Defaults to true for the owner
-	Quiet       bool     `json:"quiet"` // new task kept out of lists, screens and notifications (tasks.quiet)
+	Text        string            `json:"text"`
+	AgentID     string            `json:"agentId"`
+	QuoteID     int64             `json:"quoteId,string"`
+	EditID      int64             `json:"editId,string"`
+	Attachments []string          `json:"attachments"`
+	Lang        string            `json:"lang"`
+	Ask         *bool             `json:"ask"`   // room message: true asks the agent, false is a people message. Defaults to true for the owner
+	Quiet       bool              `json:"quiet"` // new task kept out of lists, screens and notifications (tasks.quiet)
+	Via         *protocol.TaskVia `json:"via"`   // new task: the screen entry that sent text (tasks.via)
 }
 
 func (s *Server) readMessage(r *http.Request, owner string) (message, []protocol.Attachment, error) {

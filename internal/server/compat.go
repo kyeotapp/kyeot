@@ -53,6 +53,7 @@ var Features = []string{
 	"terms",                // POST /api/me/terms {version}, termsVersion and termsAgreed in /api/me. Without agreeing, no posting in shared rooms (403 terms_required)
 	"agent.rename",         // PUT /api/agents/{id}/name {name}: owner renames an agent (same rules as create, 32 chars). Agent hello never overwrites it
 	"tasks.quiet",          // POST /api/tasks {quiet:true}: a task no list, screen or push shows (task.start quiet for the agent). It surfaces if the agent asks for approval
+	"tasks.via",            // POST /api/tasks {via:{kind:refresh|button|check, screen}}: the task came from a screen entry, not typed words. Tasks and the task.start event carry via {kind, screen, title}
 	"tasks.get",            // GET /api/tasks/{id}: one task with its state, quiet ones included (they get no websocket task update)
 	"ui.chat",              // a hidden conversation tied to each agent screen: GET /api/agents/{id}/ui/chats [{screen, task}], POST /api/agents/{id}/ui/screens/{sid}/chat {text, about, lang} (first send starts it; about is the pressed entry's request, sent to the agent with the text). Its events reach the owner's websocket, never the lists; approvals stay in it and still push (screen in the push body). Deleting the screen deletes it
 	"people.avatar",        // person picture: PATCH /api/me {avatar: ""|color:<name>|photo}, avatar of Me, Member, Invitee, GET /api/rooms/{id}/people {owner, members}

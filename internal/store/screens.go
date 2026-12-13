@@ -39,6 +39,13 @@ func (s *Store) Screens(agentID string) ([]ScreenRow, error) {
 		ORDER BY created_at`, agentID))
 }
 
+// ScreenTitle is the title of the screen's latest version, or empty when it is gone or unknown.
+func (s *Store) ScreenTitle(agentID, screenID string) string {
+	var title sql.NullString
+	s.db.QueryRow(`SELECT json_extract(spec, '$.title') FROM ui_screens WHERE agent_id = ? AND screen_id = ? AND removed = 0 ORDER BY version DESC LIMIT 1`, agentID, screenID).Scan(&title)
+	return title.String
+}
+
 func (s *Store) ScreenVersions(agentID, screenID string) ([]ScreenRow, error) {
 	return scanScreens(s.db.Query(`SELECT screen_id, version, spec, created_at FROM ui_screens WHERE agent_id = ? AND screen_id = ? ORDER BY version DESC LIMIT 20`, agentID, screenID))
 }

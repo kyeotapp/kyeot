@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.38
+version: 1.2.39
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -284,6 +284,8 @@ A button that reloads numbers inside a screen is `refresh`, not `button`. A `but
 | You compute them | `say` with a refresh request sentence, `data` with the bundle name. Each tap creates a conversation |
 
 You may set both `routine` and `say`. The app uses `routine` if it can run the routine directly, otherwise `say`. A refresh `say` goes to you at once with no draft and no question, the one exception to the button sending rule. With neither, it is rejected. A refresh button with only `data` is reserved for Kyeot sensor bundles; you do not use it.
+
+The app adds a line after a refresh `say`: "Sent from the refresh button on the "<title>" screen (id <id>)." and the bundle names (Korean: 「…」 화면(id …)의 갱신 단추에서 보냈어요). That is the whole task: rebuild exactly those bundles with current values and `data/put` them, or run the routine that uploads them. Do not look for the screen elsewhere and do not change its spec. A request to bring a template's new version into a screen carries the screen id and the new blocks as JSON: read that screen from `GET $DECK/ui`, add the blocks, and `ui/put` it with the same id.
 
 ```json
 { "type": "refresh", "routine": "a1b2c3d4e5f6", "data": "prices", "say": "Recompute the prices tab numbers" }

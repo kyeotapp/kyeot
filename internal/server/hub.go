@@ -19,6 +19,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/report"
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/uicatalog"
 )
 
 // ActionError is the reason a user request was rejected, with an HTTP status code.
@@ -613,6 +614,19 @@ type startOpts struct {
 	roomID, by, screen string
 	agentText          string // what the agent gets instead of text (the stored post stays text)
 	hidden, quiet      bool
+	via                *protocol.TaskVia // the screen entry that sent text (tasks.via)
+}
+
+// StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
+// a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
+func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia) (protocol.Task, error) {
+	if via != nil && (!slices.Contains(protocol.TaskViaKinds, via.Kind) || !uicatalog.ValidBundleName(via.Screen)) {
+		via = nil
+	}
+	if via != nil {
+		via.Title = h.store.ScreenTitle(agentID, via.Screen) // outside the hub lock: one row read
+	}
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via})
 }
 
 func (h *hub) startTask(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
@@ -633,7 +647,7 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	if err := h.attach(taskID, atts); err != nil { // reject before creating the task
 		return protocol.Task{}, err
 	}
-	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden})
+	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden, Via: o.via})
 	if err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
@@ -644,7 +658,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 		}
 	}
 	h.publishTask(ownerID, t.Task)
-	if err := h.record(ownerID, t.ID, "user", "task.start", h.writtenBy(withFiles(map[string]any{"text": text}, atts), by)); err != nil {
+	start := map[string]any{"text": text}
+	if o.via != nil {
+		start["via"] = o.via
+	}
+	if err := h.record(ownerID, t.ID, "user", "task.start", h.writtenBy(withFiles(start, atts), by)); err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
 	}

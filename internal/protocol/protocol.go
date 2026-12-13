@@ -264,19 +264,30 @@ type AgentModel struct {
 }
 
 type Task struct {
-	ID        string `json:"id"`
-	AgentID   string `json:"agentId"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	RoomID    string `json:"roomId,omitempty"`
-	RoutineID string `json:"routineId,omitempty"`
-	AskedBy   string `json:"askedBy,omitempty"`  // the member, if a room member called the owner's agent
-	Question  string `json:"question,omitempty"` // only in room message lists; first user message (first 400 characters)
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
-	Pinned    *int   `json:"pinned,omitempty"`  // only in GET /api/tasks; the viewer's pin order
-	GroupID   string `json:"groupId,omitempty"` // only in GET /api/tasks; the viewer's group
+	ID        string   `json:"id"`
+	AgentID   string   `json:"agentId"`
+	Title     string   `json:"title"`
+	State     string   `json:"state"`
+	RoomID    string   `json:"roomId,omitempty"`
+	RoutineID string   `json:"routineId,omitempty"`
+	AskedBy   string   `json:"askedBy,omitempty"`  // the member, if a room member called the owner's agent
+	Via       *TaskVia `json:"via,omitempty"`      // the screen entry that sent the first words, if not typed (tasks.via)
+	Question  string   `json:"question,omitempty"` // only in room message lists; first user message (first 400 characters)
+	CreatedAt int64    `json:"createdAt"`
+	UpdatedAt int64    `json:"updatedAt"`
+	Pinned    *int     `json:"pinned,omitempty"`  // only in GET /api/tasks; the viewer's pin order
+	GroupID   string   `json:"groupId,omitempty"` // only in GET /api/tasks; the viewer's group
 }
+
+// TaskVia is the screen entry a task was started from: a refresh button, a quiet button or a checklist tick (tasks.via).
+type TaskVia struct {
+	Kind   string `json:"kind"` // refresh, button, check
+	Screen string `json:"screen"`
+	Title  string `json:"title,omitempty"` // the screen's title when it was pressed
+}
+
+// TaskViaKinds are the accepted TaskVia kinds.
+var TaskViaKinds = []string{"refresh", "button", "check"}
 
 // RoutineRun is one history line of a quiet run (routine.run quiet)(GET /api/agents/{id}/routines/{routine}/history)
 type RoutineRun struct {

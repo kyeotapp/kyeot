@@ -29,13 +29,20 @@ func (s *Store) HideTask(taskID string) error {
 	return forgetListTarget(s.db, ListTasks, taskID, "")
 }
 
-const taskCols = `id, agent_id, title, state, created_at, updated_at, owner_id, room_id, routine_id, asked_by`
+const taskCols = `id, agent_id, title, state, created_at, updated_at, owner_id, room_id, routine_id, asked_by, via`
 
-func scanTask(row interface{ Scan(...any) error }) (OwnedTask, error) {
+func scanTask(row interface{ Scan(...any) error }, more ...any) (OwnedTask, error) {
 	var t OwnedTask
-	err := row.Scan(&t.ID, &t.AgentID, &t.Title, &t.State, &t.CreatedAt, &t.UpdatedAt, &t.OwnerID, &t.RoomID, &t.RoutineID, &t.AskedBy)
+	var via string
+	err := row.Scan(append([]any{&t.ID, &t.AgentID, &t.Title, &t.State, &t.CreatedAt, &t.UpdatedAt, &t.OwnerID, &t.RoomID, &t.RoutineID, &t.AskedBy, &via}, more...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
+	}
+	if err == nil && via != "" {
+		t.Via = new(protocol.TaskVia)
+		if json.Unmarshal([]byte(via), t.Via) != nil {
+			t.Via = nil
+		}
 	}
 	return t, err
 }
@@ -46,6 +53,7 @@ type NewTask struct {
 	AskedBy                             string // the room member, if the task was started by a member calling the owner's agent
 	At                                  int64
 	Hidden                              bool // quiet task: out of every list from the start
+	Via                                 *protocol.TaskVia
 }
 
 func (s *Store) CreateTask(ownerID, agentID, title string, o NewTask) (OwnedTask, error) {
@@ -62,9 +70,14 @@ func (s *Store) CreateTask(ownerID, agentID, title string, o NewTask) (OwnedTask
 	if o.Hidden {
 		hidden = o.At
 	}
-	_, err := s.db.Exec(`INSERT INTO tasks (id, owner_id, agent_id, title, state, created_at, updated_at, room_id, routine_id, run_id, asked_by, hidden_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		o.ID, ownerID, agentID, title, o.State, o.At, o.At, o.RoomID, o.RoutineID, o.RunID, o.AskedBy, hidden)
+	via := ""
+	if o.Via != nil {
+		b, _ := json.Marshal(o.Via)
+		via = string(b)
+	}
+	_, err := s.db.Exec(`INSERT INTO tasks (id, owner_id, agent_id, title, state, created_at, updated_at, room_id, routine_id, run_id, asked_by, hidden_at, via)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		o.ID, ownerID, agentID, title, o.State, o.At, o.At, o.RoomID, o.RoutineID, o.RunID, o.AskedBy, hidden, via)
 	if err != nil {
 		return OwnedTask{}, err
 	}

@@ -29,11 +29,7 @@ func (s *Server) taskRoutes() {
 		if b.AgentID == "" {
 			return reject(http.StatusBadRequest, "agentId is required")
 		}
-		start := s.hub.StartTask
-		if b.Quiet {
-			start = s.hub.StartQuietTask
-		}
-		task, err := start(owner, b.AgentID, b.Text, b.Lang, atts)
+		task, err := s.hub.StartTaskVia(owner, b.AgentID, b.Text, b.Lang, atts, b.Quiet, b.Via)
 		if err == nil {
 			writeJSON(w, http.StatusCreated, task)
 		}
