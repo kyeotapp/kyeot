@@ -162,45 +162,18 @@ func runUpdate(p updatePlan, args []string, out io.Writer) error {
 		return fmt.Errorf(tr("이 실행 파일(%s)은 update 로 바꾸지 않는다. 설치한 방법으로 올린다"), p.exe)
 	}
 
+	unlockUpdate, err := lockUpdate(filepath.Dir(p.exe))
+	if err != nil {
+		return err
+	}
+	defer unlockUpdate()
 	fmt.Fprintf(out, tr("kyeot %s 을 받는다 (%s/%s)\n"), latest, p.goos, p.goarch)
-	rel := base + "/v" + latest
-	name := "kyeot_" + p.goos + "_" + p.goarch
-	sums, err := fetch(ctx, p.client, rel+"/checksums.txt", maxSmallBytes)
+	staged, err := stageRelease(ctx, p, base, latest, nil)
 	if err != nil {
 		return err
 	}
-	sig, err := fetch(ctx, p.client, rel+"/checksums.txt.sig", maxSmallBytes)
-	if err != nil {
-		return errors.New(tr("릴리스에 서명(checksums.txt.sig)이 없다. 설치하지 않는다"))
-	}
-	if err := verifySSHSig(sums, sig, p.keys, releaseNamespace); err != nil {
-		return errors.New(tr("릴리스 서명이 맞지 않는다. 파일이 바꿔치기됐을 수 있다. 설치하지 않는다"))
-	}
-	want := checksumFor(sums, name)
-	if want == "" {
-		return errors.New(tr("파일이 변조됐거나 손상됐다. 설치하지 않는다"))
-	}
-
+	defer os.Remove(staged)
 	dir := filepath.Dir(p.exe)
-	tmp, err := os.CreateTemp(dir, ".kyeot.new.*")
-	if err != nil {
-		return fmt.Errorf(tr("%s 에 쓸 수 없다: %w"), dir, err)
-	}
-	defer os.Remove(tmp.Name())
-	if err := download(ctx, p.client, rel+"/"+name, tmp, want); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o755); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if got, err := exec.Command(tmp.Name(), "version").Output(); err != nil || strings.TrimSpace(string(got)) != latest {
-		return fmt.Errorf(tr("받은 파일이 %s 판으로 실행되지 않는다. 설치하지 않는다"), latest)
-	}
 
 	prev := filepath.Join(dir, "kyeot.prev")
 	if err := copyExecutable(p.exe, prev); err != nil {
@@ -208,7 +181,7 @@ func runUpdate(p updatePlan, args []string, out io.Writer) error {
 	} else {
 		fmt.Fprintf(out, tr("이전 판은 %s 에 남겼다\n"), prev)
 	}
-	if err := os.Rename(tmp.Name(), p.exe); err != nil {
+	if err := os.Rename(staged, p.exe); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, tr("설치했다: %s (%s → %s)\n"), p.exe, p.current, latest)
@@ -221,6 +194,62 @@ func runUpdate(p updatePlan, args []string, out io.Writer) error {
 	}
 	fmt.Fprintln(out, tr("문제가 생기면 kyeot.prev 로 되돌린다. 서비스 설정을 지키는 순서는 여기 있다:"), rollbackDoc)
 	return err
+}
+
+// stageRelease downloads the release for this platform next to the executable and checks the signature,
+// the checksum, and that it runs as latest. It returns the staged file; the caller removes it if unused.
+// step, when set, hears "downloading" and "verifying".
+func stageRelease(ctx context.Context, p updatePlan, base, latest string, step func(string)) (string, error) {
+	if step == nil {
+		step = func(string) {}
+	}
+	step("downloading")
+	rel := base + "/v" + latest
+	name := "kyeot_" + p.goos + "_" + p.goarch
+	sums, err := fetch(ctx, p.client, rel+"/checksums.txt", maxSmallBytes)
+	if err != nil {
+		return "", err
+	}
+	sig, err := fetch(ctx, p.client, rel+"/checksums.txt.sig", maxSmallBytes)
+	if err != nil {
+		return "", errors.New(tr("릴리스에 서명(checksums.txt.sig)이 없다. 설치하지 않는다"))
+	}
+	if err := verifySSHSig(sums, sig, p.keys, releaseNamespace); err != nil {
+		return "", errors.New(tr("릴리스 서명이 맞지 않는다. 파일이 바꿔치기됐을 수 있다. 설치하지 않는다"))
+	}
+	want := checksumFor(sums, name)
+	if want == "" {
+		return "", errors.New(tr("파일이 변조됐거나 손상됐다. 설치하지 않는다"))
+	}
+
+	dir := filepath.Dir(p.exe)
+	tmp, err := os.CreateTemp(dir, ".kyeot.new.*")
+	if err != nil {
+		return "", fmt.Errorf(tr("%s 에 쓸 수 없다: %w"), dir, err)
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			os.Remove(tmp.Name())
+		}
+	}()
+	if err := download(ctx, p.client, rel+"/"+name, tmp, want); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Chmod(0o755); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	step("verifying")
+	if got, err := exec.Command(tmp.Name(), "version").Output(); err != nil || strings.TrimSpace(string(got)) != latest {
+		return "", fmt.Errorf(tr("받은 파일이 %s 판으로 실행되지 않는다. 설치하지 않는다"), latest)
+	}
+	keep = true
+	return tmp.Name(), nil
 }
 
 // versionLess reports a < b for x.y.z strings.

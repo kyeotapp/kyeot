@@ -8,3 +8,4 @@ dist/
 .serena/
 .claude/
 .DS_Store
+.updatetest-run/

@@ -74,6 +74,9 @@ func (s *Server) features() []string {
 	if s.opts.WhisperModel == "" {
 		out = append(out, FeatureVoiceOff)
 	}
+	if s.opts.Updater != nil {
+		out = append(out, FeatureServerUpdate)
+	}
 	return out
 }
 

@@ -80,6 +80,10 @@ type Options struct {
 	LatestURL    string
 	LatestEvery  time.Duration // 0 means 24 hours
 	LatestClient *http.Client  // for tests (transport only)
+	// Release notes of one version; %s is the version. Empty means no notes
+	NotesURL string
+	// Self-update from the app. nil means the app shows the command instead
+	Updater Updater
 }
 
 type Server struct {
@@ -107,7 +111,9 @@ type Server struct {
 	closed       atomic.Bool  // the whole server was deleted and closed
 	leaveMu      sync.Mutex   // serializes ownership handover and server close, as one unit from token file swap to DB
 	previews     *linkPreviews
-	latest       atomic.Pointer[string] // newest released version seen by latestLoop
+	latest       atomic.Pointer[string]   // newest released version seen by latestLoop
+	notes        atomic.Pointer[[]string] // release notes of latest, or nil
+	upd          selfUpdate
 }
 
 func New(opts Options) (*Server, error) {
@@ -409,6 +415,7 @@ func readBody(r *http.Request, fields ...string) (map[string]string, error) {
 }
 
 func (s *Server) routes() {
+	s.selfUpdateRoutes()
 	s.agentRoutes()
 	s.removedRoutes()
 	s.taskRoutes()

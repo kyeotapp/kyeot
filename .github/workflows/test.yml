@@ -37,3 +37,23 @@ jobs:
         with:
           go-version-file: go.mod
       - run: sh scripts/stress-changed.sh origin/${{ github.base_ref }}
+
+  # Self-update scenes on a real systemd user service (scripts/updatetest/run.sh). macOS launchd runs by hand.
+  updatetest-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: user systemd
+        run: |
+          command -v lsof >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q lsof; }
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for i in $(seq 1 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-system-running || true
+      - run: sh scripts/updatetest/run.sh a b c d
+      - if: failure()
+        run: journalctl --user -u kyeot-updatetest --no-pager | tail -100 || true

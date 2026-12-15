@@ -124,6 +124,7 @@ var en = map[string]string{
 	"최신 판을 알 수 없다: %w":                                  "Can't find the latest version: %w",
 	"릴리스의 VERSION 이 올바르지 않다: %q":                        "The release VERSION is invalid: %q",
 	"이미 최신이다: %s\n":                                     "Already up to date: %s\n",
+	"다른 업데이트가 이미 돌고 있다":                                 "Another update is already running",
 	"새 판이 있다: %s → %s. 올리려면: kyeot update\n":            "A new version is available: %s → %s. To update: kyeot update\n",
 	"이 실행 파일(%s)은 update 로 바꾸지 않는다. 설치한 방법으로 올린다":       "kyeot update does not replace this executable (%s). Update it the way you installed it",
 	"kyeot %s 을 받는다 (%s/%s)\n":                          "Downloading kyeot %s (%s/%s)\n",

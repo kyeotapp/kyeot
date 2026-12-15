@@ -58,6 +58,8 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | Make `peer.close` wait for a handshake | It is called while holding the hub lock. If it blocks, everything stops |
 | Close the DB in `Server.Close` before cleaning up connections | Late disconnect handling writes to a closed DB |
 | Change a contract file (`catalog.json`, message fields) and leave the app as is | The app holds a copy. The app repo picks up the commit and syncs its copy |
+| Remove or change the meaning of a field in `update-state.json` (`cmd/kyeot/selfupdate.go`) without raising `v` | Rollback always runs inside the newer version, so every future version must read what older ones wrote |
+| Build a real release with `-tags updatetest` | That build fetches releases and keys from environment variables (`scripts/updatetest/run.sh` only) |
 
 ## Verify
 
