@@ -414,6 +414,9 @@ func TestRecoverLateManualStartRollsBack(t *testing.T) {
 
 // When done cannot be written the caller hears it (and exits), instead of leaving restarting for a later rollback.
 func TestMarkUpdateDoneReportsWriteFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the read-only folder")
+	}
 	f := newRecoverFixture(t)
 	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", PrevSha256: f.prevSha, At: time.Now().UnixMilli(), Attempts: 1})
 	os.Chmod(f.data, 0o500)
