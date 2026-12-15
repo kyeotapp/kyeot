@@ -205,12 +205,38 @@ func (s *Store) SetDataWarnings(agentID, name string, warnings []protocol.DataWa
 }
 
 func (s *Store) RemoveData(agentID, name string) error {
-	_, err := s.db.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM list_marks WHERE agent_id = ? AND bundle = ?`, agentID, name); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-// Data returns all of the agent's bundles; an empty map if none.
+// Data returns all of the agent's bundles with the owner's list marks laid over; an empty map if none.
 func (s *Store) Data(agentID string) (map[string]DataRow, error) {
+	marks, err := s.Marks(agentID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.DataRaw(agentID)
+	for name, r := range out {
+		if len(marks[name]) > 0 {
+			r.Value = ApplyMarks(r.Value, marks[name])
+			out[name] = r
+		}
+	}
+	return out, err
+}
+
+// DataRaw returns the agent's bundles as the agent wrote them, without marks.
+func (s *Store) DataRaw(agentID string) (map[string]DataRow, error) {
 	rows, err := s.db.Query(`SELECT name, value, updated_at, warnings FROM ui_data WHERE agent_id = ?`, agentID)
 	if err != nil {
 		return nil, err

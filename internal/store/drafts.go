@@ -56,7 +56,9 @@ func (s *Store) ApplyDraft(agentID, screenID string, spec json.RawMessage, data 
 	}
 	for name, v := range data {
 		if v == nil || string(v) == "null" {
-			_, err = tx.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
+			if _, err = tx.Exec(`DELETE FROM list_marks WHERE agent_id = ? AND bundle = ?`, agentID, name); err == nil {
+				_, err = tx.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
+			}
 		} else {
 			_, err = tx.Exec(`INSERT INTO ui_data (agent_id, name, value, updated_at, warnings) VALUES (?, ?, ?, ?, '[]')
 				ON CONFLICT(agent_id, name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, warnings = '[]'`, agentID, name, string(v), t)

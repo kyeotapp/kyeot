@@ -407,7 +407,7 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if value.Len() > uicatalog.MaxDataBytes() {
 		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBytes())+"바이트까지")
 	}
-	have, err := h.store.Data(agentID)
+	have, err := h.store.DataRaw(agentID)
 	if err != nil {
 		return "", err
 	}
@@ -418,7 +418,14 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if err != nil {
 		return "", err
 	}
+	marks, err := h.store.Marks(agentID)
+	if err != nil {
+		return "", err
+	}
 	if err := h.store.PutData(agentID, name, value.Bytes(), warnings); err != nil {
+		return "", err
+	}
+	if err := h.store.SettleMarks(agentID, name, store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name]); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
@@ -855,4 +862,40 @@ func specSummary(raw json.RawMessage) string {
 		kinds = append(kinds, k)
 	}
 	return fmt.Sprintf("%q · %d blocks: %s", spec.Title, len(spec.Blocks), strings.Join(kinds, ", "))
+}
+
+// SetMark moves one row of a bundle between sibling lists, or drops it, for the owner; to nil forgets the mark.
+// It returns the mark it replaced, so an undo can put that back.
+func (h *hub) SetMark(ownerID, agentID, name, key string, to *string, among []string) (prev *store.Mark, err error) {
+	switch {
+	case !uicatalog.ValidBundleName(name):
+		return nil, reject(http.StatusBadRequest, "묶음 이름은 소문자, 숫자, - 로 32자 이하")
+	case key == "" || len(key) > store.MaxMarkKey:
+		return nil, reject(http.StatusBadRequest, "key 는 1~"+strconv.Itoa(store.MaxMarkKey)+"자")
+	}
+	var m *store.Mark
+	if to != nil {
+		if len(among) == 0 || len(among) > 8 {
+			return nil, reject(http.StatusBadRequest, "among 은 목록 이름 1~8개")
+		}
+		if len(*to) > 64 || slices.ContainsFunc(among, func(l string) bool { return l == "" || len(l) > 64 }) {
+			return nil, reject(http.StatusBadRequest, "목록 이름은 1~64자")
+		}
+		m = &store.Mark{Key: key, To: *to, Among: among}
+	}
+	err = h.ownedUI(ownerID, agentID, func() error {
+		have, err := h.store.DataRaw(agentID)
+		if err != nil {
+			return err
+		}
+		if _, ok := have[name]; !ok {
+			return reject(http.StatusNotFound, "없는 묶음 "+name)
+		}
+		if prev, err = h.store.SetMark(ownerID, agentID, name, key, m); err != nil {
+			return err
+		}
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+		return nil
+	})
+	return prev, err
 }
