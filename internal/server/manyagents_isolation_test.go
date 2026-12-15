@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/server"
 )
 
 type taskTruth struct{ agent, owner, room, routine string }
@@ -295,7 +297,7 @@ func waitAck(t *testing.T, a *rigAgent, req string) protocol.ServerMessage {
 
 // Call someone else's things directly by id. Person token, someone else's agent token, and websocket agent messages, all of them.
 func TestManyAgentsCrossAccessRejected(t *testing.T) {
-	h := decktest.New(t)
+	h := decktest.NewWith(t, func(o *server.Options) { o.Updater = refuseUpdater{t} })
 	owners := newRigOwners(t, h, 3, 2)
 	for _, o := range owners {
 		o.connect(t, h)
@@ -364,6 +366,17 @@ func TestManyAgentsCrossAccessRejected(t *testing.T) {
 		return res.StatusCode
 	}
 	checked := 0
+	// the server's own update: only the host owner (owners[0]); everyone else, person or agent token, is refused
+	for _, attacker := range owners[1:] {
+		for _, tok := range []string{attacker.token, attacker.agents[0].token} {
+			for _, r := range [][3]string{{"GET", "/api/server/update", ""}, {"POST", "/api/server/update", `{"version":"9.9.9"}`}, {"POST", "/api/server/update/check", ""}} {
+				checked++
+				if s := do(tok, r[0], r[1], r[2]); s != http.StatusForbidden && s != http.StatusUnauthorized {
+					t.Errorf("%s %s %s → %d", attacker.name, r[0], r[1], s)
+				}
+			}
+		}
+	}
 	for _, attacker := range owners {
 		for _, v := range victims {
 			if v.o == attacker {
@@ -449,3 +462,14 @@ func TestManyAgentsCrossAccessRejected(t *testing.T) {
 	}
 	t.Logf("cross requests checked: %d", checked)
 }
+
+// refuseUpdater fails the test if anyone gets as far as installing.
+type refuseUpdater struct{ t *testing.T }
+
+func (u refuseUpdater) Can(string) (bool, string) { return true, "" }
+func (u refuseUpdater) Install(context.Context, string, func(string)) error {
+	u.t.Error("an update was started")
+	return errors.New("refused")
+}
+func (u refuseUpdater) Restart()                  {}
+func (u refuseUpdater) Last() server.UpdateRecord { return server.UpdateRecord{} }

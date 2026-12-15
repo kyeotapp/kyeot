@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,9 +166,15 @@ func TestSelfUpdateFailure(t *testing.T) {
 		t.Fatal("restarted after a failure")
 	default:
 	}
-	f.fail = nil // a failed run can be tried again
+	f.fail = nil
+	if code, _ := updateCall(t, srv, "POST", "/api/server/update", testOwner, `{"version":"0.1.15"}`); code != http.StatusTooManyRequests {
+		t.Fatalf("retry at once: %d", code) // each try downloads the release again
+	}
+	srv.upd.mu.Lock()
+	srv.upd.failed = time.Now().Add(-checkEvery)
+	srv.upd.mu.Unlock()
 	if code, _ := updateCall(t, srv, "POST", "/api/server/update", testOwner, `{"version":"0.1.15"}`); code != http.StatusAccepted {
-		t.Fatalf("retry: %d", code)
+		t.Fatalf("retry after a minute: %d", code)
 	}
 }
 
@@ -189,10 +196,19 @@ func TestSelfUpdateOwnerOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"GET /api/server/update", "POST /api/server/update", "POST /api/server/update/check"} {
-		m, path, _ := strings.Cut(p, " ")
-		if code, _ := updateCall(t, srv, m, path, memberTok, `{"version":"0.1.15"}`); code != http.StatusForbidden {
-			t.Errorf("member %s: %d", p, code)
+	adminID, adminTok, err := srv.store.CreateOwner("Carol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.store.SetAdmin(adminID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []struct{ name, tok string }{{"member", memberTok}, {"admin", adminTok}} {
+		for _, p := range []string{"GET /api/server/update", "POST /api/server/update", "POST /api/server/update/check"} {
+			m, path, _ := strings.Cut(p, " ")
+			if code, _ := updateCall(t, srv, m, path, who.tok, `{"version":"0.1.15"}`); code != http.StatusForbidden {
+				t.Errorf("%s %s: %d", who.name, p, code)
+			}
 		}
 	}
 	heir, heirTok, err := srv.store.CreateOwner("Alice")
@@ -277,5 +293,58 @@ func TestNotesWrongTagDropped(t *testing.T) {
 	t.Cleanup(ts.Close)
 	if _, err := fetchNotes(context.Background(), ts.Client(), ts.URL+"/%s", "0.2.0", "0.1.0"); err == nil {
 		t.Fatal("a different tag must give no notes")
+	}
+}
+
+// While the file on disk is changing, the status gives no stale reason.
+func TestSelfUpdateNoReasonWhileRunning(t *testing.T) {
+	f := &fakeUpdater{can: false, reason: "서버 파일이 이미 바뀌었어요. 서버를 다시 켜 주세요", restarted: make(chan struct{}), block: make(chan struct{})}
+	srv := selfUpdateServer(t, f)
+	f.mu.Lock()
+	f.can = true
+	f.mu.Unlock()
+	updateCall(t, srv, "POST", "/api/server/update", testOwner, `{"version":"0.1.15"}`)
+	f.mu.Lock()
+	f.can = false
+	f.mu.Unlock()
+	_, out := updateCall(t, srv, "GET", "/api/server/update", testOwner, "")
+	if out["canUpdate"] != false || out["reason"] != nil {
+		t.Fatalf("status while running: %v", out)
+	}
+	close(f.block)
+	<-f.restarted
+}
+
+// Notes that failed to load are tried again on the next check of the same version.
+func TestNotesRetried(t *testing.T) {
+	var fails atomic.Int32
+	fails.Store(1)
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/VERSION" {
+			w.Write([]byte("0.2.0\n"))
+			return
+		}
+		if fails.Add(-1) >= 0 {
+			http.Error(w, "busy", http.StatusBadGateway)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.2.0", "body": "* back"})
+	}))
+	t.Cleanup(ts.Close)
+	srv, err := New(Options{DBPath: ":memory:", OwnerToken: testOwner, UploadDir: t.TempDir(), Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/n/%s", LatestClient: ts.Client(), LatestEvery: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+	deadline := time.Now().Add(testlimit.Wait)
+	for srv.latestVersion() == "" && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if srv.notes.Load() != nil {
+		t.Fatal("notes after a failed fetch")
+	}
+	srv.checkLatest(context.Background())
+	if n := srv.notes.Load(); n == nil || !slices.Equal(*n, []string{"back"}) {
+		t.Fatalf("notes not retried: %v", n)
 	}
 }

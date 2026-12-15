@@ -26,3 +26,10 @@ func folderSafe(dir string) string {
 func execSelf(path string) error {
 	return syscall.Exec(path, os.Args, os.Environ())
 }
+
+func inodeOf(fi os.FileInfo) uint64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Ino)
+	}
+	return 0
+}

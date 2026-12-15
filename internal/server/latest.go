@@ -78,11 +78,13 @@ func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 		}
 		return
 	}
-	if old := s.latest.Load(); old != nil && *old == v {
+	if old := s.latest.Load(); old != nil && *old == v && (s.notes.Load() != nil || s.opts.NotesURL == "") {
 		return
 	}
-	s.latest.Store(&v)
-	s.notes.Store(nil)
+	if old := s.latest.Load(); old == nil || *old != v {
+		s.latest.Store(&v)
+		s.notes.Store(nil)
+	}
 	if s.opts.NotesURL == "" {
 		return
 	}

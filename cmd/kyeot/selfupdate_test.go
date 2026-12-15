@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/store"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 // selfUpdaterFor wires a fake release into the in-server updater with temp exe and data folders.
@@ -205,7 +207,7 @@ func TestRecoverRestoresDB(t *testing.T) {
 	f := newRecoverFixture(t)
 	from := store.SchemaVersion - 1
 	at := time.Now().Add(-time.Minute)
-	bak := f.db + ".bak-" + strconv.Itoa(from) + "-20261215-120000"
+	bak := store.BackupName(f.db, from, time.Now())
 	if err := os.WriteFile(bak, []byte("pre-migration"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -302,5 +304,109 @@ func TestRestoreDBDropsWAL(t *testing.T) {
 		if _, err := os.Stat(x); !os.IsNotExist(err) {
 			t.Errorf("%s left", x)
 		}
+	}
+}
+
+// exec of the new file failed: the old one goes back and the state says failed, so it is neither done nor offered again.
+func TestGiveUpNew(t *testing.T) {
+	f := newRecoverFixture(t)
+	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", FromSchema: store.SchemaVersion, PrevSha256: f.prevSha, At: time.Now().UnixMilli()})
+	if err := giveUpNew(f.data, f.exe, os.ErrPermission); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(f.exe); string(b) != "old" {
+		t.Fatalf("exe %q", b)
+	}
+	st, _ := readUpdateState(f.data)
+	if st.State != "failed" || st.FailedTo != "0.2.0" {
+		t.Fatalf("state %+v", st)
+	}
+	if markUpdateDone(f.data) {
+		t.Fatal("the old version recorded done")
+	}
+}
+
+// When the DB schema cannot be read, nothing is swapped: the old binary would only die on a newer DB.
+func TestRecoverSchemaUnreadable(t *testing.T) {
+	f := newRecoverFixture(t)
+	os.WriteFile(f.db, []byte("not a database at all, just some bytes that are long enough"), 0o600)
+	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", FromSchema: store.SchemaVersion - 1, PrevSha256: f.prevSha, At: time.Now().UnixMilli(), Attempts: 1})
+	act, err := recoverUpdate(f.data, f.db, f.exe)
+	if err != nil || act.execOld != "" {
+		t.Fatalf("%+v %v", act, err)
+	}
+	if b, _ := os.ReadFile(f.exe); string(b) != "new" {
+		t.Fatal("binary swapped without knowing the schema")
+	}
+	if st, _ := readUpdateState(f.data); st.State != "failed" || !strings.Contains(st.Error, "확인하지 못했어요") {
+		t.Fatalf("state %+v", st)
+	}
+}
+
+// The backup Store.Open really makes before a migration is the one the rollback finds.
+func TestPreMigrationBackupFromStoreOpen(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "kyeot.db")
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	from := store.SchemaVersion - 1
+	conn, err := sql.Open("sqlite", "file:"+db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec("PRAGMA user_version = " + strconv.Itoa(from)); err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	since := time.Now().Add(-time.Second)
+	if s, err = store.Open(db); err != nil { // migrates from-1 → now and backs up first
+		t.Fatal(err)
+	}
+	s.Close()
+	bak, err := preMigrationBackup(db, from, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := store.FileSchema(bak); err != nil || v != from {
+		t.Fatalf("backup %s schema %d %v", bak, v, err)
+	}
+}
+
+func TestWatchUpdate(t *testing.T) {
+	gave := make(chan struct{}, 1)
+	stop := watchUpdate(20*time.Millisecond, func() { gave <- struct{}{} })
+	select {
+	case <-gave:
+	case <-time.After(testlimit.Wait):
+		t.Fatal("the watch never gave up")
+	}
+	stop()
+	quiet := make(chan struct{}, 1)
+	stop = watchUpdate(50*time.Millisecond, func() { quiet <- struct{}{} })
+	stop()
+	stop()
+	select {
+	case <-quiet:
+		t.Fatal("gave up after stop")
+	case <-time.After(150 * time.Millisecond): // quiet: must not give up after stop
+	}
+}
+
+// A restarting state far older than the watch was a version that served but could not record done: keep it, do not roll back.
+func TestRecoverStaleRestartIsDone(t *testing.T) {
+	f := newRecoverFixture(t)
+	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", FromSchema: store.SchemaVersion - 1, PrevSha256: f.prevSha, At: time.Now().Add(-2 * staleRestart).UnixMilli(), Attempts: 1})
+	act, err := recoverUpdate(f.data, f.db, f.exe)
+	if err != nil || act.execOld != "" || act.watch {
+		t.Fatalf("%+v %v", act, err)
+	}
+	if b, _ := os.ReadFile(f.exe); string(b) != "new" {
+		t.Fatal("rolled back a version that served")
+	}
+	if st, _ := readUpdateState(f.data); st.State != "done" {
+		t.Fatalf("state %+v", st)
 	}
 }

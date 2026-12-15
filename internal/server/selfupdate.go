@@ -39,6 +39,7 @@ type selfUpdate struct {
 	running bool
 	now     UpdateRecord // this run's update; empty State means none started
 	checked time.Time    // last manual latest check
+	failed  time.Time    // when this run's last update failed; a retry waits checkEvery
 }
 
 // canOperate: only the owner on the computer that still belongs to them may touch its executable.
@@ -66,7 +67,9 @@ func (s *Server) updateStatus() map[string]any {
 	latest := s.latestVersion()
 	ok, reason := false, "이 서버는 앱에서 올릴 수 없어요"
 	if s.opts.Updater != nil {
-		if latest == "" || !versionLess(s.opts.Version, latest) {
+		if r.State == "downloading" || r.State == "verifying" || r.State == "installing" || r.State == "restarting" {
+			ok, reason = false, "" // the file on disk is already changing
+		} else if latest == "" || !versionLess(s.opts.Version, latest) {
 			ok, reason = false, "이미 최신이에요"
 		} else {
 			ok, reason = s.opts.Updater.Can(latest)
@@ -85,7 +88,7 @@ func (s *Server) updateStatus() map[string]any {
 	if latest != "" {
 		out["latest"] = latest
 	}
-	if !ok {
+	if !ok && reason != "" {
 		out["reason"] = reason
 	}
 	return out
@@ -126,6 +129,10 @@ func (s *Server) selfUpdateRoutes() {
 			s.upd.mu.Unlock()
 			return reject(http.StatusConflict, "update already running")
 		}
+		if time.Since(s.upd.failed) < checkEvery { // each try downloads the whole release again
+			s.upd.mu.Unlock()
+			return reject(http.StatusTooManyRequests, "잠시 뒤 다시 해 주세요")
+		}
 		s.upd.running = true
 		s.upd.now = UpdateRecord{State: "downloading", From: s.opts.Version, To: latest}
 		s.upd.mu.Unlock()
@@ -160,6 +167,7 @@ func (s *Server) runSelfUpdate(to string) {
 		s.upd.now.State, s.upd.now.Error = state, msg
 		if state == "failed" {
 			s.upd.running = false
+			s.upd.failed = time.Now()
 		}
 		s.upd.mu.Unlock()
 	}

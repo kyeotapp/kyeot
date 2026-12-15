@@ -159,29 +159,33 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	locked := false
 	if release, err := waitLockData(dbPath, 15*time.Second); errors.Is(err, errDataBusy) {
 		log.Fatalf(tr("다른 곁 서버나 kyeot restore 가 이 데이터를 쓰고 있다: %s"), dbPath)
 	} else if err != nil {
 		log.Printf("could not create the data lock file, starting without a lock: %v", err)
 	} else {
+		locked = true
 		defer release()
 	}
 	dataDir := filepath.Dir(dbPath)
 	updater := newSelfUpdater(dataDir)
-	act, err := recoverUpdate(dataDir, dbPath, updater.plan.exe)
-	if err != nil {
-		log.Fatalf("update recovery: %v", err)
+	var act startAction
+	if locked { // swapping files without the lock could race kyeot restore
+		if act, err = recoverUpdate(dataDir, dbPath, updater.plan.exe); err != nil {
+			log.Fatalf("update recovery: %v", err)
+		}
+	} else {
+		log.Print("update: no data lock, so an earlier update is not checked this time")
 	}
 	if act.execOld != "" {
 		log.Fatal(execSelf(act.execOld)) // the data lock closes with exec
 	}
-	var watch *time.Timer
+	stopWatch := func() {}
 	if act.watch {
-		watch = time.AfterFunc(updateWatch, func() {
-			log.Printf("update: the new version did not start serving in %s; exiting so the next start rolls back", updateWatch)
-			os.Exit(1)
-		})
+		stopWatch = watchUpdate(testWatch(updateWatch), func() { os.Exit(1) })
 	}
+	testHangBeforeOpen()
 	upKey, upCreated, err := uploadKey(token)
 	if err != nil {
 		log.Fatal(err)
@@ -274,13 +278,9 @@ func main() {
 		}
 	}()
 	testDieAfterOpen(dbPath)
+	stopWatch()
 	if markUpdateDone(dataDir) {
-		if watch != nil {
-			watch.Stop()
-		}
 		go restartConnectAfterUpdate()
-	} else if watch != nil {
-		watch.Stop()
 	}
 	hermesDone := make(chan struct{})
 	go func() {
@@ -311,16 +311,14 @@ func main() {
 		log.Print(err)
 	}
 	if restarting {
-		execNew(updater.plan.exe)
+		execNew(updater.plan.exe, dataDir)
 	}
 }
 
 // execNew starts the installed version in this process. If that fails it puts kyeot.prev back and runs it.
-func execNew(exe string) {
+func execNew(exe, dataDir string) {
 	err := execSelf(exe)
-	log.Printf("update: could not start the new version: %v", err)
-	prev := filepath.Join(filepath.Dir(exe), "kyeot.prev")
-	if cerr := copyDurable(prev, exe+".rollback"); cerr == nil && os.Rename(exe+".rollback", exe) == nil {
+	if giveUpNew(dataDir, exe, err) == nil {
 		log.Fatal(execSelf(exe))
 	}
 	os.Exit(1)

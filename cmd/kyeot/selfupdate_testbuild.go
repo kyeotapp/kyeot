@@ -46,7 +46,7 @@ func testLatestClient() *http.Client {
 // The test build never shares the real service's name, so a test cannot stop the server on the same computer.
 func init() {
 	serverSpec.label, serverSpec.unit, serverSpec.logName = "app.kyeot.updatetest", "kyeot-updatetest", "kyeot-updatetest.log"
-	serverSpec.env = append(serverSpec.env, "KYEOT_UPDATETEST_BASE", "KYEOT_UPDATETEST_PUBKEY", "KYEOT_UPDATETEST_INSECURE", "KYEOT_UPDATETEST_LATEST", "KYEOT_UPDATETEST_NOTES", "KYEOT_UPDATETEST_DIE_VERSION", "KYEOT_SENSORS", "KYEOT_OWNER_TOKEN")
+	serverSpec.env = append(serverSpec.env, "KYEOT_UPDATETEST_BASE", "KYEOT_UPDATETEST_PUBKEY", "KYEOT_UPDATETEST_INSECURE", "KYEOT_UPDATETEST_LATEST", "KYEOT_UPDATETEST_NOTES", "KYEOT_UPDATETEST_DIE_VERSION", "KYEOT_UPDATETEST_HANG_VERSION", "KYEOT_UPDATETEST_WATCH", "KYEOT_SENSORS", "KYEOT_OWNER_TOKEN")
 }
 
 // testDieAfterOpen plays a release whose migration ran and which then crashed before serving:
@@ -55,8 +55,7 @@ func testDieAfterOpen(dbPath string) {
 	if os.Getenv("KYEOT_UPDATETEST_DIE_VERSION") != version {
 		return
 	}
-	stamp := time.Now().UTC().Format("20060102-150405")
-	if _, err := store.Snapshot(dbPath, fmt.Sprintf("%s.bak-%d-%s", dbPath, store.SchemaVersion, stamp)); err != nil {
+	if _, err := store.Snapshot(dbPath, store.BackupName(dbPath, store.SchemaVersion, time.Now())); err != nil {
 		log.Fatalf("updatetest: backup: %v", err)
 	}
 	db, err := sql.Open("sqlite", "file:"+dbPath)
@@ -68,4 +67,20 @@ func testDieAfterOpen(dbPath string) {
 	}
 	db.Close()
 	log.Fatalf("updatetest: %s dies after its migration", version)
+}
+
+// testWatch shortens the new-version watch (KYEOT_UPDATETEST_WATCH, a Go duration).
+func testWatch(d time.Duration) time.Duration {
+	if v, err := time.ParseDuration(os.Getenv("KYEOT_UPDATETEST_WATCH")); err == nil && v > 0 {
+		return v
+	}
+	return d
+}
+
+// testHangBeforeOpen plays a release that hangs before it opens the DB (KYEOT_UPDATETEST_HANG_VERSION).
+func testHangBeforeOpen() {
+	if os.Getenv("KYEOT_UPDATETEST_HANG_VERSION") == version {
+		log.Printf("updatetest: %s hangs before opening the DB", version)
+		select {}
+	}
 }

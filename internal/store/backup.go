@@ -22,9 +22,19 @@ const (
 
 var backupClock = time.Now
 
+// BackupName is the schema-change backup of the DB at path, taken before migrating from schema from.
+func BackupName(path string, from int, at time.Time) string {
+	return fmt.Sprintf("%s.bak-%d-%s", path, from, at.Format(stampLayout))
+}
+
+// BackupGlob matches every BackupName of path for schema from.
+func BackupGlob(path string, from int) string {
+	return fmt.Sprintf("%s.bak-%d-*", path, from)
+}
+
 // backup copies the pre-change DB to <db>.bak-<oldversion>-<time> in the same folder (0600).
 func backup(db *sql.DB, path string, from int) (string, error) {
-	name := fmt.Sprintf("%s.bak-%d-%s", path, from, backupClock().Format(stampLayout))
+	name := BackupName(path, from, backupClock())
 	if err := snapshot(db, name); err != nil {
 		return "", err
 	}

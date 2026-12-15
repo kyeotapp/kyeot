@@ -49,12 +49,9 @@ jobs:
           go-version-file: go.mod
       - name: user systemd
         run: |
+          command -v lsof >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q lsof; }
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           for i in $(seq 1 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
           XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-system-running || true
-      - run: sh scripts/updatetest/run.sh a b c
-      - if: failure()
-        run: |
-          find .updatetest-run -name '*.log' -print -exec tail -50 {} \;
-          XDG_RUNTIME_DIR=/run/user/$(id -u) journalctl --user -u kyeot-updatetest --no-pager | tail -100
+      - run: sh scripts/updatetest/run.sh a b c d

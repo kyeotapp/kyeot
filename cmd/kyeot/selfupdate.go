@@ -26,6 +26,7 @@ const (
 	updateStateFile = "update-state.json"
 	updateLockFile  = ".kyeot-update.lock"
 	updateWatch     = 5 * time.Minute // a new version not serving by then is given up
+	staleRestart    = 3 * updateWatch // a restarting state older than this was a version that served
 	staleStaged     = time.Hour
 )
 
@@ -122,6 +123,41 @@ func syncDir(dir string) error {
 	return d.Sync()
 }
 
+type shaSeen struct {
+	size int64
+	mod  time.Time
+	ino  uint64
+	sum  string
+}
+
+var (
+	shaMu    sync.Mutex
+	shaCache = map[string]shaSeen{}
+)
+
+// cachedSha256 skips re-reading a file whose size, change time, and inode are unchanged (the status is polled every 2s).
+func cachedSha256(path string) (string, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	ino := inodeOf(fi)
+	shaMu.Lock()
+	c, ok := shaCache[path]
+	shaMu.Unlock()
+	if ok && c.size == fi.Size() && c.mod.Equal(fi.ModTime()) && c.ino == ino {
+		return c.sum, nil
+	}
+	sum, err := fileSha256(path)
+	if err != nil {
+		return "", err
+	}
+	shaMu.Lock()
+	shaCache[path] = shaSeen{fi.Size(), fi.ModTime(), ino, sum}
+	shaMu.Unlock()
+	return sum, nil
+}
+
 func fileSha256(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -208,7 +244,7 @@ func (u *selfUpdater) Can(to string) (bool, string) {
 	if why := u.ownerOK(); why != "" {
 		return false, why
 	}
-	if now, err := fileSha256(p.exe); err != nil || now != u.startSha {
+	if now, err := cachedSha256(p.exe); err != nil || now != u.startSha {
 		return false, "서버 파일이 이미 바뀌었어요. 서버를 다시 켜 주세요"
 	}
 	if st, err := readUpdateState(u.dataDir); err == nil && st.FailedTo == to {
@@ -231,7 +267,12 @@ func (u *selfUpdater) Install(ctx context.Context, to string, progress func(stri
 	if err != nil {
 		return err
 	}
-	defer unlockUpdate()
+	installed := false
+	defer func() {
+		if !installed {
+			unlockUpdate()
+		}
+	}() // kept after a good install: exec closes it, so kyeot update cannot slip in before the restart
 	staged, err := stageRelease(ctx, p, strings.TrimSuffix(p.base, "/"), to, progress)
 	if err != nil {
 		return err
@@ -259,7 +300,11 @@ func (u *selfUpdater) Install(ctx context.Context, to string, progress func(stri
 		log.Printf("update: folder sync: %v", err)
 	}
 	st.State = "restarting"
-	return writeUpdateState(u.dataDir, st)
+	if err := writeUpdateState(u.dataDir, st); err != nil {
+		return err
+	}
+	installed = true
+	return nil
 }
 
 func (u *selfUpdater) Restart() { u.once.Do(func() { close(u.restartCh) }) }
@@ -298,6 +343,12 @@ func recoverUpdate(dataDir, dbPath, exe string) (startAction, error) {
 		st.State = "restarting" // the rename happened before the state change reached disk
 		fallthrough
 	case "restarting":
+		if since := time.Since(time.UnixMilli(st.At)); st.Attempts > 0 && since > staleRestart {
+			// served long ago but could not record done: rolling back now would drop everything written since
+			st.State, st.Error = "done", ""
+			log.Printf("update: %s has been running for %s without a done record; treating it as done", st.To, since.Round(time.Minute))
+			return startAction{}, writeUpdateState(dataDir, st)
+		}
 		if st.Attempts == 0 {
 			st.Attempts = 1
 			return startAction{watch: true}, writeUpdateState(dataDir, st)
@@ -316,7 +367,13 @@ func rollBack(dataDir, dbPath, exe string, st *updateState) (startAction, error)
 		log.Printf("update: %s; see %s", st.Error, rollbackDoc)
 		return startAction{}, writeUpdateState(dataDir, st)
 	}
-	if ver, err := store.FileSchema(dbPath); err == nil && ver > st.FromSchema {
+	ver, err := store.FileSchema(dbPath)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		st.State, st.Error = "failed", "새 판이 켜지지 않았는데 이전 데이터를 확인하지 못했어요"
+		log.Printf("update: %s: %v; see %s", st.Error, err, rollbackDoc)
+		return startAction{}, writeUpdateState(dataDir, st)
+	}
+	if err == nil && ver > st.FromSchema {
 		bak, err := preMigrationBackup(dbPath, st.FromSchema, time.UnixMilli(st.At))
 		if err != nil {
 			st.State, st.Error = "failed", "새 판이 켜지지 않았는데 이전 데이터를 찾지 못했어요"
@@ -346,7 +403,7 @@ func rollBack(dataDir, dbPath, exe string, st *updateState) (startAction, error)
 
 // preMigrationBackup is the newest kyeot.db.bak-<schema>-* made after the update began.
 func preMigrationBackup(dbPath string, schema int, since time.Time) (string, error) {
-	pattern := fmt.Sprintf("%s.bak-%d-*", dbPath, schema)
+	pattern := store.BackupGlob(dbPath, schema)
 	names, err := filepath.Glob(pattern)
 	if err != nil {
 		return "", err
@@ -415,8 +472,15 @@ func markUpdateDone(dataDir string) bool {
 		return false
 	}
 	st.State, st.Error = "done", ""
-	if err := writeUpdateState(dataDir, st); err != nil {
-		log.Printf("update: could not record done: %v", err)
+	var err2 error
+	for i := 0; i < 3; i++ {
+		if err2 = writeUpdateState(dataDir, st); err2 == nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	if err2 != nil {
+		log.Printf("update: could not record done (a restart within %s would roll back): %v", staleRestart, err2)
 	}
 	log.Printf("update: now serving %s (was %s)", st.To, st.From)
 	return true
@@ -430,4 +494,32 @@ func removeStaleStaged(dir string) {
 			os.Remove(n)
 		}
 	}
+}
+
+// giveUpNew records that the installed version could not be executed and puts kyeot.prev back, so the old
+// version starts as failed (not done) and the same version is not offered again.
+func giveUpNew(dataDir, exe string, cause error) error {
+	if st, err := readUpdateState(dataDir); err == nil {
+		st.State, st.FailedTo = "failed", st.To
+		st.Error = fmt.Sprintf("새 판을 실행하지 못해 %s 로 되돌렸어요", st.From)
+		if err := writeUpdateState(dataDir, st); err != nil {
+			log.Printf("update: %v", err)
+		}
+	}
+	log.Printf("update: could not start the new version: %v", cause)
+	prev := filepath.Join(filepath.Dir(exe), "kyeot.prev")
+	if err := copyDurable(prev, exe+".rollback"); err != nil {
+		return err
+	}
+	return os.Rename(exe+".rollback", exe)
+}
+
+// watchUpdate gives up on a new version that is not serving within d: give is called (the process exits, the next start rolls back).
+// The returned stop is safe to call more than once.
+func watchUpdate(d time.Duration, give func()) (stop func()) {
+	t := time.AfterFunc(d, func() {
+		log.Printf("update: the new version did not start serving in %s; exiting so the next start rolls back", d)
+		give()
+	})
+	return func() { t.Stop() }
 }
