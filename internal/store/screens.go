@@ -221,10 +221,22 @@ func (s *Store) RemoveData(agentID, name string) error {
 
 // Data returns all of the agent's bundles with the owner's list marks laid over; an empty map if none.
 func (s *Store) Data(agentID string) (map[string]DataRow, error) {
-	marks, err := s.marks(agentID)
+	marks, err := s.Marks(agentID)
 	if err != nil {
 		return nil, err
 	}
+	out, err := s.DataRaw(agentID)
+	for name, r := range out {
+		if len(marks[name]) > 0 {
+			r.Value = ApplyMarks(r.Value, marks[name])
+			out[name] = r
+		}
+	}
+	return out, err
+}
+
+// DataRaw returns the agent's bundles as the agent wrote them, without marks.
+func (s *Store) DataRaw(agentID string) (map[string]DataRow, error) {
 	rows, err := s.db.Query(`SELECT name, value, updated_at, warnings FROM ui_data WHERE agent_id = ?`, agentID)
 	if err != nil {
 		return nil, err
@@ -237,7 +249,7 @@ func (s *Store) Data(agentID string) (map[string]DataRow, error) {
 		if err := rows.Scan(&name, &value, &r.UpdatedAt, &warnings); err != nil {
 			return nil, err
 		}
-		r.Value = ApplyMarks(json.RawMessage(value), marks[name])
+		r.Value = json.RawMessage(value)
 		json.Unmarshal([]byte(warnings), &r.Warnings)
 		out[name] = r
 	}

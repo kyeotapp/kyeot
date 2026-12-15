@@ -551,3 +551,32 @@ func TestDraftAgentRevertAddsOneVersion(t *testing.T) {
 		t.Fatalf("one new version, named in the answer: version %d, ack %+v", v, ack)
 	}
 }
+
+// The owner's list marks show in the draft too, so the edit and the agent see the row where the owner put it.
+func TestDraftShowsListMarks(t *testing.T) {
+	r := newDraftRig(t)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"saved":[{"title":"A"}],"read":[]}`)}), true)
+	if s := r.h.API("PUT", "/api/agents/"+r.id+"/ui/data/habits/marks", map[string]any{"key": "title:A", "to": "read", "among": []string{"saved", "read"}}, nil); s != http.StatusOK {
+		t.Fatalf("mark %d", s)
+	}
+	task := draftSend(t, r.h, r.id, "edit", true)
+	readTaskStart(t, r.conn, task.ID)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"saved":[{"title":"A"}],"read":[],"n":1}`)}), true)
+	d := uiOf(t, r.h, r.id).Drafts["habits"]
+	if d.Data["habits"] == nil || !strings.Contains(string(d.Data["habits"].Value), `"read":[{"title":"A"}]`) {
+		t.Fatalf("the draft bundle has the mark laid over: %+v", d.Data["habits"])
+	}
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "ui.list"})
+	for {
+		m := readServer(t, r.conn)
+		if m.Type != "ui.state" {
+			continue
+		}
+		var st draftUI
+		json.Unmarshal(m.UI, &st)
+		if !strings.Contains(string(st.Data["habits"].Value), `"read":[{"title":"A"}]`) {
+			t.Fatalf("the agent's ui.list of its draft has the mark laid over: %s", st.Data["habits"].Value)
+		}
+		break
+	}
+}

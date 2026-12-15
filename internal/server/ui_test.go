@@ -646,8 +646,9 @@ func TestOwnerMarksRow(t *testing.T) {
 	if s := h.APIAs(a.Token, "PUT", marks, map[string]any{"key": "https://a.example", "to": "read", "among": []string{"saved", "read"}}, nil); s != http.StatusUnauthorized {
 		t.Fatalf("an agent token cannot mark: %d", s)
 	}
-	if s := h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": "read", "among": []string{"saved", "read"}}, nil); s != http.StatusNoContent {
-		t.Fatalf("mark %d", s)
+	var res struct{ Previous *struct{ To string } }
+	if s := h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": "read", "among": []string{"saved", "read"}}, &res); s != http.StatusOK || res.Previous != nil {
+		t.Fatalf("mark %d %v", s, res.Previous)
 	}
 	if s, r := where(); s != 0 || r != 1 {
 		t.Fatalf("read: saved %d read %d", s, r)
@@ -656,8 +657,8 @@ func TestOwnerMarksRow(t *testing.T) {
 	if s, r := where(); s != 0 || r != 1 {
 		t.Fatalf("the agent's put keeps the mark: saved %d read %d", s, r)
 	}
-	if s := h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": nil}, nil); s != http.StatusNoContent {
-		t.Fatalf("clear %d", s)
+	if s := h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": nil}, &res); s != http.StatusOK || res.Previous == nil || res.Previous.To != "read" {
+		t.Fatalf("clear %d, the undo needs the mark it replaced: %v", s, res.Previous)
 	}
 	if s, r := where(); s != 1 || r != 0 {
 		t.Fatalf("cleared: saved %d read %d", s, r)
@@ -665,5 +666,10 @@ func TestOwnerMarksRow(t *testing.T) {
 	h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": "", "among": []string{"saved", "read"}}, nil)
 	if s, r := where(); s != 0 || r != 0 {
 		t.Fatalf("dropped: saved %d read %d", s, r)
+	}
+	putData(t, agent, agent.Acks, "reading", map[string]any{"saved": []any{}, "read": []any{}})
+	putData(t, agent, agent.Acks, "reading", map[string]any{"saved": []any{row}, "read": []any{}})
+	if s, r := where(); s != 1 || r != 0 {
+		t.Fatalf("saved again after a delete shows again: saved %d read %d", s, r)
 	}
 }

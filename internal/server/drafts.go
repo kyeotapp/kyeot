@@ -289,6 +289,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID string, state *uiState) {
 	if err != nil {
 		return
 	}
+	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
 	for _, d := range drafts {
 		if _, ok := h.openDraft(ownerID, agentID, d.ScreenID); !ok {
 			continue
@@ -301,7 +302,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID string, state *uiState) {
 			if removedValue(v) {
 				delete(state.Data, name)
 			} else {
-				state.Data[name] = store.DataRow{Value: v, UpdatedAt: d.UpdatedAt}
+				state.Data[name] = store.DataRow{Value: store.ApplyMarks(v, marks[name]), UpdatedAt: d.UpdatedAt}
 			}
 		}
 	}
@@ -317,6 +318,10 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 	if err != nil {
 		return nil, err
 	}
+	marks, err := h.store.Marks(agentID)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]DraftView, len(drafts))
 	for _, d := range drafts {
 		v := DraftView{Data: map[string]*store.DataRow{}, UpdatedAt: d.UpdatedAt}
@@ -327,7 +332,7 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 			if removedValue(raw) {
 				v.Data[name] = nil
 			} else {
-				v.Data[name] = &store.DataRow{Value: raw, UpdatedAt: d.UpdatedAt}
+				v.Data[name] = &store.DataRow{Value: store.ApplyMarks(raw, marks[name]), UpdatedAt: d.UpdatedAt}
 			}
 		}
 		out[d.ScreenID] = v

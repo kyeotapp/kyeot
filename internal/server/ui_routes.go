@@ -111,10 +111,11 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<10)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
-		if err := s.hub.SetMark(owner, r.PathValue("id"), r.PathValue("name"), b.Key, b.To, b.Among); err != nil {
+		prev, err := s.hub.SetMark(owner, r.PathValue("id"), r.PathValue("name"), b.Key, b.To, b.Among)
+		if err != nil {
 			return err
 		}
-		w.WriteHeader(http.StatusNoContent)
+		writeJSON(w, http.StatusOK, map[string]any{"previous": prev})
 		return nil
 	}))
 

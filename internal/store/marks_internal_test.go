@@ -72,8 +72,8 @@ func TestMarksOverData(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := "https://a.example/x?q=1&r=2"
-	if err := s.SetMark(Owner, agent, "reading", Mark{Key: key, To: "read", Among: []string{"saved", "read"}}); err != nil {
-		t.Fatal(err)
+	if prev, err := s.SetMark(Owner, agent, "reading", key, &Mark{Key: key, To: "read", Among: []string{"saved", "read"}}); err != nil || prev != nil {
+		t.Fatal(prev, err)
 	}
 	firstIn := func(list string) string {
 		d, err := s.Data(agent)
@@ -96,13 +96,13 @@ func TestMarksOverData(t *testing.T) {
 	if firstIn("read") != key {
 		t.Fatal("the agent's next put keeps the mark")
 	}
-	if err := s.ClearMark(agent, "reading", key); err != nil {
-		t.Fatal(err)
+	if prev, err := s.SetMark(Owner, agent, "reading", key, nil); err != nil || prev == nil || prev.To != "read" || len(prev.Among) != 2 {
+		t.Fatal("clearing returns the mark it replaced", prev, err)
 	}
 	if firstIn("saved") != key {
 		t.Fatal("cleared mark: the row is back where the agent put it")
 	}
-	s.SetMark(Owner, agent, "reading", Mark{Key: key, To: "read", Among: []string{"saved", "read"}})
+	s.SetMark(Owner, agent, "reading", key, &Mark{Key: key, To: "read", Among: []string{"saved", "read"}})
 	if err := s.RemoveData(agent, "reading"); err != nil {
 		t.Fatal(err)
 	}
@@ -116,12 +116,46 @@ func TestMarksKeepNewest(t *testing.T) {
 	s, _ := openFile(t)
 	agent := markAgent(t, s)
 	for i := range MaxMarks + 3 {
-		s.SetMark(Owner, agent, "reading", Mark{Key: string(rune('a'+i%26)) + string(rune(i)), To: "read", Among: []string{"saved"}})
+		k := string(rune('a'+i%26)) + string(rune(i))
+		s.SetMark(Owner, agent, "reading", k, &Mark{Key: k, To: "read", Among: []string{"saved"}})
 	}
 	var n int
 	s.db.QueryRow(`SELECT count(*) FROM list_marks`).Scan(&n)
 	if n != MaxMarks {
 		t.Fatalf("%d marks kept, want %d", n, MaxMarks)
+	}
+}
+
+func TestSettleMarks(t *testing.T) {
+	s, _ := openFile(t)
+	agent := markAgent(t, s)
+	a, b := `{"link":"https://a.example/"}`, `{"link":"https://b.example/"}`
+	put := func(v string) string { return `{"saved":[` + v + `],"read":[]}` }
+	settle := func(before, next string) map[string]Mark {
+		t.Helper()
+		all, _ := s.Marks(agent)
+		if err := s.SettleMarks(agent, "reading", json.RawMessage(before), json.RawMessage(next), all["reading"]); err != nil {
+			t.Fatal(err)
+		}
+		all, _ = s.Marks(agent)
+		out := map[string]Mark{}
+		for _, m := range all["reading"] {
+			out[m.Key] = m
+		}
+		return out
+	}
+	drop := func(k string) { s.SetMark(Owner, agent, "reading", k, &Mark{Key: k, Among: []string{"saved", "read"}}) }
+	drop("https://a.example/")
+	if _, ok := settle(put(b), put(a+","+b))["https://a.example/"]; ok {
+		t.Fatal("a row new to the agent's copy is saved again: the drop goes")
+	}
+	drop("https://b.example/")
+	if _, ok := settle(put(a), put(a))["https://b.example/"]; ok {
+		t.Fatal("a row no longer in the bundle leaves no mark behind")
+	}
+	s.SetMark(Owner, agent, "reading", "https://a.example/", &Mark{Key: "https://a.example/", To: "read", Among: []string{"saved", "read"}})
+	if _, ok := settle(put(a), `{"saved":[],"read":[`+a+`]}`)["https://a.example/"]; !ok {
+		t.Fatal("the agent moving the row itself keeps the move")
 	}
 }
 
