@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.39
+version: 1.2.40
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -177,11 +177,11 @@ Options per component:
 | `text` | `align`, `size` (body, sub). Do not use Markdown in centered or small text | |
 | `stat` | `color`, `decimals`, `showCompare`, `showChange` | |
 | `stats` | `color`, `decimals`, `style` (`row` default; `tiles` puts a big number and small unit in a tile per item) | `color`, `decimals` (that item only) |
-| `bars` | `color`, `decimals`, `showHead`, `showTicks`, `ranges`, `range` | `color` |
+| `bars` | `color`, `decimals`, `showHead`, `showTicks`, `ranges`, `range`, `pending` | `color` |
 | `hbars` | `color`, `decimals`, `showValue`, `showPercent`, `sort`, `style` (`stack`: shares in one bar, dot rows under it; 6th on and "Other" gray) | `color` (`neutral` for cash), `note` (light line under the name) |
 | `line`, `area` | `unit`, `decimals`, `showLegend`, `showDots`, `showTicks`, `ranges`, `range`, `guides`, `marks`, `markLegend` | series `color`. `guides` `[{value, label}]`: dashed horizontal reference lines, `label` (default `value`) shown on the right axis, and they set the axis range. `marks` `[{series, index, filled}]`: a dot on the series named `series` at the `labels` position `index`; `filled: true` is solid (a fill), `false` is hollow. A `ranges` item may carry its own `marks`. `markLegend` `{filled, hollow}`: sample dots with text under the legend (leave a side out to skip it) |
-| `stackbars` | `decimals`, `showLegend`, `showHead`, `showTicks`, `ranges`, `range` | series `color` |
-| `groupbars` | `decimals`, `showLegend`, `showHead`, `showTicks` | series `color` |
+| `stackbars` | `decimals`, `showLegend`, `showHead`, `showTicks`, `ranges`, `range`, `pending` | series `color` |
+| `groupbars` | `decimals`, `showLegend`, `showHead`, `showTicks`, `pending` | series `color` |
 | `progress` | `color`, `decimals`, `showPercent`, `showGoal` | |
 | `spark` | `color`, `decimals`, `showChange` | |
 | `donut` | `decimals`, `showLegend`, `showPercent`, `showTotal`, `centerLabel`, `sort` | `color` |
@@ -211,6 +211,8 @@ Options per component:
 | `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row. `chat: true` (with `say` only) opens the chat sheet tied to this tab instead of a new draft and sends nothing; use it for an entry that changes the screen, such as "Add a number" on an empty metric tab | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |
+
+`pending` on `bars`, `stackbars`, `groupbars` (and inside each range of `bars`, `stackbars`; a range with its own `items` or `labels` uses only its own `pending`) lists the cell numbers, from 0, whose numbers are not in yet, like `[5, 6]` for the last two days. Those cells are hatched with no value and left out of the total. Send 0 as their value: older apps draw it as is.
 
 In `labels` of `line` and `area`, put each point's time as is (for example `15:02:20`). The app shows only a few ticks where the label changes, fitted to the chart width, and when the user taps or drags across the chart it shows that point's label and per-series values on the top line. Do not blank labels or round them to minutes to reduce ticks.
 

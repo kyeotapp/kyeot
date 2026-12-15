@@ -138,6 +138,9 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 				if hide && (msg == "" && got == nil || pastEnd(value, path)) || (sayValue || sayTrend) && msg == "" && got == nil {
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
+				if key == "pending" && (got == nil || lastKeyMissing(value, path)) {
+					continue // no pending list: no cells waiting today
+				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
 					add(path, msg, (hide || sayTrend || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden; a missing spark value is a typo
 				}
@@ -307,6 +310,15 @@ func checkData(value any, path string, p prop, typ, key string) string {
 			json.Unmarshal(raw, &list)
 			if err := checkRanges(p.Fields, list); err != nil {
 				return fmt.Sprintf("`%s`: ranges 칸은 %v", path, err)
+			}
+			return ""
+		}
+		if key == "pending" {
+			raw, _ := json.Marshal(arr)
+			var list []json.RawMessage
+			json.Unmarshal(raw, &list)
+			if err := checkCells(list); err != nil {
+				return fmt.Sprintf("`%s`: %v", path, err)
 			}
 			return ""
 		}
