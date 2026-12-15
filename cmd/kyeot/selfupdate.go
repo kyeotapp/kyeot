@@ -11,9 +11,11 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -214,20 +216,59 @@ func newSelfUpdater(dataDir string) *selfUpdater {
 		u.startSha, _ = fileSha256(p.exe)
 	}
 	u.ownerOK = func() string { return folderSafe(filepath.Dir(p.exe)) }
-	u.foreign = func() bool {
-		h := serverHost()
-		s, ok := serviceFor(h)
-		if !ok || h.home == "" {
-			return false
-		}
-		b, err := os.ReadFile(s.file)
-		if err != nil {
-			return false
-		}
-		prog := savedProgram(h.goos, string(b))
-		return prog != "" && !sameExe(prog, p.exe)
-	}
+	u.foreign = func() bool { return foreignService(serverHost(), p.exe, os.Getpid(), queryCommand) }
 	return u
+}
+
+// foreignService: the registered server service runs another program, and this process is not the one it watches.
+func foreignService(h host, exe string, pid int, query func(name string, args ...string) (string, error)) bool {
+	s, ok := serviceFor(h)
+	if !ok || h.home == "" {
+		return false
+	}
+	b, err := os.ReadFile(s.file)
+	if err != nil {
+		return false
+	}
+	prog := savedProgram(h.goos, string(b))
+	if prog == "" || sameExe(prog, exe) {
+		return false
+	}
+	return pid <= 0 || servicePID(h, query) != pid
+}
+
+// servicePID is the process launchd or systemd watches for the server service, 0 if unknown. Environment and cgroup are inherited by children, so they are not used.
+func servicePID(h host, query func(name string, args ...string) (string, error)) int {
+	sp := h.sp()
+	switch h.goos {
+	case "darwin":
+		for _, domain := range []string{"gui/", "user/"} {
+			out, err := query("launchctl", "print", domain+strconv.Itoa(h.uid)+"/"+sp.label)
+			if err != nil {
+				continue
+			}
+			for _, line := range strings.Split(out, "\n") {
+				if v, ok := strings.CutPrefix(line, "\tpid = "); ok { // top level only; nested blocks are indented deeper
+					n, _ := strconv.Atoi(strings.TrimSpace(v))
+					return n
+				}
+			}
+		}
+	case "linux":
+		out, err := query("systemctl", "--user", "show", "-p", "MainPID", "--value", sp.unit+".service")
+		if err == nil {
+			n, _ := strconv.Atoi(strings.TrimSpace(out))
+			return n
+		}
+	}
+	return 0
+}
+
+func queryCommand(name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, name, args...).Output()
+	return string(out), err
 }
 
 func (u *selfUpdater) Can(to string) (bool, string) {
