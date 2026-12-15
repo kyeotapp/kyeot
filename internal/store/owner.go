@@ -308,3 +308,20 @@ func (s *Store) DeleteHost() (DeletedOwner, error) {
 	s.membersChanged()
 	return d, nil
 }
+
+const stateServerName = "server_name"
+
+// ServerName is the name the owner gave this server; empty when none.
+func (s *Store) ServerName() string {
+	v, _ := readState(s.db, stateServerName)
+	return v
+}
+
+// SetServerName saves the server's name; an empty value removes it.
+func (s *Store) SetServerName(v string) error {
+	if v == "" {
+		_, err := s.db.Exec(`DELETE FROM server_state WHERE key = ?`, stateServerName)
+		return err
+	}
+	return writeState(s.db, stateServerName, v)
+}
