@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -427,38 +428,59 @@ func TestMarkUpdateDoneReportsWriteFailure(t *testing.T) {
 	}
 }
 
-// A wrapper script in the service file (the dev mac's run-server.sh) is fine when this process is the one the service started.
+// A wrapper script in the service file (the dev mac's run-server.sh) is fine only when this process is the one the service watches.
 func TestForeignServiceWrapper(t *testing.T) {
 	wrap := map[string]string{
 		"darwin": "<plist><dict><key>ProgramArguments</key>\n\t<array>\n\t\t<string>/bin/sh</string>\n\t\t<string>/srv/kyeot/run-server.sh</string>\n\t</array></dict></plist>\n",
 		"linux":  "[Service]\nExecStart=/bin/sh /srv/kyeot/run-server.sh\n",
 	}
-	ours := map[string][2]string{ // env XPC_SERVICE_NAME, cgroup
-		"darwin": {"app.kyeot.server", ""},
-		"linux":  {"", "0::/user.slice/user-1000.slice/app.slice/kyeot-server.service\n"},
+	launchd := func(pid string) string { // shape of launchctl print; a nested pid must not count
+		return "gui/501/app.kyeot.server = {\n\tactive count = 1\n\tendpoints = {\n\t\tpid = 777\n\t}\n\tstate = running\n" + pid + "\tprogram = /bin/sh\n}\n"
+	}
+	const me = 4242
+	type q = func(name string, args ...string) (string, error)
+	fail := func(string, ...string) (string, error) { return "", errors.New("no such service") }
+	cases := map[string][]struct {
+		name  string
+		query q
+		want  bool
+	}{
+		"darwin": {
+			{"the service watches this process", func(n string, a ...string) (string, error) { return launchd("\tpid = 4242\n"), nil }, false},
+			{"a child that inherited the service's environment", func(n string, a ...string) (string, error) { return launchd("\tpid = 38409\n"), nil }, true},
+			{"service not running", func(n string, a ...string) (string, error) { return launchd(""), nil }, true},
+			{"launchctl fails", fail, true},
+			{"only the user domain has it", func(n string, a ...string) (string, error) {
+				if strings.HasPrefix(a[1], "gui/") {
+					return "", errors.New("not found")
+				}
+				return launchd("\tpid = 4242\n"), nil
+			}, false},
+		},
+		"linux": {
+			{"the service watches this process", func(n string, a ...string) (string, error) { return "4242\n", nil }, false},
+			{"a process in the service's cgroup", func(n string, a ...string) (string, error) { return "38409\n", nil }, true},
+			{"service not running", func(n string, a ...string) (string, error) { return "0\n", nil }, true},
+			{"systemctl fails", fail, true},
+		},
 	}
 	for _, goos := range []string{"darwin", "linux"} {
-		for _, c := range []struct {
-			name, xpc, cgroup string
-			want              bool
-		}{
-			{"started by the service", ours[goos][0], ours[goos][1], false},
-			{"started by hand", "", "0::/user.slice/user-1000.slice/session-3.scope\n", true},
-			{"another service", "app.kyeot.connect", "0::/user.slice/user-1000.slice/app.slice/kyeot-connect.service\n", true},
-		} {
+		for _, c := range cases[goos] {
 			t.Run(goos+" "+c.name, func(t *testing.T) {
 				h, _ := serverFakeHost(t, goos)
 				s, _ := serviceFor(h)
 				os.MkdirAll(filepath.Dir(s.file), 0o755)
 				os.WriteFile(s.file, []byte(wrap[goos]), 0o644)
-				env := func(k string) string {
-					if k == "XPC_SERVICE_NAME" {
-						return c.xpc
-					}
-					return ""
+				var asked []string
+				query := func(n string, a ...string) (string, error) {
+					asked = append(asked, n+" "+strings.Join(a, " "))
+					return c.query(n, a...)
 				}
-				if got := foreignService(h, h.exe, env, func() string { return c.cgroup }); got != c.want {
-					t.Errorf("foreign = %v, want %v", got, c.want)
+				if got := foreignService(h, h.exe, me, query); got != c.want {
+					t.Errorf("foreign = %v, want %v (asked %q)", got, c.want, asked)
+				}
+				if len(asked) == 0 || !strings.Contains(asked[0], map[string]string{"darwin": "/app.kyeot.server", "linux": "MainPID --value kyeot-server.service"}[goos]) {
+					t.Errorf("asked the wrong service: %q", asked)
 				}
 			})
 		}
@@ -467,7 +489,7 @@ func TestForeignServiceWrapper(t *testing.T) {
 			s, _ := serviceFor(h)
 			os.MkdirAll(filepath.Dir(s.file), 0o755)
 			os.WriteFile(s.file, []byte(s.content), 0o644)
-			if foreignService(h, h.exe, func(string) string { return "" }, func() string { return "" }) {
+			if foreignService(h, h.exe, me, fail) {
 				t.Error("a service running this executable is not foreign")
 			}
 		})
