@@ -252,6 +252,8 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 			return checkRanges(p.Fields, a)
 		case "sheet":
 			return checkSheet(v)
+		case "pending":
+			return checkCells(a)
 		case "rowLinks":
 			for i, x := range a {
 				if !isNull(x) {
@@ -450,6 +452,17 @@ var rangeLists = map[string][]string{
 	"stats":  {"label", "value", "unit"},
 }
 
+// checkCells checks a pending list: cell numbers, whole numbers from 0.
+func checkCells(a []json.RawMessage) error {
+	for i, x := range a {
+		var n float64
+		if json.Unmarshal(x, &n) != nil || n < 0 || n != float64(int(n)) {
+			return fmt.Errorf("pending[%d] 은 0 이상의 칸 번호여야 한다", i)
+		}
+	}
+	return nil
+}
+
 // checkHead checks a range's own head: {label?, value, unit?, change?}, value a number.
 func checkHead(v json.RawMessage) error {
 	var h map[string]json.RawMessage
@@ -515,6 +528,12 @@ func checkRanges(fields []string, a []json.RawMessage) error {
 				var list []json.RawMessage
 				if json.Unmarshal(v, &list) != nil || len(list) > 500 || (k == "stats" && len(list) > 4) {
 					return fmt.Errorf("[%d].%s 는 배열이어야 한다(stats 는 4개 이하)", i, k)
+				}
+				if k == "pending" {
+					if err := checkCells(list); err != nil {
+						return fmt.Errorf("[%d].%v", i, err)
+					}
+					continue
 				}
 				for j, it := range list {
 					if err := checkItem(rangeLists[k], it); err != nil {

@@ -29,11 +29,11 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `text` | Description text, a subset of Markdown | Text |
 | `stat` | One large number with a change against a comparison | Label, value, unit, comparison value, better direction |
 | `stats` | Two or three small numbers in one row. With `style: "tiles"`, each cell is a tile with a large number and a small unit | List of `stat` (each cell can set `decimals`) |
-| `bars` | Vertical bars (trend by date). Optional period buttons (`ranges`) | List of labels and values |
+| `bars` | Vertical bars (trend by date). Optional period buttons (`ranges`) | List of labels and values. `pending` lists cell numbers not counted yet (hatched, no value; send 0 as the value) |
 | `hbars` | Horizontal bars (comparison by source). `style: "stack"` stacks the shares in one bar with dot rows under it | List of names and values, optional `note` under a name |
 | `line` | Line chart. Optional period buttons (`ranges`) with their own head and number cells, dashed reference lines (`guides`), and dots on a line (`marks`, filled or hollow) with a legend row (`markLegend`) | List of labels and values, multiple lines |
 | `area` | Area (line chart with the area below filled). Takes the same `guides`, `marks` and `markLegend` as `line` | Same as `line` |
-| `stackbars` | Stacked bars (total and breakdown per column; holding a column shows its parts). Optional period buttons (`ranges`) with their own head and number cells | Labels, series (name and list of values) |
+| `stackbars` | Stacked bars (total and breakdown per column; holding a column shows its parts). Optional period buttons (`ranges`) with their own head and number cells | Labels, series (name and list of values). `pending` lists cell numbers not counted yet |
 | `groupbars` | Grouped bars (series side by side per column) | Same as `stackbars` |
 | `spark` | A number with a small trend line | Label, value, unit, list of trend values |
 | `donut` | Each item's share of the whole | List of names and values |
