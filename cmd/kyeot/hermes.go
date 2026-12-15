@@ -160,7 +160,21 @@ func latestURL() string {
 	if isOff(getenv("UPDATE_CHECK")) {
 		return ""
 	}
+	if u := testLatestURL(); u != "" {
+		return u
+	}
 	return server.DefaultLatestURL
+}
+
+// notesURL is where release notes come from; only with the public release check.
+func notesURL() string {
+	if u := testNotesURL(); u != "" {
+		return u
+	}
+	if latestURL() == server.DefaultLatestURL {
+		return server.DefaultNotesURL
+	}
+	return ""
 }
 
 // sensorDir is the sensor (network and disk) record folder. With KYEOT_SENSORS=off (0, false, no) it is empty, so sensors stay off.

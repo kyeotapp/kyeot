@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// DefaultNotesURL is one release's public page in the GitHub API; %s is the version.
+const DefaultNotesURL = "https://api.github.com/repos/kyeotapp/kyeot/releases/tags/v%s"
+
 // DefaultLatestURL is the public release file holding the newest version number.
 const DefaultLatestURL = "https://github.com/kyeotapp/kyeot/releases/latest/download/VERSION"
 
@@ -48,14 +51,9 @@ func (s *Server) latestLoop() {
 	client := latestClient(s.opts.LatestClient)
 	for {
 		if !s.closed.Load() { // a server closed while running stays quiet
-			v, err := fetchLatest(s.ctx, client, s.opts.LatestURL, s.opts.Version)
-			switch {
-			case s.ctx.Err() != nil:
+			s.checkLatestWith(s.ctx, client)
+			if s.ctx.Err() != nil {
 				return
-			case err != nil:
-				log.Printf("update check failed: %v", err)
-			default:
-				s.latest.Store(&v)
 			}
 		}
 		select {
@@ -63,6 +61,40 @@ func (s *Server) latestLoop() {
 			return
 		case <-time.After(every):
 		}
+	}
+}
+
+// checkLatest reads the newest release now (the owner's "check now").
+func (s *Server) checkLatest(ctx context.Context) {
+	s.checkLatestWith(ctx, latestClient(s.opts.LatestClient))
+}
+
+// checkLatestWith stores the newest version and, when it changed, that version's release notes.
+func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
+	v, err := fetchLatest(ctx, client, s.opts.LatestURL, s.opts.Version)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("update check failed: %v", err)
+		}
+		return
+	}
+	if old := s.latest.Load(); old != nil && *old == v {
+		return
+	}
+	s.latest.Store(&v)
+	s.notes.Store(nil)
+	if s.opts.NotesURL == "" {
+		return
+	}
+	notes, err := fetchNotes(ctx, client, s.opts.NotesURL, v, s.opts.Version)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("release notes: %v", err)
+		}
+		return
+	}
+	if p := s.latest.Load(); p != nil && *p == v { // a newer check may have won meanwhile
+		s.notes.Store(&notes)
 	}
 }
 

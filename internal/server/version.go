@@ -22,6 +22,9 @@ func (s *Server) versionRoutes() {
 		body := map[string]any{"version": s.opts.Version, "protocol": Protocol, "minClientProtocol": MinClientProtocol, "features": s.features(), "avatarPresets": store.MotionPresets, "maxAgents": maxAgents, "closed": s.closed.Load(), "serverId": s.store.ServerID()}
 		if v := s.latestVersion(); v != "" {
 			body["latest"] = v // newest public release, from the daily update check
+			if n := s.notes.Load(); n != nil && len(*n) > 0 {
+				body["latestNotes"] = *n
+			}
 		}
 		json.NewEncoder(w).Encode(body)
 	})

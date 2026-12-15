@@ -166,6 +166,22 @@ func main() {
 	} else {
 		defer release()
 	}
+	dataDir := filepath.Dir(dbPath)
+	updater := newSelfUpdater(dataDir)
+	act, err := recoverUpdate(dataDir, dbPath, updater.plan.exe)
+	if err != nil {
+		log.Fatalf("update recovery: %v", err)
+	}
+	if act.execOld != "" {
+		log.Fatal(execSelf(act.execOld)) // the data lock closes with exec
+	}
+	var watch *time.Timer
+	if act.watch {
+		watch = time.AfterFunc(updateWatch, func() {
+			log.Printf("update: the new version did not start serving in %s; exiting so the next start rolls back", updateWatch)
+			os.Exit(1)
+		})
+	}
 	upKey, upCreated, err := uploadKey(token)
 	if err != nil {
 		log.Fatal(err)
@@ -210,7 +226,7 @@ func main() {
 	if err != nil || totalMB < 0 || totalMB > 1<<23 { // upper bound 8TB
 		log.Fatalf("KYEOT_UPLOAD_TOTAL_MB: must be an integer (MB) from 0 to 8388608: %q", getenv("UPLOAD_TOTAL_MB"))
 	}
-	srv, err := server.New(server.Options{UploadTotalQuota: totalMB << 20, DBPath: dbPath, OwnerToken: token, OwnerTokenFile: tokenFile, UploadKey: upKey, AllowedOrigins: origins, AllowNets: nets, WhisperModel: getenv("WHISPER_MODEL"), Push: apnsSender(), Version: version, PingInterval: ping, SensorDir: sensorDir(filepath.Dir(dbPath)), ProxyMarkFile: proxyMark, AccessLog: accessLogOut(), LatestURL: latestURL()})
+	srv, err := server.New(server.Options{UploadTotalQuota: totalMB << 20, DBPath: dbPath, OwnerToken: token, OwnerTokenFile: tokenFile, UploadKey: upKey, AllowedOrigins: origins, AllowNets: nets, WhisperModel: getenv("WHISPER_MODEL"), Push: apnsSender(), Version: version, PingInterval: ping, SensorDir: sensorDir(filepath.Dir(dbPath)), ProxyMarkFile: proxyMark, AccessLog: accessLogOut(), LatestURL: latestURL(), NotesURL: notesURL(), LatestClient: testLatestClient(), Updater: updater})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -257,12 +273,26 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
+	if markUpdateDone(dataDir) {
+		if watch != nil {
+			watch.Stop()
+		}
+		go restartConnectAfterUpdate()
+	} else if watch != nil {
+		watch.Stop()
+	}
 	hermesDone := make(chan struct{})
 	go func() {
 		defer close(hermesDone)
 		startHermes(srv, hermesAddr, filepath.Dir(dbPath))
 	}()
-	<-ctx.Done()
+	restarting := false
+	select {
+	case <-ctx.Done():
+	case <-updater.restartCh:
+		restarting = true
+		log.Print("update: shutting down to start the new version")
+	}
 
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -278,6 +308,31 @@ func main() {
 	}
 	if err := srv.Close(); err != nil {
 		log.Print(err)
+	}
+	if restarting {
+		execNew(updater.plan.exe)
+	}
+}
+
+// execNew starts the installed version in this process. If that fails it puts kyeot.prev back and runs it.
+func execNew(exe string) {
+	err := execSelf(exe)
+	log.Printf("update: could not start the new version: %v", err)
+	prev := filepath.Join(filepath.Dir(exe), "kyeot.prev")
+	if cerr := copyDurable(prev, exe+".rollback"); cerr == nil && os.Rename(exe+".rollback", exe) == nil {
+		log.Fatal(execSelf(exe))
+	}
+	os.Exit(1)
+}
+
+// restartConnectAfterUpdate restarts this computer's kyeot connect service so it runs the new file too.
+func restartConnectAfterUpdate() {
+	h := realHost()
+	if !registered(h) {
+		return
+	}
+	if _, err := restartKeepingEnv(h, io.Discard); err != nil {
+		log.Printf("update: connect service restart: %v", err)
 	}
 }
 

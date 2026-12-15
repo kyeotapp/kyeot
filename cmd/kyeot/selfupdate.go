@@ -1,0 +1,433 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/store"
+)
+
+const (
+	updateStateFile = "update-state.json"
+	updateLockFile  = ".kyeot-update.lock"
+	updateWatch     = 5 * time.Minute // a new version not serving by then is given up
+	staleStaged     = time.Hour
+)
+
+// updateState is the record shared by every future version: keep field meanings while V stays 1.
+type updateState struct {
+	V          int    `json:"v"`
+	State      string `json:"state"` // installing, restarting, done, failed
+	From       string `json:"from"`
+	To         string `json:"to"`
+	FromSchema int    `json:"fromSchema"`
+	PrevSha256 string `json:"prevSha256"`
+	At         int64  `json:"at"` // unix ms when installing began
+	Attempts   int    `json:"attempts"`
+	Error      string `json:"error,omitempty"`
+	FailedTo   string `json:"failedTo,omitempty"` // a version that would not start; not offered again
+}
+
+// lockUpdate serializes kyeot update and the in-server update on one executable folder.
+func lockUpdate(dir string) (func(), error) {
+	f, err := os.OpenFile(filepath.Join(dir, updateLockFile), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := tryLock(f); err != nil {
+		f.Close()
+		if errors.Is(err, errDataBusy) {
+			return nil, errors.New(tr("다른 업데이트가 이미 돌고 있다"))
+		}
+		return nil, err
+	}
+	return func() { unlock(f); f.Close() }, nil
+}
+
+func readUpdateState(dir string) (*updateState, error) {
+	b, err := os.ReadFile(filepath.Join(dir, updateStateFile))
+	if err != nil {
+		return nil, err
+	}
+	var st updateState
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	if st.V != 1 {
+		return nil, fmt.Errorf("update state format %d", st.V)
+	}
+	return &st, nil
+}
+
+// writeUpdateState replaces the file whole: temp file, fsync, rename, folder fsync.
+func writeUpdateState(dir string, st *updateState) error {
+	st.V = 1
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return writeDurable(filepath.Join(dir, updateStateFile), b, 0o600)
+}
+
+func writeDurable(path string, b []byte, perm fs.FileMode) error {
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return syncDir(dir)
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+func fileSha256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// copyDurable copies src to dst (mode 0755) and syncs it to disk.
+func copyDurable(src, dst string) error {
+	if err := copyExecutable(src, dst); err != nil {
+		return err
+	}
+	f, err := os.Open(dst)
+	if err != nil {
+		return err
+	}
+	err = f.Sync()
+	f.Close()
+	if err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(dst))
+}
+
+// selfUpdater is the server's Updater: same release checks as kyeot update, plus the state file and restart.
+type selfUpdater struct {
+	plan      updatePlan
+	dataDir   string
+	startSha  string // the executable's sha256 when this process started
+	restartCh chan struct{}
+	once      sync.Once
+	ownerOK   func() string // non-empty: why this folder may not be updated by this account
+	foreign   func() bool   // the registered server service runs another executable
+}
+
+func newSelfUpdater(dataDir string) *selfUpdater {
+	p := updatePlan{current: version, goos: runtime.GOOS, goarch: runtime.GOARCH, base: defaultReleaseBase, keys: releasePubkeys, client: releaseClient(false)}
+	if exe, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = r
+		}
+		p.exe = exe
+	}
+	testRelease(&p) // updatetest builds only
+	u := &selfUpdater{plan: p, dataDir: dataDir, restartCh: make(chan struct{})}
+	if p.exe != "" {
+		u.startSha, _ = fileSha256(p.exe)
+	}
+	u.ownerOK = func() string { return folderSafe(filepath.Dir(p.exe)) }
+	u.foreign = func() bool {
+		h := serverHost()
+		s, ok := serviceFor(h)
+		if !ok || h.home == "" {
+			return false
+		}
+		b, err := os.ReadFile(s.file)
+		if err != nil {
+			return false
+		}
+		prog := savedProgram(h.goos, string(b))
+		return prog != "" && !sameExe(prog, p.exe)
+	}
+	return u
+}
+
+func (u *selfUpdater) Can(to string) (bool, string) {
+	p := u.plan
+	switch {
+	case p.goos != "darwin" && p.goos != "linux":
+		return false, "곁 서버는 맥과 리눅스에서만 앱으로 올릴 수 있어요"
+	case !semver.MatchString(p.current):
+		return false, "이 서버는 릴리스 판이 아니에요"
+	case p.exe == "":
+		return false, "서버 실행 파일을 찾지 못했어요"
+	case strings.Contains(p.exe, "/Cellar/"):
+		return false, "brew upgrade kyeot 로 올려 주세요"
+	}
+	if why := u.ownerOK(); why != "" {
+		return false, why
+	}
+	if now, err := fileSha256(p.exe); err != nil || now != u.startSha {
+		return false, "서버 파일이 이미 바뀌었어요. 서버를 다시 켜 주세요"
+	}
+	if st, err := readUpdateState(u.dataDir); err == nil && st.FailedTo == to {
+		return false, "이 판은 켜지지 않아 되돌렸어요"
+	}
+	if u.foreign() {
+		return false, "서비스가 다른 kyeot 를 돌리고 있어요"
+	}
+	return true, ""
+}
+
+// Install follows the reviewed order: prev copy, state file, rename, then restarting. Any failure leaves the running version in place.
+func (u *selfUpdater) Install(ctx context.Context, to string, progress func(string)) error {
+	if ok, why := u.Can(to); !ok {
+		return errors.New(why)
+	}
+	p := u.plan
+	dir := filepath.Dir(p.exe)
+	unlockUpdate, err := lockUpdate(dir)
+	if err != nil {
+		return err
+	}
+	defer unlockUpdate()
+	staged, err := stageRelease(ctx, p, strings.TrimSuffix(p.base, "/"), to, progress)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(staged)
+	progress("installing")
+	prev := filepath.Join(dir, "kyeot.prev")
+	if err := copyDurable(p.exe, prev); err != nil {
+		return fmt.Errorf("이전 판을 남기지 못해 설치하지 않았어요: %w", err)
+	}
+	prevSha, err := fileSha256(prev)
+	if err != nil || prevSha != u.startSha {
+		return errors.New("이전 판을 남기지 못해 설치하지 않았어요")
+	}
+	st := &updateState{State: "installing", From: p.current, To: to, FromSchema: store.SchemaVersion, PrevSha256: prevSha, At: time.Now().UnixMilli()}
+	if err := writeUpdateState(u.dataDir, st); err != nil {
+		return err
+	}
+	if err := os.Rename(staged, p.exe); err != nil {
+		st.State, st.Error = "failed", err.Error()
+		writeUpdateState(u.dataDir, st)
+		return err
+	}
+	if err := syncDir(dir); err != nil {
+		log.Printf("update: folder sync: %v", err)
+	}
+	st.State = "restarting"
+	return writeUpdateState(u.dataDir, st)
+}
+
+func (u *selfUpdater) Restart() { u.once.Do(func() { close(u.restartCh) }) }
+
+func (u *selfUpdater) Last() server.UpdateRecord {
+	st, err := readUpdateState(u.dataDir)
+	if err != nil || (st.State != "done" && st.State != "failed") {
+		return server.UpdateRecord{}
+	}
+	return server.UpdateRecord{State: st.State, From: st.From, To: st.To, Error: st.Error}
+}
+
+// startAction is what the server start does about an earlier update.
+type startAction struct {
+	watch   bool   // a new version is on its first try: give up after updateWatch
+	execOld string // run this executable instead (rolled back)
+}
+
+// recoverUpdate runs once per server start, inside the data lock, before the DB opens.
+func recoverUpdate(dataDir, dbPath, exe string) (startAction, error) {
+	removeStaleStaged(filepath.Dir(exe))
+	st, err := readUpdateState(dataDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return startAction{}, nil
+	}
+	if err != nil {
+		log.Printf("update state unreadable, ignored: %v", err)
+		return startAction{}, nil
+	}
+	switch st.State {
+	case "installing":
+		if sha, _ := fileSha256(exe); sha == st.PrevSha256 {
+			st.State, st.Error = "failed", "설치 중에 멈췄어요"
+			return startAction{}, writeUpdateState(dataDir, st)
+		}
+		st.State = "restarting" // the rename happened before the state change reached disk
+		fallthrough
+	case "restarting":
+		if st.Attempts == 0 {
+			st.Attempts = 1
+			return startAction{watch: true}, writeUpdateState(dataDir, st)
+		}
+		return rollBack(dataDir, dbPath, exe, st)
+	}
+	return startAction{}, nil
+}
+
+// rollBack puts the previous executable and, if the schema moved, the pre-migration DB back.
+func rollBack(dataDir, dbPath, exe string, st *updateState) (startAction, error) {
+	dir := filepath.Dir(exe)
+	prev := filepath.Join(dir, "kyeot.prev")
+	if sha, err := fileSha256(prev); err != nil || sha != st.PrevSha256 {
+		st.State, st.Error = "failed", "새 판이 켜지지 않았는데 되돌릴 파일이 없어요"
+		log.Printf("update: %s; see %s", st.Error, rollbackDoc)
+		return startAction{}, writeUpdateState(dataDir, st)
+	}
+	if ver, err := store.FileSchema(dbPath); err == nil && ver > st.FromSchema {
+		bak, err := preMigrationBackup(dbPath, st.FromSchema, time.UnixMilli(st.At))
+		if err != nil {
+			st.State, st.Error = "failed", "새 판이 켜지지 않았는데 이전 데이터를 찾지 못했어요"
+			log.Printf("update: %s: %v; see %s", st.Error, err, rollbackDoc)
+			return startAction{}, writeUpdateState(dataDir, st)
+		}
+		if err := restoreDB(dbPath, bak); err != nil {
+			return startAction{}, err
+		}
+		log.Printf("update: restored %s from %s", dbPath, bak)
+	}
+	if err := copyDurable(prev, exe+".rollback"); err != nil {
+		return startAction{}, err
+	}
+	if err := os.Rename(exe+".rollback", exe); err != nil {
+		return startAction{}, err
+	}
+	syncDir(dir)
+	st.State, st.FailedTo = "failed", st.To
+	st.Error = fmt.Sprintf("새 판이 켜지지 않아 %s 로 되돌렸어요", st.From)
+	if err := writeUpdateState(dataDir, st); err != nil {
+		return startAction{}, err
+	}
+	log.Printf("update: %s did not start, rolled back to %s", st.To, st.From)
+	return startAction{execOld: exe}, nil
+}
+
+// preMigrationBackup is the newest kyeot.db.bak-<schema>-* made after the update began.
+func preMigrationBackup(dbPath string, schema int, since time.Time) (string, error) {
+	pattern := fmt.Sprintf("%s.bak-%d-*", dbPath, schema)
+	names, err := filepath.Glob(pattern)
+	if err != nil {
+		return "", err
+	}
+	type cand struct {
+		name string
+		mod  time.Time
+	}
+	var cs []cand
+	for _, n := range names {
+		fi, err := os.Stat(n)
+		if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(since.Add(-time.Second)) {
+			continue
+		}
+		cs = append(cs, cand{n, fi.ModTime()})
+	}
+	if len(cs) == 0 {
+		return "", fmt.Errorf("no %s after %s", pattern, since.Format(time.RFC3339))
+	}
+	sort.Slice(cs, func(i, j int) bool { return cs[i].mod.After(cs[j].mod) })
+	return cs[0].name, nil
+}
+
+// restoreDB swaps the backup in like kyeot restore: the old -wal and -shm go first so SQLite does not replay them onto it.
+func restoreDB(dbPath, bak string) error {
+	for _, f := range []string{dbPath + "-wal", dbPath + "-shm"} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	tmp := dbPath + ".rollback"
+	if err := copyFileSync(bak, tmp); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dbPath); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(dbPath))
+}
+
+func copyFileSync(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// markUpdateDone records that the new version is serving. Returns true when it was an update's first start.
+func markUpdateDone(dataDir string) bool {
+	st, err := readUpdateState(dataDir)
+	if err != nil || st.State != "restarting" {
+		return false
+	}
+	st.State, st.Error = "done", ""
+	if err := writeUpdateState(dataDir, st); err != nil {
+		log.Printf("update: could not record done: %v", err)
+	}
+	log.Printf("update: now serving %s (was %s)", st.To, st.From)
+	return true
+}
+
+// removeStaleStaged drops half-downloaded files an interrupted update left.
+func removeStaleStaged(dir string) {
+	names, _ := filepath.Glob(filepath.Join(dir, ".kyeot.new.*"))
+	for _, n := range names {
+		if fi, err := os.Stat(n); err == nil && time.Since(fi.ModTime()) > staleStaged {
+			os.Remove(n)
+		}
+	}
+}
