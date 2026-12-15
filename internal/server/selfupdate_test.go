@@ -167,12 +167,18 @@ func TestSelfUpdateFailure(t *testing.T) {
 	default:
 	}
 	f.fail = nil
+	if _, st := updateCall(t, srv, "GET", "/api/server/update", testOwner, ""); st["canUpdate"] != false || st["retryAt"] == nil || st["reason"] != "1분 뒤 다시 할 수 있어요" {
+		t.Fatalf("the status must say the retry waits, as the POST does: %v", st)
+	}
 	if code, _ := updateCall(t, srv, "POST", "/api/server/update", testOwner, `{"version":"0.1.15"}`); code != http.StatusTooManyRequests {
 		t.Fatalf("retry at once: %d", code) // each try downloads the release again
 	}
 	srv.upd.mu.Lock()
 	srv.upd.failed = time.Now().Add(-checkEvery)
 	srv.upd.mu.Unlock()
+	if _, st := updateCall(t, srv, "GET", "/api/server/update", testOwner, ""); st["canUpdate"] != true {
+		t.Fatalf("after a minute the status offers the update again: %v", st)
+	}
 	if code, _ := updateCall(t, srv, "POST", "/api/server/update", testOwner, `{"version":"0.1.15"}`); code != http.StatusAccepted {
 		t.Fatalf("retry after a minute: %d", code)
 	}

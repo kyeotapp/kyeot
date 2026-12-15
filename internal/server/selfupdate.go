@@ -66,9 +66,14 @@ func (s *Server) updateStatus() map[string]any {
 	r := s.updateRecord()
 	latest := s.latestVersion()
 	ok, reason := false, "이 서버는 앱에서 올릴 수 없어요"
+	var retryAt *int64
 	if s.opts.Updater != nil {
 		if r.State == "downloading" || r.State == "verifying" || r.State == "installing" || r.State == "restarting" {
 			ok, reason = false, "" // the file on disk is already changing
+		} else if wait := s.retryWait(); wait > 0 {
+			ok, reason = false, "1분 뒤 다시 할 수 있어요"
+			out0 := time.Now().Add(wait).UnixMilli()
+			retryAt = &out0
 		} else if latest == "" || !versionLess(s.opts.Version, latest) {
 			ok, reason = false, "이미 최신이에요"
 		} else {
@@ -90,6 +95,9 @@ func (s *Server) updateStatus() map[string]any {
 	}
 	if !ok && reason != "" {
 		out["reason"] = reason
+	}
+	if retryAt != nil {
+		out["retryAt"] = *retryAt
 	}
 	return out
 }
@@ -129,9 +137,9 @@ func (s *Server) selfUpdateRoutes() {
 			s.upd.mu.Unlock()
 			return reject(http.StatusConflict, "update already running")
 		}
-		if time.Since(s.upd.failed) < checkEvery { // each try downloads the whole release again
+		if time.Since(s.upd.failed) < checkEvery { // each try downloads the whole release again; GET says so too (retryAt)
 			s.upd.mu.Unlock()
-			return reject(http.StatusTooManyRequests, "잠시 뒤 다시 해 주세요")
+			return reject(http.StatusTooManyRequests, "1분 뒤 다시 할 수 있어요")
 		}
 		s.upd.running = true
 		s.upd.now = UpdateRecord{State: "downloading", From: s.opts.Version, To: latest}
@@ -197,4 +205,17 @@ func versionLess(a, b string) bool {
 		}
 	}
 	return false
+}
+
+// retryWait is how long a failed update must wait before the next try, or 0.
+func (s *Server) retryWait() time.Duration {
+	s.upd.mu.Lock()
+	defer s.upd.mu.Unlock()
+	if s.upd.failed.IsZero() {
+		return 0
+	}
+	if w := checkEvery - time.Since(s.upd.failed); w > 0 {
+		return w
+	}
+	return 0
 }
