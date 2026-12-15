@@ -82,6 +82,9 @@ func TestHandOverOwner(t *testing.T) {
 	if len(plan.Others) != 2 || plan.Others[0].Name != "Bob" || !plan.Others[0].Admin || plan.Others[1].Rooms != 1 || plan.Mine.Agents != 1 || plan.Mine.Rooms != 1 || !plan.CanHandOver {
 		t.Fatalf("plan: %+v", plan)
 	}
+	if host, _ := os.Hostname(); plan.Host != host { // the owner who runs the computer sees its name
+		t.Fatalf("plan host %q, want %q", plan.Host, host)
+	}
 	// A non-owner can't see, hand over, or close
 	if s := h.APIAs(otherTok, "GET", "/api/owner/leave", nil, nil); s != http.StatusForbidden {
 		t.Fatalf("admin plan: %d", s)
@@ -132,7 +135,7 @@ func TestHandOverOwner(t *testing.T) {
 		OwnerID, Role, HandoverFrom, Host string
 	}
 	h.APIAs(heirTok, "GET", "/api/me", nil, &me)
-	if me.Role != "owner" || me.HandoverFrom == "" || me.Host == "" {
+	if me.Role != "owner" || me.HandoverFrom == "" || me.Host != "" { // no server name yet: the computer name is not sent
 		t.Fatalf("heir me: %+v", me)
 	}
 	h.APIAs(heirTok, "POST", "/api/me/handover-seen", nil, nil)

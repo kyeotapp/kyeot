@@ -111,7 +111,10 @@ func (s *Server) memberRoutes() {
 			me["suggestedName"] = suggestedServerName() // GET only, not in PATCH /api/me
 		}
 		if from, ok := s.store.HandoverNotice(owner); ok {
-			me["handoverFrom"], me["host"] = from, hostName()
+			me["handoverFrom"] = from
+			if h := s.hostFor(owner); h != "" {
+				me["host"] = h
+			}
 		}
 		writeJSON(w, http.StatusOK, me)
 		return nil

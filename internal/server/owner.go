@@ -58,6 +58,14 @@ func (s *Server) newOwnerToken() (token string, restore func(), err error) {
 // defaultOwnerName is the owner's name until they set one; the computer name is never used, it may hold a real name.
 const defaultOwnerName = "소유자"
 
+// hostFor names the server computer for this person: its real name only to the owner who runs it, else the server name (may be empty).
+func (s *Server) hostFor(owner string) string {
+	if s.role(owner) == "owner" && !s.store.HandedOver() {
+		return hostName()
+	}
+	return s.store.ServerName()
+}
+
 func hostName() string {
 	h, _ := os.Hostname()
 	return h
@@ -83,7 +91,7 @@ func (s *Server) ownerRoutes() {
 			return err
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"others": others, "mine": s.store.Mine(owner), "host": hostName(),
+			"others": others, "mine": s.store.Mine(owner), "host": s.hostFor(owner),
 			"canHandOver": s.opts.OwnerTokenFile != "", // a token given by environment variable cannot be changed by the server
 		})
 		return nil

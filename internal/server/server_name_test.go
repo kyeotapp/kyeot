@@ -117,6 +117,16 @@ func TestServerNameAfterHandover(t *testing.T) {
 	if s := h.APIAs(heirTok, "PUT", "/api/server/name", map[string]string{"name": "Alice server"}, nil); s != http.StatusNoContent && s != http.StatusOK {
 		t.Fatalf("heir rename: %d", s)
 	}
+	var me struct{ HandoverFrom, Host string }
+	h.APIAs(heirTok, "GET", "/api/me", nil, &me)
+	if me.HandoverFrom == "" || me.Host != "Alice server" {
+		t.Fatalf("heir sees the server name, not the computer name: %+v", me)
+	}
+	var plan struct{ Host string }
+	h.APIAs(heirTok, "GET", "/api/owner/leave", nil, &plan)
+	if plan.Host != "Alice server" {
+		t.Fatalf("leave plan host: %+v", plan)
+	}
 }
 
 // An older default stored this computer's name as the owner's name; it becomes "소유자" on start. A name the owner chose stays.
