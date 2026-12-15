@@ -214,20 +214,46 @@ func newSelfUpdater(dataDir string) *selfUpdater {
 		u.startSha, _ = fileSha256(p.exe)
 	}
 	u.ownerOK = func() string { return folderSafe(filepath.Dir(p.exe)) }
-	u.foreign = func() bool {
-		h := serverHost()
-		s, ok := serviceFor(h)
-		if !ok || h.home == "" {
-			return false
-		}
-		b, err := os.ReadFile(s.file)
-		if err != nil {
-			return false
-		}
-		prog := savedProgram(h.goos, string(b))
-		return prog != "" && !sameExe(prog, p.exe)
-	}
+	u.foreign = func() bool { return foreignService(serverHost(), p.exe, os.Getenv, selfCgroup) }
 	return u
+}
+
+// foreignService: the registered server service runs another program, and this process is not the one it started.
+func foreignService(h host, exe string, getenv func(string) string, cgroup func() string) bool {
+	s, ok := serviceFor(h)
+	if !ok || h.home == "" {
+		return false
+	}
+	b, err := os.ReadFile(s.file)
+	if err != nil {
+		return false
+	}
+	prog := savedProgram(h.goos, string(b))
+	if prog == "" || sameExe(prog, exe) {
+		return false
+	}
+	return !startedByService(h, getenv, cgroup)
+}
+
+// startedByService: launchd or systemd started this process, directly or through a wrapper that execs kyeot.
+func startedByService(h host, getenv func(string) string, cgroup func() string) bool {
+	sp := h.sp()
+	switch h.goos {
+	case "darwin":
+		return getenv("XPC_SERVICE_NAME") == sp.label
+	case "linux":
+		for _, line := range strings.Split(cgroup(), "\n") {
+			if strings.HasSuffix(strings.TrimSpace(line), "/"+sp.unit+".service") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func selfCgroup() string {
+	b, _ := os.ReadFile("/proc/self/cgroup")
+	return string(b)
 }
 
 func (u *selfUpdater) Can(to string) (bool, string) {

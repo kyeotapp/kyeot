@@ -423,3 +423,50 @@ func TestMarkUpdateDoneReportsWriteFailure(t *testing.T) {
 		t.Fatalf("first %v err %v", first, err)
 	}
 }
+
+// A wrapper script in the service file (the dev mac's run-server.sh) is fine when this process is the one the service started.
+func TestForeignServiceWrapper(t *testing.T) {
+	wrap := map[string]string{
+		"darwin": "<plist><dict><key>ProgramArguments</key>\n\t<array>\n\t\t<string>/bin/sh</string>\n\t\t<string>/srv/kyeot/run-server.sh</string>\n\t</array></dict></plist>\n",
+		"linux":  "[Service]\nExecStart=/bin/sh /srv/kyeot/run-server.sh\n",
+	}
+	ours := map[string][2]string{ // env XPC_SERVICE_NAME, cgroup
+		"darwin": {"app.kyeot.server", ""},
+		"linux":  {"", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/kyeot-server.service\n"},
+	}
+	for _, goos := range []string{"darwin", "linux"} {
+		for _, c := range []struct {
+			name, xpc, cgroup string
+			want              bool
+		}{
+			{"started by the service", ours[goos][0], ours[goos][1], false},
+			{"started by hand", "", "0::/user.slice/user-1000.slice/session-3.scope\n", true},
+			{"another service", "app.kyeot.connect", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/kyeot-connect.service\n", true},
+		} {
+			t.Run(goos+" "+c.name, func(t *testing.T) {
+				h, _ := serverFakeHost(t, goos)
+				s, _ := serviceFor(h)
+				os.MkdirAll(filepath.Dir(s.file), 0o755)
+				os.WriteFile(s.file, []byte(wrap[goos]), 0o644)
+				env := func(k string) string {
+					if k == "XPC_SERVICE_NAME" {
+						return c.xpc
+					}
+					return ""
+				}
+				if got := foreignService(h, h.exe, env, func() string { return c.cgroup }); got != c.want {
+					t.Errorf("foreign = %v, want %v", got, c.want)
+				}
+			})
+		}
+		t.Run(goos+" service runs this file", func(t *testing.T) {
+			h, _ := serverFakeHost(t, goos)
+			s, _ := serviceFor(h)
+			os.MkdirAll(filepath.Dir(s.file), 0o755)
+			os.WriteFile(s.file, []byte(s.content), 0o644)
+			if foreignService(h, h.exe, func(string) string { return "" }, func() string { return "" }) {
+				t.Error("a service running this executable is not foreign")
+			}
+		})
+	}
+}
