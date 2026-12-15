@@ -144,11 +144,17 @@ func New(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	if demoted, err := st.Reclaim(opts.OwnerToken, cmp.Or(hostName(), "소유자")); err != nil {
+	if demoted, err := st.Reclaim(opts.OwnerToken, defaultOwnerName); err != nil {
 		st.Close()
 		return nil, err
 	} else if demoted != "" {
 		log.Printf("owner token changed after a handover, so a new owner account was created on this computer. %.8s became an admin", demoted)
+	}
+	if h, host := hostName(), st.HostOwner(); h != "" && host != "" && st.OwnerName(host) == h { // an older default showed this computer's name to everyone
+		if err := st.RenameOwner(host, defaultOwnerName); err != nil {
+			st.Close()
+			return nil, err
+		}
 	}
 	if err := st.PruneIdem(time.Now().Add(-idemKeep).Unix(), true); err != nil { // claims the previous process left unfinished
 		st.Close()

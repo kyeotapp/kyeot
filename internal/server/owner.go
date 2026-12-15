@@ -55,6 +55,9 @@ func (s *Server) newOwnerToken() (token string, restore func(), err error) {
 	}, nil
 }
 
+// defaultOwnerName is the owner's name until they set one; the computer name is never used, it may hold a real name.
+const defaultOwnerName = "소유자"
+
 func hostName() string {
 	h, _ := os.Hostname()
 	return h

@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"io"
+	"os"
+	"path/filepath"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/store"
 )
 
 type meName struct {
@@ -113,5 +116,32 @@ func TestServerNameAfterHandover(t *testing.T) {
 	}
 	if s := h.APIAs(heirTok, "PUT", "/api/server/name", map[string]string{"name": "Alice server"}, nil); s != http.StatusNoContent && s != http.StatusOK {
 		t.Fatalf("heir rename: %d", s)
+	}
+}
+
+// An older default stored this computer's name as the owner's name; it becomes "소유자" on start. A name the owner chose stays.
+func TestOwnerNameNotComputerName(t *testing.T) {
+	host, _ := os.Hostname()
+	if host == "" {
+		t.Skip("no hostname")
+	}
+	for _, c := range []struct{ stored, want string }{{host, "소유자"}, {"준모", "준모"}} {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "kyeot.db")
+		st, err := store.Open(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.RenameOwner(st.HostOwner(), c.stored); err != nil {
+			t.Fatal(err)
+		}
+		st.Close()
+		h := decktest.NewWith(t, func(o *server.Options) { o.DBPath = dbPath })
+		var me struct{ Name string }
+		h.API("GET", "/api/me", nil, &me)
+		if me.Name != c.want {
+			t.Errorf("stored %q: name %q, want %q", c.stored, me.Name, c.want)
+		}
+		h.Close()
 	}
 }
