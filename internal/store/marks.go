@@ -3,6 +3,8 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
+	"slices"
 )
 
 // A list mark moves one row of a bundle between sibling lists, or drops it, without the agent.
@@ -129,29 +131,30 @@ func ApplyMarks(value json.RawMessage, marks []Mark) json.RawMessage {
 func applyMark(v any, m Mark) any {
 	switch x := v.(type) {
 	case map[string]any:
-		var found any
-		for _, name := range m.Among {
-			list, ok := x[name].([]any)
-			if !ok {
-				continue
+		if _, ok := x[m.To].([]any); m.To == "" || ok || x[m.To] == nil {
+			var found []any
+			out := m.Among
+			if m.To != "" {
+				out = append(slices.Clone(m.Among), m.To) // a copy already in to moves to the front, not doubled
 			}
-			keep := make([]any, 0, len(list))
-			for _, row := range list {
-				if RowKey(row) == m.Key {
-					if found == nil {
-						found = row
-					}
+			for _, name := range out {
+				list, ok := x[name].([]any)
+				if !ok {
 					continue
 				}
-				keep = append(keep, row)
+				keep := make([]any, 0, len(list))
+				for _, row := range list {
+					if RowKey(row) != m.Key {
+						keep = append(keep, row)
+					} else if !slices.ContainsFunc(found, func(f any) bool { return reflect.DeepEqual(f, row) }) {
+						found = append(found, row)
+					}
+				}
+				x[name] = keep
 			}
-			x[name] = keep
-		}
-		if found != nil && m.To != "" {
-			if list, ok := x[m.To].([]any); ok {
-				x[m.To] = append([]any{found}, list...)
-			} else if x[m.To] == nil {
-				x[m.To] = []any{found}
+			if len(found) > 0 && m.To != "" {
+				list, _ := x[m.To].([]any)
+				x[m.To] = append(found, list...)
 			}
 		}
 		for k, child := range x {

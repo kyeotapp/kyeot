@@ -50,6 +50,13 @@ func TestApplyMarks(t *testing.T) {
 	if got := ApplyMarks(json.RawMessage(readingBundle), []Mark{{Key: "nothing", To: "read", Among: []string{"saved"}}}); len(got) == 0 {
 		t.Fatal("a mark for a missing row changes nothing")
 	}
+	same := `{"saved":[{"title":"T","subtitle":"1"},{"title":"T","subtitle":"2"}],"read":[{"title":"T","subtitle":"1"}]}`
+	if got := string(ApplyMarks(json.RawMessage(same), []Mark{{Key: "title:T", To: "read", Among: []string{"saved"}}})); got != `{"read":[{"subtitle":"1","title":"T"},{"subtitle":"2","title":"T"}],"saved":[]}` {
+		t.Fatalf("rows sharing a key all move, a copy already in to is not doubled: %s", got)
+	}
+	if got := string(ApplyMarks(json.RawMessage(`{"saved":[{"title":"T"}],"read":"x"}`), []Mark{{Key: "title:T", To: "read", Among: []string{"saved"}}})); got != `{"read":"x","saved":[{"title":"T"}]}` {
+		t.Fatalf("to that is not a list leaves the row where it is: %s", got)
+	}
 	if got := string(ApplyMarks(json.RawMessage(`not json`), []Mark{read})); got != "not json" {
 		t.Fatalf("bad json comes back unchanged: %s", got)
 	}

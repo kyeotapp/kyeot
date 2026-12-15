@@ -205,11 +205,18 @@ func (s *Store) SetDataWarnings(agentID, name string, warnings []protocol.DataWa
 }
 
 func (s *Store) RemoveData(agentID, name string) error {
-	if _, err := s.db.Exec(`DELETE FROM list_marks WHERE agent_id = ? AND bundle = ?`, agentID, name); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
-	return err
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM list_marks WHERE agent_id = ? AND bundle = ?`, agentID, name); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Data returns all of the agent's bundles with the owner's list marks laid over; an empty map if none.
