@@ -147,6 +147,12 @@ type ClientMessage struct {
 	Join *JoinRequest `json:"join,omitempty"`
 	// for room.report: sent only to the person who handles it
 	RoomReport *RoomReport `json:"roomReport,omitempty"`
+	// for server: the owner renamed the server (empty name: removed). Sent to every screen, never to agents
+	Server *ServerInfo `json:"server,omitempty"`
+}
+
+type ServerInfo struct {
+	Name string `json:"name"`
 }
 
 // JoinRequest is a request from someone without an account to join with a non-admin's room code. The admin approves it.

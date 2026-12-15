@@ -424,6 +424,7 @@ func (s *Server) routes() {
 	s.roomSafetyRoutes()
 	s.roomRoutes()
 	s.memberRoutes()
+	s.serverNameRoutes()
 	s.listRoutes()
 
 	m := s.mux

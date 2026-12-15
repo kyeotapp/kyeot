@@ -105,6 +105,11 @@ func (s *Server) memberRoutes() {
 	// canInvite: owner and admins invite people. role: owner, admin, empty
 	m.HandleFunc("GET /api/me", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		me := s.me(owner)
+		if n := s.store.ServerName(); n != "" {
+			me["serverName"] = n
+		} else if s.role(owner) == "owner" && !s.store.HandedOver() {
+			me["suggestedName"] = suggestedServerName() // GET only, not in PATCH /api/me
+		}
 		if from, ok := s.store.HandoverNotice(owner); ok {
 			me["handoverFrom"], me["host"] = from, hostName()
 		}
