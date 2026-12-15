@@ -435,7 +435,7 @@ func TestForeignServiceWrapper(t *testing.T) {
 	}
 	ours := map[string][2]string{ // env XPC_SERVICE_NAME, cgroup
 		"darwin": {"app.kyeot.server", ""},
-		"linux":  {"", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/kyeot-server.service\n"},
+		"linux":  {"", "0::/user.slice/user-1000.slice/app.slice/kyeot-server.service\n"},
 	}
 	for _, goos := range []string{"darwin", "linux"} {
 		for _, c := range []struct {
@@ -444,7 +444,7 @@ func TestForeignServiceWrapper(t *testing.T) {
 		}{
 			{"started by the service", ours[goos][0], ours[goos][1], false},
 			{"started by hand", "", "0::/user.slice/user-1000.slice/session-3.scope\n", true},
-			{"another service", "app.kyeot.connect", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/kyeot-connect.service\n", true},
+			{"another service", "app.kyeot.connect", "0::/user.slice/user-1000.slice/app.slice/kyeot-connect.service\n", true},
 		} {
 			t.Run(goos+" "+c.name, func(t *testing.T) {
 				h, _ := serverFakeHost(t, goos)
