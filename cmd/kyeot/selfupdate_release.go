@@ -12,3 +12,5 @@ func testLatestURL() string { return "" }
 func testNotesURL() string { return "" }
 
 func testLatestClient() *http.Client { return nil }
+
+func testDieAfterOpen(string) {}

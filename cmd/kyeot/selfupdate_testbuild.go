@@ -4,9 +4,16 @@ package main
 
 import (
 	"crypto/tls"
+	"database/sql"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strings"
+	"time"
+
+	"github.com/kyeotapp/kyeot/internal/store"
+	_ "modernc.org/sqlite"
 )
 
 // testRelease lets the updatetest build fetch a local fake release signed with a test key.
@@ -34,4 +41,31 @@ func testLatestClient() *http.Client {
 		return nil
 	}
 	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+}
+
+// The test build never shares the real service's name, so a test cannot stop the server on the same computer.
+func init() {
+	serverSpec.label, serverSpec.unit, serverSpec.logName = "app.kyeot.updatetest", "kyeot-updatetest", "kyeot-updatetest.log"
+	serverSpec.env = append(serverSpec.env, "KYEOT_UPDATETEST_BASE", "KYEOT_UPDATETEST_PUBKEY", "KYEOT_UPDATETEST_INSECURE", "KYEOT_UPDATETEST_LATEST", "KYEOT_UPDATETEST_NOTES", "KYEOT_UPDATETEST_DIE_VERSION", "KYEOT_SENSORS", "KYEOT_OWNER_TOKEN")
+}
+
+// testDieAfterOpen plays a release whose migration ran and which then crashed before serving:
+// it bumps the schema after the same backup Store.Open makes, then exits.
+func testDieAfterOpen(dbPath string) {
+	if os.Getenv("KYEOT_UPDATETEST_DIE_VERSION") != version {
+		return
+	}
+	stamp := time.Now().UTC().Format("20060102-150405")
+	if _, err := store.Snapshot(dbPath, fmt.Sprintf("%s.bak-%d-%s", dbPath, store.SchemaVersion, stamp)); err != nil {
+		log.Fatalf("updatetest: backup: %v", err)
+	}
+	db, err := sql.Open("sqlite", "file:"+dbPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", store.SchemaVersion+1)); err != nil {
+		log.Fatal(err)
+	}
+	db.Close()
+	log.Fatalf("updatetest: %s dies after its migration", version)
 }

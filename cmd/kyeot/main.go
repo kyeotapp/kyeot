@@ -273,6 +273,7 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
+	testDieAfterOpen(dbPath)
 	if markUpdateDone(dataDir) {
 		if watch != nil {
 			watch.Stop()
