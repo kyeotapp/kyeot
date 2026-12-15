@@ -55,3 +55,5 @@ jobs:
           for i in $(seq 1 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
           XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-system-running || true
       - run: sh scripts/updatetest/run.sh a b c d
+      - if: failure()
+        run: journalctl --user -u kyeot-updatetest --no-pager | tail -100 || true

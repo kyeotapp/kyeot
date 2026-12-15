@@ -279,7 +279,10 @@ func main() {
 	}()
 	testDieAfterOpen(dbPath)
 	stopWatch()
-	if markUpdateDone(dataDir) {
+	if first, err := markUpdateDone(dataDir); err != nil {
+		log.Printf("update: could not record that %s is serving: %v; exiting so the next start rolls back", version, err)
+		os.Exit(1)
+	} else if first {
 		go restartConnectAfterUpdate()
 	}
 	hermesDone := make(chan struct{})

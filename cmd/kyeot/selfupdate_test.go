@@ -173,8 +173,8 @@ func TestRecoverFirstTryThenDone(t *testing.T) {
 	if st, _ := readUpdateState(f.data); st.Attempts != 1 {
 		t.Fatalf("attempts %d", st.Attempts)
 	}
-	if !markUpdateDone(f.data) {
-		t.Fatal("done not recorded")
+	if first, err := markUpdateDone(f.data); !first || err != nil {
+		t.Fatalf("done not recorded: %v", err)
 	}
 	u := &selfUpdater{dataDir: f.data}
 	if last := u.Last(); last.State != "done" || last.To != "0.2.0" {
@@ -321,7 +321,7 @@ func TestGiveUpNew(t *testing.T) {
 	if st.State != "failed" || st.FailedTo != "0.2.0" {
 		t.Fatalf("state %+v", st)
 	}
-	if markUpdateDone(f.data) {
+	if first, _ := markUpdateDone(f.data); first {
 		t.Fatal("the old version recorded done")
 	}
 }
@@ -395,18 +395,31 @@ func TestWatchUpdate(t *testing.T) {
 	}
 }
 
-// A restarting state far older than the watch was a version that served but could not record done: keep it, do not roll back.
-func TestRecoverStaleRestartIsDone(t *testing.T) {
+// A hand-started server whose new version died is started again much later: it still rolls back.
+// Time alone cannot tell a version that served from one that never did.
+func TestRecoverLateManualStartRollsBack(t *testing.T) {
 	f := newRecoverFixture(t)
-	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", FromSchema: store.SchemaVersion - 1, PrevSha256: f.prevSha, At: time.Now().Add(-2 * staleRestart).UnixMilli(), Attempts: 1})
+	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", FromSchema: store.SchemaVersion, PrevSha256: f.prevSha, At: time.Now().Add(-20 * time.Minute).UnixMilli(), Attempts: 1})
 	act, err := recoverUpdate(f.data, f.db, f.exe)
-	if err != nil || act.execOld != "" || act.watch {
+	if err != nil || act.execOld != f.exe {
 		t.Fatalf("%+v %v", act, err)
 	}
-	if b, _ := os.ReadFile(f.exe); string(b) != "new" {
-		t.Fatal("rolled back a version that served")
+	if b, _ := os.ReadFile(f.exe); string(b) != "old" {
+		t.Fatal("a version that never served was kept")
 	}
-	if st, _ := readUpdateState(f.data); st.State != "done" {
+	if st, _ := readUpdateState(f.data); st.State != "failed" || st.FailedTo != "0.2.0" {
 		t.Fatalf("state %+v", st)
+	}
+}
+
+// When done cannot be written the caller hears it (and exits), instead of leaving restarting for a later rollback.
+func TestMarkUpdateDoneReportsWriteFailure(t *testing.T) {
+	f := newRecoverFixture(t)
+	writeUpdateState(f.data, &updateState{State: "restarting", From: "0.1.5", To: "0.2.0", PrevSha256: f.prevSha, At: time.Now().UnixMilli(), Attempts: 1})
+	os.Chmod(f.data, 0o500)
+	t.Cleanup(func() { os.Chmod(f.data, 0o755) })
+	first, err := markUpdateDone(f.data)
+	if !first || err == nil {
+		t.Fatalf("first %v err %v", first, err)
 	}
 }

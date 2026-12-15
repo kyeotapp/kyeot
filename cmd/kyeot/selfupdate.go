@@ -26,7 +26,6 @@ const (
 	updateStateFile = "update-state.json"
 	updateLockFile  = ".kyeot-update.lock"
 	updateWatch     = 5 * time.Minute // a new version not serving by then is given up
-	staleRestart    = 3 * updateWatch // a restarting state older than this was a version that served
 	staleStaged     = time.Hour
 )
 
@@ -135,7 +134,8 @@ var (
 	shaCache = map[string]shaSeen{}
 )
 
-// cachedSha256 skips re-reading a file whose size, change time, and inode are unchanged (the status is polled every 2s).
+// cachedSha256 skips re-reading a file whose size, modification time, and inode are unchanged (the status is polled every 2s).
+// Only the folder owner can rewrite it in place with the same size and time.
 func cachedSha256(path string) (string, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -197,6 +197,7 @@ type selfUpdater struct {
 	once      sync.Once
 	ownerOK   func() string // non-empty: why this folder may not be updated by this account
 	foreign   func() bool   // the registered server service runs another executable
+	held      func()        // the update lock after a good install; kept reachable so no finalizer closes it before exec
 }
 
 func newSelfUpdater(dataDir string) *selfUpdater {
@@ -304,6 +305,7 @@ func (u *selfUpdater) Install(ctx context.Context, to string, progress func(stri
 		return err
 	}
 	installed = true
+	u.held = unlockUpdate
 	return nil
 }
 
@@ -343,12 +345,6 @@ func recoverUpdate(dataDir, dbPath, exe string) (startAction, error) {
 		st.State = "restarting" // the rename happened before the state change reached disk
 		fallthrough
 	case "restarting":
-		if since := time.Since(time.UnixMilli(st.At)); st.Attempts > 0 && since > staleRestart {
-			// served long ago but could not record done: rolling back now would drop everything written since
-			st.State, st.Error = "done", ""
-			log.Printf("update: %s has been running for %s without a done record; treating it as done", st.To, since.Round(time.Minute))
-			return startAction{}, writeUpdateState(dataDir, st)
-		}
 		if st.Attempts == 0 {
 			st.Attempts = 1
 			return startAction{watch: true}, writeUpdateState(dataDir, st)
@@ -465,11 +461,12 @@ func copyFileSync(src, dst string) error {
 	return out.Close()
 }
 
-// markUpdateDone records that the new version is serving. Returns true when it was an update's first start.
-func markUpdateDone(dataDir string) bool {
-	st, err := readUpdateState(dataDir)
-	if err != nil || st.State != "restarting" {
-		return false
+// markUpdateDone records that the new version is serving. first is true on an update's first start.
+// If done cannot be written the caller must exit: a later start would otherwise roll back a version that served.
+func markUpdateDone(dataDir string) (first bool, err error) {
+	st, rerr := readUpdateState(dataDir)
+	if rerr != nil || st.State != "restarting" {
+		return false, nil
 	}
 	st.State, st.Error = "done", ""
 	var err2 error
@@ -480,10 +477,10 @@ func markUpdateDone(dataDir string) bool {
 		time.Sleep(time.Second)
 	}
 	if err2 != nil {
-		log.Printf("update: could not record done (a restart within %s would roll back): %v", staleRestart, err2)
+		return true, err2
 	}
 	log.Printf("update: now serving %s (was %s)", st.To, st.From)
-	return true
+	return true, nil
 }
 
 // removeStaleStaged drops half-downloaded files an interrupted update left.
