@@ -97,6 +97,16 @@ CREATE TABLE IF NOT EXISTS ui_data (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (agent_id, name)
 );
+CREATE TABLE IF NOT EXISTS list_marks (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  key TEXT NOT NULL,
+  target TEXT NOT NULL,
+  among TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, bundle, key)
+);
 CREATE TABLE IF NOT EXISTS owner_tokens (
   token_hash TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES owners(id),

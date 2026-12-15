@@ -612,3 +612,58 @@ func TestPutScreenPlace(t *testing.T) {
 		t.Fatalf("an unknown place is rejected: %d", s)
 	}
 }
+
+func TestOwnerMarksRow(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	agent := h.StartFakeAgent(a.Token)
+	row := map[string]any{"title": "A", "link": map[string]any{"title": "A", "sheet": []any{map[string]any{"type": "link", "url": "https://a.example"}}}}
+	putData(t, agent, agent.Acks, "reading", map[string]any{"saved": []any{row}, "read": []any{}})
+	marks := "/api/agents/" + a.Agent.ID + "/ui/data/reading/marks"
+	where := func() (saved, read int) {
+		var ui uiState
+		h.API("GET", "/api/agents/"+a.Agent.ID+"/ui", nil, &ui)
+		var v struct{ Saved, Read []any }
+		json.Unmarshal(ui.Data["reading"].Value, &v)
+		return len(v.Saved), len(v.Read)
+	}
+	for _, c := range []struct {
+		body any
+		want int
+	}{
+		{map[string]any{"key": "", "to": "read", "among": []string{"saved"}}, http.StatusBadRequest},
+		{map[string]any{"key": "https://a.example", "to": "read"}, http.StatusBadRequest},
+		{map[string]any{"key": "https://a.example", "to": "read", "among": []string{""}}, http.StatusBadRequest},
+		{map[string]any{"key": strings.Repeat("x", 2049), "to": "read", "among": []string{"saved"}}, http.StatusBadRequest},
+	} {
+		if s := h.API("PUT", marks, c.body, nil); s != c.want {
+			t.Fatalf("%v: %d, want %d", c.body, s, c.want)
+		}
+	}
+	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/none/marks", map[string]any{"key": "k", "to": "read", "among": []string{"saved"}}, nil); s != http.StatusNotFound {
+		t.Fatalf("missing bundle %d", s)
+	}
+	if s := h.APIAs(a.Token, "PUT", marks, map[string]any{"key": "https://a.example", "to": "read", "among": []string{"saved", "read"}}, nil); s != http.StatusUnauthorized {
+		t.Fatalf("an agent token cannot mark: %d", s)
+	}
+	if s := h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": "read", "among": []string{"saved", "read"}}, nil); s != http.StatusNoContent {
+		t.Fatalf("mark %d", s)
+	}
+	if s, r := where(); s != 0 || r != 1 {
+		t.Fatalf("read: saved %d read %d", s, r)
+	}
+	putData(t, agent, agent.Acks, "reading", map[string]any{"saved": []any{row}, "read": []any{}})
+	if s, r := where(); s != 0 || r != 1 {
+		t.Fatalf("the agent's put keeps the mark: saved %d read %d", s, r)
+	}
+	if s := h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": nil}, nil); s != http.StatusNoContent {
+		t.Fatalf("clear %d", s)
+	}
+	if s, r := where(); s != 1 || r != 0 {
+		t.Fatalf("cleared: saved %d read %d", s, r)
+	}
+	h.API("PUT", marks, map[string]any{"key": "https://a.example", "to": "", "among": []string{"saved", "read"}}, nil)
+	if s, r := where(); s != 0 || r != 0 {
+		t.Fatalf("dropped: saved %d read %d", s, r)
+	}
+}

@@ -856,3 +856,40 @@ func specSummary(raw json.RawMessage) string {
 	}
 	return fmt.Sprintf("%q · %d blocks: %s", spec.Title, len(spec.Blocks), strings.Join(kinds, ", "))
 }
+
+// SetMark moves one row of a bundle between sibling lists, or drops it, for the owner; to nil forgets the mark.
+func (h *hub) SetMark(ownerID, agentID, name, key string, to *string, among []string) error {
+	switch {
+	case !uicatalog.ValidBundleName(name):
+		return reject(http.StatusBadRequest, "묶음 이름은 소문자, 숫자, - 로 32자 이하")
+	case key == "" || len(key) > 2048:
+		return reject(http.StatusBadRequest, "key 는 1~2048자")
+	}
+	if to != nil {
+		if len(among) == 0 || len(among) > 8 {
+			return reject(http.StatusBadRequest, "among 은 목록 이름 1~8개")
+		}
+		if len(*to) > 64 || slices.ContainsFunc(among, func(l string) bool { return l == "" || len(l) > 64 }) {
+			return reject(http.StatusBadRequest, "목록 이름은 1~64자")
+		}
+	}
+	return h.ownedUI(ownerID, agentID, func() error {
+		have, err := h.store.Data(agentID)
+		if err != nil {
+			return err
+		}
+		if _, ok := have[name]; !ok {
+			return reject(http.StatusNotFound, "없는 묶음 "+name)
+		}
+		if to == nil {
+			err = h.store.ClearMark(agentID, name, key)
+		} else {
+			err = h.store.SetMark(ownerID, agentID, name, store.Mark{Key: key, To: *to, Among: among})
+		}
+		if err != nil {
+			return err
+		}
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+		return nil
+	})
+}

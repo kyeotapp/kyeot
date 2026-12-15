@@ -205,12 +205,19 @@ func (s *Store) SetDataWarnings(agentID, name string, warnings []protocol.DataWa
 }
 
 func (s *Store) RemoveData(agentID, name string) error {
+	if _, err := s.db.Exec(`DELETE FROM list_marks WHERE agent_id = ? AND bundle = ?`, agentID, name); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`DELETE FROM ui_data WHERE agent_id = ? AND name = ?`, agentID, name)
 	return err
 }
 
-// Data returns all of the agent's bundles; an empty map if none.
+// Data returns all of the agent's bundles with the owner's list marks laid over; an empty map if none.
 func (s *Store) Data(agentID string) (map[string]DataRow, error) {
+	marks, err := s.marks(agentID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.Query(`SELECT name, value, updated_at, warnings FROM ui_data WHERE agent_id = ?`, agentID)
 	if err != nil {
 		return nil, err
@@ -223,7 +230,7 @@ func (s *Store) Data(agentID string) (map[string]DataRow, error) {
 		if err := rows.Scan(&name, &value, &r.UpdatedAt, &warnings); err != nil {
 			return nil, err
 		}
-		r.Value = json.RawMessage(value)
+		r.Value = ApplyMarks(json.RawMessage(value), marks[name])
 		json.Unmarshal([]byte(warnings), &r.Warnings)
 		out[name] = r
 	}
