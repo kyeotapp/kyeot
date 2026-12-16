@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/kyeotapp/kyeot/internal/store"
 )
 
 const (
@@ -33,6 +36,14 @@ func idemOK(key string) bool {
 		}
 	}
 	return true
+}
+
+type idemKey struct{}
+
+// idemClaimOf is the Idempotency-Key claim r runs under, or nil. A write passes it to the store to settle the key in its own transaction.
+func idemClaimOf(r *http.Request) *store.IdemClaim {
+	c, _ := r.Context().Value(idemKey{}).(*store.IdemClaim)
+	return c
 }
 
 // recorder passes the response through and keeps a copy up to idemMaxReply.
@@ -138,7 +149,7 @@ func (s *Server) once(w http.ResponseWriter, r *http.Request, owner string, run 
 			}
 		}
 	}()
-	run(rec, r)
+	run(rec, r.WithContext(context.WithValue(r.Context(), idemKey{}, &store.IdemClaim{Owner: owner, Key: key, At: now.Unix()})))
 	status := cmpStatus(rec.status)
 	if status >= 500 {
 		return

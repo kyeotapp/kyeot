@@ -18,6 +18,30 @@ type IdemRecord struct {
 
 var errIdemGone = errors.New("idempotency key released while reading")
 
+// IdemClaim is the claim a request holds (ClaimIdem at At), passed to a write so it settles the key in its own transaction.
+type IdemClaim struct {
+	Owner, Key string
+	At         int64
+}
+
+// markIdem marks claim c done, without a kept response, inside tx: if tx commits, the same key never runs again,
+// and if marking fails, tx and the write with it roll back. FinishIdem later keeps the real response.
+func markIdem(tx *sql.Tx, c *IdemClaim) error {
+	if c == nil {
+		return nil
+	}
+	res, err := tx.Exec(`UPDATE idempotency_keys SET status = 0 WHERE owner_id = ? AND key = ? AND created_at = ? AND status IS NULL`, c.Owner, c.Key, c.At)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return errors.New("idempotency claim gone")
+	}
+	return nil
+}
+
 // ClaimIdem claims key for owner at now. nil means this request owns it now; otherwise the earlier claim.
 // A claim made before expiredBefore (Unix seconds) counts as gone.
 func (s *Store) ClaimIdem(owner, key, hash string, now, expiredBefore int64) (*IdemRecord, error) {
@@ -52,9 +76,9 @@ func (s *Store) claimIdem(owner, key, hash string, now, expiredBefore int64) (*I
 	return &r, err
 }
 
-// FinishIdem keeps the response of the claim made at claimedAt; a later claim of the same key is left alone.
+// FinishIdem keeps the response of the claim made at claimedAt, also over a markIdem mark; a later claim of the same key is left alone.
 func (s *Store) FinishIdem(owner, key string, claimedAt int64, status int, contentType string, body []byte) error {
-	_, err := s.db.Exec(`UPDATE idempotency_keys SET status = ?, content_type = ?, body = ? WHERE owner_id = ? AND key = ? AND created_at = ? AND status IS NULL`,
+	_, err := s.db.Exec(`UPDATE idempotency_keys SET status = ?, content_type = ?, body = ? WHERE owner_id = ? AND key = ? AND created_at = ? AND (status IS NULL OR status = 0)`,
 		status, contentType, body, owner, key, claimedAt)
 	return err
 }
