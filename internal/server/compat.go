@@ -72,4 +72,5 @@ var Features = []string{
 	"uploads.delete",       // DELETE /api/uploads/{id}: the uploader drops an attachment not yet sent (204, 404 if sent, gone or not theirs). Frees the unsent quota at once
 	"ui.template",          // screen spec template: the app template the screen came from. A put without it keeps the one the screen had (also in drafts). Older servers refuse the key
 	"requests.idempotency", // Idempotency-Key on owner write requests (POST, PUT, PATCH, DELETE under /api): the same key from the same person within 24 hours gets the first response again (Idempotent-Replayed: true) instead of a second run. 409 while the first is still running, 422 for another method, path or body, 5xx is not kept
+	"ui.chartFloor",        // line and area props floor ("auto": the y axis starts near the lowest value) and split (one small plot per line, each on its own axis). Older servers drop them, older apps draw one plot from 0
 }
