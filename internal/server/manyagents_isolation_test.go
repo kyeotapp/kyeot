@@ -471,5 +471,7 @@ func (u refuseUpdater) Install(context.Context, string, func(string)) error {
 	u.t.Error("an update was started")
 	return errors.New("refused")
 }
-func (u refuseUpdater) Restart()                  {}
-func (u refuseUpdater) Last() server.UpdateRecord { return server.UpdateRecord{} }
+func (u refuseUpdater) Restart()                       {}
+func (u refuseUpdater) Last() server.UpdateRecord      { return server.UpdateRecord{} }
+func (u refuseUpdater) History() []server.UpdateRecord { return nil }
+func (u refuseUpdater) LastDone() server.UpdateRecord  { return server.UpdateRecord{} }

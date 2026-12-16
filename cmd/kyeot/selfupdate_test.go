@@ -80,6 +80,9 @@ func TestSelfInstallNeedsPrev(t *testing.T) {
 	if b, _ := os.ReadFile(u.plan.exe); string(b) != "old 0.1.5" {
 		t.Fatalf("exe changed: %q", b)
 	}
+	if h := histOf(u.dataDir).Entries; len(h) != 1 || h[0].State != "failed" || h[0].Error == "" {
+		t.Fatalf("a refused prev copy is a failed try in the history: %+v", h)
+	}
 }
 
 func TestSelfCan(t *testing.T) {

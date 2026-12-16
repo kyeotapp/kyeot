@@ -12,6 +12,11 @@ import (
 // FeatureServerUpdate: the owner can update this server from the app (/api/server/update).
 const FeatureServerUpdate = "server.update"
 
+// FeatureServerUpdateInfo: /api/server/update also carries at, endAt, history, lastDone and latestCheckedAt.
+const FeatureServerUpdateInfo = "server.update.info"
+
+const historyShown = 5
+
 // Updater replaces this server's executable with a newer signed release and restarts the process. main supplies it.
 type Updater interface {
 	// Can reports whether this server may update itself to version to, and why not (a sentence for people).
@@ -22,6 +27,10 @@ type Updater interface {
 	Restart()
 	// Last is the outcome an earlier run recorded ("done" or "failed"), or a zero record.
 	Last() UpdateRecord
+	// History is the finished updates kept on disk, newest first.
+	History() []UpdateRecord
+	// LastDone is the last update that finished, kept apart from History, or a zero record.
+	LastDone() UpdateRecord
 }
 
 // UpdateRecord is one update's outcome as the app sees it.
@@ -30,6 +39,8 @@ type UpdateRecord struct {
 	From  string `json:"from,omitempty"`
 	To    string `json:"to,omitempty"`
 	Error string `json:"error,omitempty"`
+	At    int64  `json:"at,omitempty"`    // unix ms the update started; 0 when not known (a version found serving at start)
+	EndAt int64  `json:"endAt,omitempty"` // unix ms it finished (done or failed)
 }
 
 const checkEvery = time.Minute
@@ -99,6 +110,28 @@ func (s *Server) updateStatus() map[string]any {
 	if retryAt != nil {
 		out["retryAt"] = *retryAt
 	}
+	if r.At > 0 {
+		out["at"] = r.At
+	}
+	if r.EndAt > 0 {
+		out["endAt"] = r.EndAt
+	}
+	if at := s.latestAt.Load(); at > 0 {
+		out["latestCheckedAt"] = at
+	}
+	if s.opts.Updater != nil {
+		hist := s.opts.Updater.History()
+		if d := s.opts.Updater.LastDone(); d.State == "done" {
+			out["lastDone"] = d
+		}
+		if len(hist) > historyShown {
+			hist = hist[:historyShown]
+		}
+		if hist == nil {
+			hist = []UpdateRecord{}
+		}
+		out["history"] = hist
+	}
 	return out
 }
 
@@ -142,7 +175,7 @@ func (s *Server) selfUpdateRoutes() {
 			return reject(http.StatusTooManyRequests, "1분 뒤 다시 할 수 있어요")
 		}
 		s.upd.running = true
-		s.upd.now = UpdateRecord{State: "downloading", From: s.opts.Version, To: latest}
+		s.upd.now = UpdateRecord{State: "downloading", From: s.opts.Version, To: latest, At: time.Now().UnixMilli()}
 		s.upd.mu.Unlock()
 		s.bg.Add(1)
 		go s.runSelfUpdate(latest)
@@ -176,6 +209,7 @@ func (s *Server) runSelfUpdate(to string) {
 		if state == "failed" {
 			s.upd.running = false
 			s.upd.failed = time.Now()
+			s.upd.now.EndAt = s.upd.failed.UnixMilli()
 		}
 		s.upd.mu.Unlock()
 	}

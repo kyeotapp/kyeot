@@ -285,6 +285,9 @@ func main() {
 	} else if first {
 		go restartConnectAfterUpdate()
 	}
+	if err := noteServing(dataDir, version); err != nil {
+		log.Printf("update: history: %v", err)
+	}
 	hermesDone := make(chan struct{})
 	go func() {
 		defer close(hermesDone)

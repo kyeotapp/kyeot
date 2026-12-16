@@ -43,6 +43,8 @@
 
 0.1.15 부터는 소유자가 앱(설정 › 업데이트)에서도 올릴 수 있다. 서버가 맥이나 리눅스에서 소유자 계정이 가진 릴리스 파일로 돌 때다. 서버는 `kyeot update` 와 같은 확인을 하고 `kyeot.prev` 를 남긴 뒤 제자리에서 다시 켜진다. kyeot 를 `exec` 하는 래퍼 스크립트로 띄운 서비스는 0.1.16 부터 된다. 래퍼는 늘 같은 경로의 kyeot 를 실행해야 한다. 업데이트와 되돌리기가 그 경로의 파일을 바꾸기 때문이다. 서버는 launchd 나 systemd 가 지켜보는 프로세스가 바로 자신인지 확인하므로, 서비스 안에서 손으로 띄운 kyeot 는 올리지 않는다. 새 판이 켜지지 않으면 다음 시작이 `kyeot.prev` 와 업데이트 전 DB 를 스스로 되돌리고, 이유를 서버 로그에 `update recovery:` 로 시작하는 줄로 남긴다. 그 줄이 시작할 때마다 되풀이되면 데이터 폴더에 쓸 수 없는 것이다(권한이나 디스크 가득 참). 그것부터 고친 뒤 아래처럼 손으로 되돌린다.
 
+0.1.19 부터 업데이트 화면은 서버가 마지막으로 업데이트한 때, 마지막으로 새 판을 확인한 때, 최근 시도 몇 번도 보인다. 서버는 이것을 데이터 폴더의 `update-history.json` 에 둔다. 끝난 업데이트를 새것부터 열 개까지 두고, 받기나 서명 확인에서 실패한 것도 넣는다. `kyeot update` 나 설치 스크립트로 올린 것은 새 판이 처음 켜질 때 기록한다. 이전에 돌던 판을 알아야 하므로, 0.1.19 를 깐 뒤 `kyeot update` 나 설치 스크립트로 처음 올린 것은 남지 않는다.
+
 어느 쪽이든 등록된 서비스는 등록 파일에 저장된 설정(`KYEOT_ADDR`, `KYEOT_NETS`, `KYEOT_HERMES` 등)을 이어 쓴다. 지금 셸에 준 값이 있으면 그 값이 저장된 값을 바꾼다. 저장된 설정을 빼려면 `kyeot service uninstall` 뒤 원하는 설정만 준 셸에서 `kyeot service install` 한다. 설치 스크립트는 소유자 토큰 QR 을 처음 설치 때만 띄우고 업데이트 때는 띄우지 않는다. 서비스 없이 깔아 쓰던 kyeot 는 업데이트해도 서비스를 새로 등록하지 않는다. 터미널에서 띄운 서버는 끄고(Ctrl-C) 다시 띄울 때까지 옛 판으로 돈다.
 
 두 방법 모두 바로 앞 판을 `kyeot.prev` 로 남긴다. 업데이트 뒤 문제가 생기면 이렇게 되돌린다.
@@ -106,6 +108,8 @@
 ## 실행 파일 릴리스
 
 다른 컴퓨터가 받는 실행 파일과 설치 스크립트는 이 저장소(`kyeotapp/kyeot`)의 GitHub Releases 에 둔다. `scripts/release-build.sh <판>` 이 `dist/<판>/` 에 `kyeot_darwin_arm64`, `kyeot_darwin_amd64`, `kyeot_linux_arm64`, `kyeot_linux_amd64`, `install.sh`(`scripts/install.sh` 사본)와 `checksums.txt`(이 다섯 파일의 `shasum -a 256`)를 만든다. 이어서 `~/.config/kyeot/release-signing/id_ed25519`(없으면 `scripts/release-key.sh` 로 만든다) 로 `checksums.txt` 에 `ssh-keygen -Y sign -n kyeot-release` 서명을 해 `checksums.txt.sig` 를 만든다. 키가 없으면 빌드하지 않는다. `install.sh` 는 스크립트에 박힌 공개 키로 이 서명을 확인한 뒤에만 체크섬을 믿고, 서명이 없거나 맞지 않으면 설치하지 않는다. 키를 바꾸면 `install.sh` 의 `RELEASE_PUBKEY` 도 바꿔 새 릴리스를 latest 로 올린다. 판은 `x.y.z` 숫자 꼴만 받는다. 빌드는 `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=<판>"` 이고, DB 가 순수 Go 인 `modernc.org/sqlite` 라 맥에서 리눅스 판까지 교차 빌드된다. 그 폴더의 파일을 전부 `v<판>` 태그 릴리스에 올린다(`gh release create v<판> dist/<판>/kyeot_* dist/<판>/install.sh dist/<판>/checksums.txt dist/<판>/VERSION dist/<판>/checksums.txt.sig -R kyeotapp/kyeot`). 사용자는 `releases/latest/download/install.sh` 로 가장 최근 릴리스의 스크립트를 받으므로, 스크립트를 바꾼 릴리스는 최신(latest)으로 올려야 한다. 스크립트는 서버의 `/version` 이 알려 준 판을 받으므로 서버도 같은 판으로 빌드해 둔다. 스크립트 상단의 `MIN_VERSION` 보다 낮은 판은 받지 않으니, 옛 판에 보안 결함이 있으면 그 값을 올린다. 판은 `kyeot version` 으로 본다.
+
+릴리스 본문에는 영어 `## Changes` 절과 한국어 `## 바뀐 점` 절을 둔다. 각 절은 사람이 알아챌 변화를 짧은 목록으로 쓴다. 서버는 절마다 다섯 줄까지 두고 `/version` 의 `latestNotesByLang`(`{"en": [...], "ko": [...]}`)으로 보낸다. 앱은 자기 언어의 줄을 보이고, 없으면 두 절 중 앞의 것인 `latestNotes` 를 보인다. 옛 앱이 영어를 보이도록 `## Changes` 를 앞에 둔다.
 
 릴리스 전과 Hermes 판이 바뀔 때마다 Hermes 가 있는 컴퓨터에서 `sh scripts/check-hermes-live.sh` 를 돌린다. 메모리 안의 시험 서버로 실제 Hermes 에 승인, 거절, clarify, 중지를 한 번씩 거친다.
 
