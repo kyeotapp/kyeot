@@ -4188,7 +4188,7 @@
        "decimals": 1
       },
       {
-       "label": "오늘 평균 응답",
+       "label": "오늘 평균",
        "value": {
         "$data": "uptime.avgMs"
        },
