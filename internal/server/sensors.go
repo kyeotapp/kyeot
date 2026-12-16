@@ -75,7 +75,7 @@ func (s *Server) features() []string {
 		out = append(out, FeatureVoiceOff)
 	}
 	if s.opts.Updater != nil {
-		out = append(out, FeatureServerUpdate)
+		out = append(out, FeatureServerUpdate, FeatureServerUpdateInfo)
 	}
 	return out
 }

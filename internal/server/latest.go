@@ -78,17 +78,19 @@ func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 		}
 		return
 	}
+	s.latestAt.Store(time.Now().UnixMilli())
 	if old := s.latest.Load(); old != nil && *old == v && (s.notes.Load() != nil || s.opts.NotesURL == "") {
 		return
 	}
 	if old := s.latest.Load(); old == nil || *old != v {
 		s.latest.Store(&v)
 		s.notes.Store(nil)
+		s.notesLang.Store(nil)
 	}
 	if s.opts.NotesURL == "" {
 		return
 	}
-	notes, err := fetchNotes(ctx, client, s.opts.NotesURL, v, s.opts.Version)
+	notes, byLang, err := fetchNotes(ctx, client, s.opts.NotesURL, v, s.opts.Version)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Printf("release notes: %v", err)
@@ -97,6 +99,9 @@ func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 	}
 	if p := s.latest.Load(); p != nil && *p == v { // a newer check may have won meanwhile
 		s.notes.Store(&notes)
+		if byLang != nil {
+			s.notesLang.Store(&byLang)
+		}
 	}
 }
 

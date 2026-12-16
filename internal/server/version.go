@@ -25,6 +25,9 @@ func (s *Server) versionRoutes() {
 			if n := s.notes.Load(); n != nil && len(*n) > 0 {
 				body["latestNotes"] = *n
 			}
+			if n := s.notesLang.Load(); n != nil && len(*n) > 0 {
+				body["latestNotesByLang"] = *n // {"en": [...], "ko": [...]}, only languages the release wrote
+			}
 		}
 		json.NewEncoder(w).Encode(body)
 	})

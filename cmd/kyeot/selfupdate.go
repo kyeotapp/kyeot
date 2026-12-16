@@ -43,6 +43,7 @@ type updateState struct {
 	Attempts   int    `json:"attempts"`
 	Error      string `json:"error,omitempty"`
 	FailedTo   string `json:"failedTo,omitempty"` // a version that would not start; not offered again
+	EndAt      int64  `json:"endAt,omitempty"`    // unix ms it became done or failed
 }
 
 // lockUpdate serializes kyeot update and the in-server update on one executable folder.
@@ -77,13 +78,26 @@ func readUpdateState(dir string) (*updateState, error) {
 }
 
 // writeUpdateState replaces the file whole: temp file, fsync, rename, folder fsync.
+// A done or failed state is also added to the update history.
 func writeUpdateState(dir string, st *updateState) error {
 	st.V = 1
+	end := st.State == "done" || st.State == "failed"
+	if end && st.EndAt == 0 {
+		st.EndAt = time.Now().UnixMilli()
+	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
-	return writeDurable(filepath.Join(dir, updateStateFile), b, 0o600)
+	if err := writeDurable(filepath.Join(dir, updateStateFile), b, 0o600); err != nil {
+		return err
+	}
+	if end {
+		if err := addHistory(dir, recordOf(st)); err != nil {
+			log.Printf("update: history: %v", err)
+		}
+	}
+	return nil
 }
 
 func writeDurable(path string, b []byte, perm fs.FileMode) error {
@@ -315,8 +329,12 @@ func (u *selfUpdater) Install(ctx context.Context, to string, progress func(stri
 			unlockUpdate()
 		}
 	}() // kept after a good install: exec closes it, so kyeot update cannot slip in before the restart
+	started := time.Now().UnixMilli()
 	staged, err := stageRelease(ctx, p, strings.TrimSuffix(p.base, "/"), to, progress)
 	if err != nil {
+		if herr := addHistory(u.dataDir, server.UpdateRecord{State: "failed", From: p.current, To: to, Error: err.Error(), At: started}); herr != nil {
+			log.Printf("update: history: %v", herr)
+		}
 		return err
 	}
 	defer os.Remove(staged)
@@ -357,8 +375,10 @@ func (u *selfUpdater) Last() server.UpdateRecord {
 	if err != nil || (st.State != "done" && st.State != "failed") {
 		return server.UpdateRecord{}
 	}
-	return server.UpdateRecord{State: st.State, From: st.From, To: st.To, Error: st.Error}
+	return recordOf(st)
 }
+
+func (u *selfUpdater) History() []server.UpdateRecord { return readHistory(u.dataDir).Entries }
 
 // startAction is what the server start does about an earlier update.
 type startAction struct {

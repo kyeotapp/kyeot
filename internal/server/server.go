@@ -111,8 +111,10 @@ type Server struct {
 	closed       atomic.Bool  // the whole server was deleted and closed
 	leaveMu      sync.Mutex   // serializes ownership handover and server close, as one unit from token file swap to DB
 	previews     *linkPreviews
-	latest       atomic.Pointer[string]   // newest released version seen by latestLoop
-	notes        atomic.Pointer[[]string] // release notes of latest, or nil
+	latest       atomic.Pointer[string]              // newest released version seen by latestLoop
+	notes        atomic.Pointer[[]string]            // release notes of latest, or nil
+	notesLang    atomic.Pointer[map[string][]string] // release notes of latest by language ("en", "ko"), or nil
+	latestAt     atomic.Int64                        // unix ms of the last successful release check
 	upd          selfUpdate
 }
 

@@ -25,6 +25,7 @@ type fakeUpdater struct {
 	block     chan struct{} // Install waits here when set
 	restarted chan struct{}
 	last      UpdateRecord
+	history   []UpdateRecord
 }
 
 func (f *fakeUpdater) Can(string) (bool, string) {
@@ -47,6 +48,11 @@ func (f *fakeUpdater) Install(ctx context.Context, to string, progress func(stri
 
 func (f *fakeUpdater) Restart()           { close(f.restarted) }
 func (f *fakeUpdater) Last() UpdateRecord { return f.last }
+func (f *fakeUpdater) History() []UpdateRecord {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.history
+}
 
 func selfUpdateServer(t *testing.T, f *fakeUpdater) *Server {
 	t.Helper()
@@ -297,7 +303,7 @@ func TestNotesWrongTagDropped(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.3.0", "body": "* other release"})
 	}))
 	t.Cleanup(ts.Close)
-	if _, err := fetchNotes(context.Background(), ts.Client(), ts.URL+"/%s", "0.2.0", "0.1.0"); err == nil {
+	if _, _, err := fetchNotes(context.Background(), ts.Client(), ts.URL+"/%s", "0.2.0", "0.1.0"); err == nil {
 		t.Fatal("a different tag must give no notes")
 	}
 }
@@ -352,5 +358,93 @@ func TestNotesRetried(t *testing.T) {
 	srv.checkLatest(context.Background())
 	if n := srv.notes.Load(); n == nil || !slices.Equal(*n, []string{"back"}) {
 		t.Fatalf("notes not retried: %v", n)
+	}
+}
+
+// The detail screen reads times and the kept history from the status.
+func TestSelfUpdateInfo(t *testing.T) {
+	done := UpdateRecord{State: "done", From: "0.1.13", To: "0.1.14", At: 100, EndAt: 200}
+	hist := []UpdateRecord{{State: "failed", From: "0.1.14", To: "0.1.15", Error: "x", At: 300, EndAt: 400}}
+	for i := 0; i < 5; i++ {
+		hist = append(hist, UpdateRecord{State: "failed", To: "0.1.15", At: int64(10 + i)})
+	}
+	hist = append(hist, done, UpdateRecord{State: "done", From: "0.1.12", To: "0.1.13", At: 50, EndAt: 60})
+	f := &fakeUpdater{can: true, restarted: make(chan struct{}), history: hist}
+	srv := selfUpdateServer(t, f)
+	_, out := updateCall(t, srv, "GET", "/api/server/update", testOwner, "")
+	if h, _ := out["history"].([]any); len(h) != historyShown {
+		t.Fatalf("history shows %d: %v", len(h), out["history"])
+	}
+	if ld, _ := out["lastDone"].(map[string]any); ld["to"] != "0.1.14" || ld["endAt"] != float64(200) {
+		t.Fatalf("lastDone found past the shown five: %v", out["lastDone"])
+	}
+	if _, ok := out["latestCheckedAt"]; ok {
+		t.Fatal("no check has run")
+	}
+	srv.latestAt.Store(500)
+	if _, out := updateCall(t, srv, "GET", "/api/server/update", testOwner, ""); out["latestCheckedAt"] != float64(500) {
+		t.Fatalf("latestCheckedAt: %v", out)
+	}
+	f.fail = errors.New("boom")
+	updateCall(t, srv, "POST", "/api/server/update", testOwner, `{"version":"0.1.15"}`)
+	out = waitState(t, srv, "failed")
+	if at, _ := out["at"].(float64); at == 0 {
+		t.Fatalf("at: %v", out)
+	}
+	if end, _ := out["endAt"].(float64); end < out["at"].(float64) {
+		t.Fatalf("endAt: %v", out)
+	}
+	if !slices.Contains(srv.features(), FeatureServerUpdateInfo) {
+		t.Fatal("feature missing")
+	}
+	f2 := &fakeUpdater{can: true, restarted: make(chan struct{})}
+	if _, out := updateCall(t, selfUpdateServer(t, f2), "GET", "/api/server/update", testOwner, ""); out["history"] == nil || out["lastDone"] != nil {
+		t.Fatalf("empty history is a list, no lastDone: %v", out)
+	}
+}
+
+func TestNotesByLang(t *testing.T) {
+	body := "## Changes\n- Bars take pending cells\n## 바뀐 점\n- 아직 안 센 칸을 빗금으로 그려요\n## What's Changed\n* pr by @a in https://x\n"
+	got := notesByLang(body)
+	if !slices.Equal(got["en"], []string{"Bars take pending cells"}) || !slices.Equal(got["ko"], []string{"아직 안 센 칸을 빗금으로 그려요"}) || len(got) != 2 {
+		t.Fatalf("by lang: %q", got)
+	}
+	if !slices.Equal(releaseNotes(body), []string{"Bars take pending cells"}) {
+		t.Fatalf("latestNotes keeps the first section: %q", releaseNotes(body))
+	}
+	if notesByLang("* only a list\n") != nil {
+		t.Fatal("no headings, no languages")
+	}
+}
+
+func TestVersionNotesByLang(t *testing.T) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/VERSION":
+			w.Write([]byte("0.2.0\n"))
+		case "/releases/tags/v0.2.0":
+			json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.2.0", "body": "## Changes\n- New thing\n## 바뀐 점\n- 새 기능\n"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	vs := versionServer(t, Options{Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/releases/tags/v%s", LatestClient: ts.Client()})
+	waitLatest(t, vs.URL)
+	deadline := time.Now().Add(testlimit.Wait)
+	for {
+		_, body := getVersion(t, vs.URL)
+		var got struct {
+			LatestNotes       []string            `json:"latestNotes"`
+			LatestNotesByLang map[string][]string `json:"latestNotesByLang"`
+		}
+		json.Unmarshal([]byte(body), &got)
+		if slices.Equal(got.LatestNotesByLang["ko"], []string{"새 기능"}) && slices.Equal(got.LatestNotes, []string{"New thing"}) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("version: %s", body)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
