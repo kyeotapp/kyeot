@@ -48,7 +48,7 @@ The parts in stage 1 are listed below. They cover most screens made of numbers a
 | `progress` | Progress toward a goal | Label, current value, goal value |
 | `compare` | Two values side by side, with the difference | Two labels and two values |
 | `countdown` | Time left until a set moment | Label, time (ISO 8601) |
-| `list` | List of rows. `valueSize: "big"` makes the right value 17px bold | Per row: title, secondary text, right-side value (`valueTone` ok, danger, sign), tag, `alert` third line, `reason` (why this row was picked, shown instead of the secondary text) |
+| `list` | List of rows. `valueSize: "big"` makes the right value 17px bold | Per row: title, secondary text, right-side value (`valueTone` ok, danger, sign), tag, `alert` line under the text, `reason` (why this row was picked, shown instead of the secondary text) |
 | `table` | Table. `toneBySign`, `toneColumns` color + and - cells; `rowLinks` opens a screen or sheet per row | Column names and rows |
 | `keyvalue` | Name and value pairs | List of names and values |
 | `checklist` | Done and remaining items. If an item has `say`, the user can tap to check it | Title, whether done, message sent on check (`say`), message sent on uncheck (`undo`). Ticks arrive as a quiet `task.start` nobody sees; several ticks made within a few seconds come as one task, one line each. A reply is optional |

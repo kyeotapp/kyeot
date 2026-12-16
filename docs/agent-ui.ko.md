@@ -48,7 +48,7 @@
 | `progress` | 목표 대비 진행 | 이름, 현재 값, 목표 값 |
 | `compare` | 두 값을 나란히 놓고 차이 | 두 이름과 두 값 |
 | `countdown` | 정한 시각까지 남은 시간 | 이름, 시각(ISO 8601) |
-| `list` | 줄 목록. `valueSize: "big"` 이면 오른쪽 값이 17px 굵게 | 줄마다 제목, 보조 글, 오른쪽 값(`valueTone` ok, danger, sign), 꼬리표, 셋째 줄 `alert`, `reason`(이 줄을 고른 이유, 보조 글 대신 보인다) |
+| `list` | 줄 목록. `valueSize: "big"` 이면 오른쪽 값이 17px 굵게 | 줄마다 제목, 보조 글, 오른쪽 값(`valueTone` ok, danger, sign), 꼬리표, 설명 아래 줄 `alert`, `reason`(이 줄을 고른 이유, 보조 글 대신 보인다) |
 | `table` | 표. `toneBySign`, `toneColumns` 로 + 와 - 칸 색, `rowLinks` 로 행마다 화면이나 시트 | 열 이름과 행 |
 | `keyvalue` | 이름과 값 짝 | 이름과 값 목록 |
 | `checklist` | 끝낸 것과 남은 것. 칸에 `say` 가 있으면 사용자가 눌러 체크할 수 있다 | 제목, 끝냈는지, 체크할 때 보낼 말(`say`), 풀 때 보낼 말(`undo`). 체크는 아무도 보지 않는 숨은 `task.start`(`quiet`)로 오고, 몇 초 안에 누른 여러 칸은 줄마다 하나씩 한 작업으로 온다. 답은 안 해도 된다 |
