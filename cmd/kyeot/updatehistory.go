@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/server"
@@ -17,17 +18,21 @@ const (
 // updateHistory is shared by every future version: keep field meanings while V stays 1.
 type updateHistory struct {
 	V       int                   `json:"v"`
-	Seen    string                `json:"seen"`    // release version that last started on this data
-	Entries []server.UpdateRecord `json:"entries"` // finished updates, newest first
+	Seen    string                `json:"seen"`           // release version that last started on this data
+	Entries []server.UpdateRecord `json:"entries"`        // finished updates, newest first
+	Done    *server.UpdateRecord  `json:"done,omitempty"` // the last done update, kept when failures push it out of entries
 }
 
-func readHistory(dir string) updateHistory {
+// histMu: one read-modify-write of the history file at a time in this process.
+var histMu sync.Mutex
+
+// readHistory gives an empty history for a missing or broken file. ok is false for a file a newer version wrote: read it, never overwrite it.
+func readHistory(dir string) (h updateHistory, ok bool) {
 	b, err := os.ReadFile(filepath.Join(dir, updateHistoryFile))
-	var h updateHistory
-	if err != nil || json.Unmarshal(b, &h) != nil || h.V != 1 {
-		return updateHistory{V: 1}
+	if err != nil || json.Unmarshal(b, &h) != nil || h.V < 1 {
+		return updateHistory{V: 1}, true
 	}
-	return h
+	return h, h.V == 1
 }
 
 func writeHistory(dir string, h updateHistory) error {
@@ -47,7 +52,15 @@ func addHistory(dir string, r server.UpdateRecord) error {
 	if r.EndAt == 0 {
 		r.EndAt = time.Now().UnixMilli()
 	}
-	h := readHistory(dir)
+	histMu.Lock()
+	defer histMu.Unlock()
+	h, ok := readHistory(dir)
+	if !ok {
+		return nil
+	}
+	if r.State == "done" {
+		h.Done = &r
+	}
 	if len(h.Entries) > 0 && r.At != 0 && h.Entries[0].At == r.At && h.Entries[0].To == r.To {
 		h.Entries[0] = r
 	} else {
@@ -61,12 +74,16 @@ func noteServing(dir, current string) error {
 	if !semver.MatchString(current) {
 		return nil
 	}
-	h := readHistory(dir)
-	if h.Seen == current {
+	histMu.Lock()
+	defer histMu.Unlock()
+	h, ok := readHistory(dir)
+	if !ok || h.Seen == current {
 		return nil
 	}
 	if semver.MatchString(h.Seen) && versionLess(h.Seen, current) && (len(h.Entries) == 0 || h.Entries[0].State != "done" || h.Entries[0].To != current) {
-		h.Entries = append([]server.UpdateRecord{{State: "done", From: h.Seen, To: current, EndAt: time.Now().UnixMilli()}}, h.Entries...)
+		r := server.UpdateRecord{State: "done", From: h.Seen, To: current, EndAt: time.Now().UnixMilli()}
+		h.Entries = append([]server.UpdateRecord{r}, h.Entries...)
+		h.Done = &r
 	}
 	h.Seen = current
 	return writeHistory(dir, h)

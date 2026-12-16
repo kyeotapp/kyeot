@@ -29,6 +29,8 @@ type Updater interface {
 	Last() UpdateRecord
 	// History is the finished updates kept on disk, newest first.
 	History() []UpdateRecord
+	// LastDone is the last update that finished, kept apart from History, or a zero record.
+	LastDone() UpdateRecord
 }
 
 // UpdateRecord is one update's outcome as the app sees it.
@@ -119,11 +121,8 @@ func (s *Server) updateStatus() map[string]any {
 	}
 	if s.opts.Updater != nil {
 		hist := s.opts.Updater.History()
-		for _, h := range hist {
-			if h.State == "done" {
-				out["lastDone"] = h
-				break
-			}
+		if d := s.opts.Updater.LastDone(); d.State == "done" {
+			out["lastDone"] = d
 		}
 		if len(hist) > historyShown {
 			hist = hist[:historyShown]

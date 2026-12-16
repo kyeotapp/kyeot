@@ -26,6 +26,7 @@ type fakeUpdater struct {
 	restarted chan struct{}
 	last      UpdateRecord
 	history   []UpdateRecord
+	done      UpdateRecord
 }
 
 func (f *fakeUpdater) Can(string) (bool, string) {
@@ -48,6 +49,11 @@ func (f *fakeUpdater) Install(ctx context.Context, to string, progress func(stri
 
 func (f *fakeUpdater) Restart()           { close(f.restarted) }
 func (f *fakeUpdater) Last() UpdateRecord { return f.last }
+func (f *fakeUpdater) LastDone() UpdateRecord {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.done
+}
 func (f *fakeUpdater) History() []UpdateRecord {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -368,15 +374,14 @@ func TestSelfUpdateInfo(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		hist = append(hist, UpdateRecord{State: "failed", To: "0.1.15", At: int64(10 + i)})
 	}
-	hist = append(hist, done, UpdateRecord{State: "done", From: "0.1.12", To: "0.1.13", At: 50, EndAt: 60})
-	f := &fakeUpdater{can: true, restarted: make(chan struct{}), history: hist}
+	f := &fakeUpdater{can: true, restarted: make(chan struct{}), history: hist, done: done}
 	srv := selfUpdateServer(t, f)
 	_, out := updateCall(t, srv, "GET", "/api/server/update", testOwner, "")
 	if h, _ := out["history"].([]any); len(h) != historyShown {
 		t.Fatalf("history shows %d: %v", len(h), out["history"])
 	}
 	if ld, _ := out["lastDone"].(map[string]any); ld["to"] != "0.1.14" || ld["endAt"] != float64(200) {
-		t.Fatalf("lastDone found past the shown five: %v", out["lastDone"])
+		t.Fatalf("lastDone comes from the updater, not the shown five: %v", out["lastDone"])
 	}
 	if _, ok := out["latestCheckedAt"]; ok {
 		t.Fatal("no check has run")

@@ -313,10 +313,18 @@ func (u *selfUpdater) Can(to string) (bool, string) {
 }
 
 // Install follows the reviewed order: prev copy, state file, rename, then restarting. Any failure leaves the running version in place.
-func (u *selfUpdater) Install(ctx context.Context, to string, progress func(string)) error {
+func (u *selfUpdater) Install(ctx context.Context, to string, progress func(string)) (err error) {
 	if ok, why := u.Can(to); !ok {
 		return errors.New(why)
 	}
+	started := time.Now().UnixMilli()
+	defer func() { // every failed try lands in the history; one already written with the same start is replaced
+		if err != nil {
+			if herr := addHistory(u.dataDir, server.UpdateRecord{State: "failed", From: u.plan.current, To: to, Error: err.Error(), At: started}); herr != nil {
+				log.Printf("update: history: %v", herr)
+			}
+		}
+	}()
 	p := u.plan
 	dir := filepath.Dir(p.exe)
 	unlockUpdate, err := lockUpdate(dir)
@@ -329,12 +337,8 @@ func (u *selfUpdater) Install(ctx context.Context, to string, progress func(stri
 			unlockUpdate()
 		}
 	}() // kept after a good install: exec closes it, so kyeot update cannot slip in before the restart
-	started := time.Now().UnixMilli()
 	staged, err := stageRelease(ctx, p, strings.TrimSuffix(p.base, "/"), to, progress)
 	if err != nil {
-		if herr := addHistory(u.dataDir, server.UpdateRecord{State: "failed", From: p.current, To: to, Error: err.Error(), At: started}); herr != nil {
-			log.Printf("update: history: %v", herr)
-		}
 		return err
 	}
 	defer os.Remove(staged)
@@ -347,7 +351,7 @@ func (u *selfUpdater) Install(ctx context.Context, to string, progress func(stri
 	if err != nil || prevSha != u.startSha {
 		return errors.New("이전 판을 남기지 못해 설치하지 않았어요")
 	}
-	st := &updateState{State: "installing", From: p.current, To: to, FromSchema: store.SchemaVersion, PrevSha256: prevSha, At: time.Now().UnixMilli()}
+	st := &updateState{State: "installing", From: p.current, To: to, FromSchema: store.SchemaVersion, PrevSha256: prevSha, At: started}
 	if err := writeUpdateState(u.dataDir, st); err != nil {
 		return err
 	}
@@ -378,7 +382,17 @@ func (u *selfUpdater) Last() server.UpdateRecord {
 	return recordOf(st)
 }
 
-func (u *selfUpdater) History() []server.UpdateRecord { return readHistory(u.dataDir).Entries }
+func (u *selfUpdater) History() []server.UpdateRecord {
+	h, _ := readHistory(u.dataDir)
+	return h.Entries
+}
+
+func (u *selfUpdater) LastDone() server.UpdateRecord {
+	if h, _ := readHistory(u.dataDir); h.Done != nil {
+		return *h.Done
+	}
+	return server.UpdateRecord{}
+}
 
 // startAction is what the server start does about an earlier update.
 type startAction struct {
