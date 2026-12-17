@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -365,6 +366,41 @@ var required = map[string][]string{
 // Places are the place values of ui.put.
 var Places = []any{"tab", "off", "hidden"}
 
+var placeList = func() string {
+	names := make([]string, len(Places))
+	for i, p := range Places {
+		names[i] = p.(string)
+	}
+	return strings.Join(names, ", ")
+}()
+
+// clip shortens an agent-sent value quoted in an error.
+func clip(s string) string {
+	if r := []rune(s); len(r) > 64 {
+		return string(r[:64]) + "…"
+	}
+	return s
+}
+
+// jsonKind names a Go kind the way JSON does.
+func jsonKind(k reflect.Kind) string {
+	switch k {
+	case reflect.Slice, reflect.Array:
+		return "array"
+	case reflect.Struct, reflect.Map:
+		return "object"
+	case reflect.Bool:
+		return "boolean"
+	case reflect.String:
+		return "string"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return "number"
+	}
+	return k.String()
+}
+
 var enums = map[string][]string{
 	"state":  {"idle", "working", "blocked"},
 	"phase":  {"started", "completed"},
@@ -387,7 +423,7 @@ func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 	if err := json.Unmarshal(raw, &msg); err != nil {
 		var te *json.UnmarshalTypeError
 		if errors.As(err, &te) && te.Field != "" {
-			return msg, nil, fmt.Sprintf("%q must be %s, not %s", te.Field, te.Type.Kind(), te.Value)
+			return msg, nil, fmt.Sprintf("%q must be %s, not %s", clip(te.Field), jsonKind(te.Type.Kind()), te.Value)
 		}
 		return msg, nil, "not a JSON object"
 	}
@@ -396,7 +432,7 @@ func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 		if msg.Type == "" {
 			return msg, nil, `"type" is missing`
 		}
-		return msg, nil, fmt.Sprintf("unknown type %q", msg.Type)
+		return msg, nil, fmt.Sprintf("unknown type %q", clip(msg.Type))
 	}
 	for _, f := range need {
 		v, ok := fields[f].(string)
@@ -404,7 +440,7 @@ func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 			return msg, nil, fmt.Sprintf("%s needs %q as a non-empty string", msg.Type, f)
 		}
 		if allowed, has := enums[f]; has && !slices.Contains(allowed, v) {
-			return msg, nil, fmt.Sprintf("%s %q must be one of %s, not %q", msg.Type, f, strings.Join(allowed, ", "), v)
+			return msg, nil, fmt.Sprintf("%s %q must be one of %s, not %q", msg.Type, f, strings.Join(allowed, ", "), clip(v))
 		}
 	}
 	object := func(f string) string {
@@ -429,7 +465,7 @@ func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 			return msg, nil, p
 		}
 		if p, has := fields["place"]; has && !slices.Contains(Places, p) {
-			return msg, nil, `ui.put "place" must be one of tab, off, hidden`
+			return msg, nil, "ui.put \"place\" must be one of " + placeList
 		}
 	}
 	if msg.Type == "ui.part.put" {
