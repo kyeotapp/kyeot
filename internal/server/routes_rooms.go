@@ -89,7 +89,7 @@ func (s *Server) roomListRoutes() {
 			}
 			by = owner
 		}
-		task, err := s.hub.StartTaskIn(roomOwner, room.AgentID, room.ID, b.Text, b.Lang, atts, by)
+		task, err := s.hub.StartTaskIn(roomOwner, room.AgentID, room.ID, b.Text, b.Lang, atts, by, idemClaimOf(r))
 		if err == nil {
 			writeJSON(w, http.StatusCreated, task)
 		}

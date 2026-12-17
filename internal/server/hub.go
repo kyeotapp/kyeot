@@ -604,8 +604,8 @@ func titleOf(text string, atts []protocol.Attachment) string {
 
 // StartTaskIn puts a task in room roomID. With an empty string, no room. lang is the app language (ko, en); unknown values are dropped.
 // With by set, a room member called the owner's (ownerID) agent. The task is the owner's and records who called.
-func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string) (protocol.Task, error) {
-	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{roomID: roomID, by: by})
+func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string, idem *store.IdemClaim) (protocol.Task, error) {
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{roomID: roomID, by: by, idem: idem})
 }
 
 // startOpts: roomID and by as in StartTaskIn; hidden keeps the task out of lists, quiet tells the agent nobody reads it;
@@ -615,18 +615,19 @@ type startOpts struct {
 	agentText          string // what the agent gets instead of text (the stored post stays text)
 	hidden, quiet      bool
 	via                *protocol.TaskVia // the screen entry that sent text (tasks.via)
+	idem               *store.IdemClaim  // the request's key, settled with the task
 }
 
 // StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
 // a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
-func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia) (protocol.Task, error) {
+func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, idem *store.IdemClaim) (protocol.Task, error) {
 	if via != nil && (!slices.Contains(protocol.TaskViaKinds, via.Kind) || !uicatalog.ValidBundleName(via.Screen)) {
 		via = nil
 	}
 	if via != nil {
 		via.Title = h.store.ScreenTitle(agentID, via.Screen) // outside the hub lock: one row read
 	}
-	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via})
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via, idem: idem})
 }
 
 func (h *hub) startTask(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
@@ -647,14 +648,17 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	if err := h.attach(taskID, atts); err != nil { // reject before creating the task
 		return protocol.Task{}, err
 	}
-	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden, Via: o.via})
+	t, err := h.store.CreateTask(ownerID, agentID, titleOf(text, atts), store.NewTask{ID: taskID, RoomID: roomID, AskedBy: by, Hidden: o.hidden, Via: o.via, Idem: o.idem})
 	if err != nil {
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
 	}
+	if lang != "ko" && lang != "en" {
+		lang = ""
+	}
 	if o.screen != "" {
 		if err := h.store.TieScreenTask(ownerID, agentID, o.screen, t.ID); err != nil {
-			return protocol.Task{}, err
+			return h.failStart(ownerID, t.ID, lang, atts, err)
 		}
 	}
 	h.publishTask(ownerID, t.Task)
@@ -663,11 +667,7 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 		start["via"] = o.via
 	}
 	if err := h.record(ownerID, t.ID, "user", "task.start", h.writtenBy(withFiles(start, atts), by)); err != nil {
-		h.detach(taskID, atts)
-		return protocol.Task{}, err
-	}
-	if lang != "ko" && lang != "en" {
-		lang = ""
+		return h.failStart(ownerID, t.ID, lang, atts, err)
 	}
 	var context string
 	if roomID != "" {
@@ -675,6 +675,25 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	}
 	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: cmp.Or(o.agentText, text), Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet}, by))
 	return t.Task, nil
+}
+
+// startFailed is what the app shows in a task that was made but never reached its agent.
+var startFailed = map[string]string{
+	"ko": "서버가 이 요청을 저장하지 못해 에이전트에게 보내지 않았어요. 다시 보내 주세요.",
+	"en": "The server could not save this request, so it was not sent to the agent. Please send it again.",
+}
+
+// failStart closes a task made but not started (its key is already settled) as failed, with the reason as a server message.
+// The caller answers with the failed task, so the same key gets it back. Only if closing fails too is cause returned.
+func (h *hub) failStart(ownerID, taskID, lang string, atts []protocol.Attachment, cause error) (protocol.Task, error) {
+	log.Printf("task %s not started: %v", taskID, cause)
+	h.detach(taskID, atts)
+	t, err := h.recordState(ownerID, taskID, "server", "message", map[string]string{"text": startFailed[cmp.Or(lang, "ko")]}, protocol.TaskFailed)
+	if err != nil {
+		return protocol.Task{}, cause
+	}
+	h.publishTask(ownerID, t)
+	return t, nil
 }
 
 // With a nonzero quoteID, SendMessage quotes that event's post. The server finds the quoted text.

@@ -48,7 +48,7 @@
 | `progress` | 목표 대비 진행 | 이름, 현재 값, 목표 값 |
 | `compare` | 두 값을 나란히 놓고 차이 | 두 이름과 두 값 |
 | `countdown` | 정한 시각까지 남은 시간 | 이름, 시각(ISO 8601) |
-| `list` | 줄 목록. `valueSize: "big"` 이면 오른쪽 값이 17px 굵게 | 줄마다 제목, 보조 글, 오른쪽 값(`valueTone` ok, danger, sign), 꼬리표, 셋째 줄 `alert`, `reason`(이 줄을 고른 이유, 보조 글 대신 보인다) |
+| `list` | 줄 목록. `valueSize: "big"` 이면 오른쪽 값이 17px 굵게 | 줄마다 제목, 보조 글, 오른쪽 값(`valueTone` ok, danger, sign), 꼬리표, 설명 아래 줄 `alert`, `reason`(이 줄을 고른 이유, 보조 글 대신 보인다) |
 | `table` | 표. `toneBySign`, `toneColumns` 로 + 와 - 칸 색, `rowLinks` 로 행마다 화면이나 시트 | 열 이름과 행 |
 | `keyvalue` | 이름과 값 짝 | 이름과 값 목록 |
 | `checklist` | 끝낸 것과 남은 것. 칸에 `say` 가 있으면 사용자가 눌러 체크할 수 있다 | 제목, 끝냈는지, 체크할 때 보낼 말(`say`), 풀 때 보낼 말(`undo`). 체크는 아무도 보지 않는 숨은 `task.start`(`quiet`)로 오고, 몇 초 안에 누른 여러 칸은 줄마다 하나씩 한 작업으로 온다. 답은 안 해도 된다 |
@@ -83,6 +83,8 @@
 `list` 는 `emptyTitleOnly: true` 와 `titleStatus` 도 받는다. `emptyTitleOnly` 면 목록이 비었을 때(0개, 아직 없는 `$data`) 빈 칸 카드 대신 제목 줄만 그린다(`title` 이나 `link` 가 있어야 한다). `titleStatus` 는 제목 줄 오른쪽 꺾쇠 앞의 한 줄 20자 이하 상태 글자다(예: `꺼짐`). 그 줄이 여는 시트나 화면의 조용한 요청이 진행 중이면 그 자리에 도는 표시와 「「<요청 이름>」 진행 중」이 선다. 멈추기는 시트 안 요청 버튼 아래에만 있다. 둘을 함께 쓰면 제목 줄 하나뿐인 켜기 입구가 된다: `{"type": "list", "title": "추천 글", "items": [], "emptyTitleOnly": true, "titleStatus": "꺼짐", "emptyText": "자동 추천이 꺼져 있어요", "link": {"to": "reading-auto", "as": "sheet"}, "hideWhenFilled": "reading.rules"}`. 옛 앱은 `emptyText` 카드를 그리고 상태 글자를 빼며, 옛 서버는 둘 다 빼고 저장한다. 받는 서버는 Features 에 `ui.titleStatus` 가 있다.
 
 `spark`, `line`, `area` 는 `emptyText` 를 받는다. `spark` 는 `value` 가 null 이거나 아직 없을 때 「—」 대신, `line` 과 `area` 는 어느 기간에도 이웃한 숫자 둘이 없어 선을 그을 수 없을 때 「데이터가 아직 없어요」 대신 그 글을 그린다(하루 증가분 칸의 첫날 「내일 첫 값이 나와요」). `spark` 의 `label` 과 `unit` 은 `{$data}` 도 받아서, 견본이 칸 이름을 묶음에 맡기고 안 쓰는 칸을 `hideWhenEmpty` 로 숨길 수 있다. 옛 앱은 `emptyText` 자리에 「—」 와 「데이터가 아직 없어요」를 그리지만, `label` 이나 `unit` 이 `{$data}` 인 spark 는 「앱을 업데이트하면 보이는 부품」 카드로 그린다(안 쓰는 칸도 숨지 않는다). 옛 서버는 `emptyText` 를 빼고 `{$data}` 이름은 거절한다. 칸 이름이 고정이면 `label` 에 글을 그대로 쓴다. 받는 서버는 Features 에 `ui.chartEmptyText` 가 있다.
+
+`line` 과 `area` 는 `floor` 와 `split` 도 받는다. `floor: "auto"` 면 y 축 바닥을 0 대신 가장 작은 값 근처로 잡는다. 값이 0 에서 멀어 거의 평평하게 보일 때 쓴다(4천만~4천8백만 원 자산). 빼거나 `"zero"` 면 0 부터. `split: true` 면 선마다 자기 축의 작은 그래프로 위아래로 나눠 그리고, 그래프마다 위에 이름과 값을 단다. 한 선이 너무 커서 나머지가 바닥에 붙을 때 쓴다. 범례는 빼고 `guides` 는 그리지 않는다. 옛 앱은 둘 다 무시하고 0 부터 한 그래프로 그리며, 옛 서버는 빼고 저장한다. 받는 서버는 Features 에 `ui.chartFloor` 가 있다.
 
 화면은 탭 막대, 탭 밖, 숨김 중 한 자리에 놓인다. 에이전트는 화면을 올릴 때 `place` 로 자리를 정한다. 결산 화면에서 링크로만 들어가는 상세 화면은 `hidden` 으로 두어 탭 칸을 아낀다. 사용자가 링크가 걸린 화면을 지우려 하면 어느 화면에서 링크가 오는지 확인창에 알린다.
 

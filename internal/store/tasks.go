@@ -54,6 +54,7 @@ type NewTask struct {
 	At                                  int64
 	Hidden                              bool // quiet task: out of every list from the start
 	Via                                 *protocol.TaskVia
+	Idem                                *IdemClaim // the request's Idempotency-Key, marked done with the task in one transaction
 }
 
 func (s *Store) CreateTask(ownerID, agentID, title string, o NewTask) (OwnedTask, error) {
@@ -75,10 +76,20 @@ func (s *Store) CreateTask(ownerID, agentID, title string, o NewTask) (OwnedTask
 		b, _ := json.Marshal(o.Via)
 		via = string(b)
 	}
-	_, err := s.db.Exec(`INSERT INTO tasks (id, owner_id, agent_id, title, state, created_at, updated_at, room_id, routine_id, run_id, asked_by, hidden_at, via)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		o.ID, ownerID, agentID, title, o.State, o.At, o.At, o.RoomID, o.RoutineID, o.RunID, o.AskedBy, hidden, via)
+	tx, err := s.db.Begin()
 	if err != nil {
+		return OwnedTask{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO tasks (id, owner_id, agent_id, title, state, created_at, updated_at, room_id, routine_id, run_id, asked_by, hidden_at, via)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		o.ID, ownerID, agentID, title, o.State, o.At, o.At, o.RoomID, o.RoutineID, o.RunID, o.AskedBy, hidden, via); err != nil {
+		return OwnedTask{}, err
+	}
+	if err := markIdem(tx, o.Idem); err != nil {
+		return OwnedTask{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return OwnedTask{}, err
 	}
 	return s.Task(o.ID)
