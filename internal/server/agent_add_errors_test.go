@@ -226,7 +226,7 @@ func TestAgentBadMessagesKeepConnection(t *testing.T) {
 		`{"type":"report","report":"text"}`,
 	} {
 		conn.Write(ctx, websocket.MessageText, []byte(raw))
-		if m := readServer(t, conn); m.Type != "error" || m.Reason != "invalid message" {
+		if m := readServer(t, conn); m.Type != "error" || !strings.HasPrefix(m.Reason, "invalid message: ") {
 			t.Fatalf("%s: %+v", raw, m)
 		}
 	}

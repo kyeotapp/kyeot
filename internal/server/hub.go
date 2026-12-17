@@ -267,9 +267,9 @@ func (h *hub) onAgentMessage(p *peer, a store.AgentAuth, raw []byte) {
 }
 
 func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
-	msg, payload, ok := protocol.ParseAgentMessage(raw)
-	if !ok {
-		h.toAgent(a.ID, protocol.ServerMessage{Type: "error", Reason: "invalid message"})
+	msg, payload, problem := protocol.CheckAgentMessage(raw)
+	if problem != "" {
+		h.toAgent(a.ID, protocol.ServerMessage{Type: "error", Reason: "invalid message: " + problem})
 		return nil
 	}
 	switch msg.Type {

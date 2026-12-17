@@ -4,6 +4,8 @@ package protocol
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -371,66 +373,88 @@ var enums = map[string][]string{
 
 // ParseAgentMessage returns the message and the payload to store (raw fields minus type and task) if the format is valid.
 func ParseAgentMessage(raw []byte) (AgentMessage, json.RawMessage, bool) {
+	msg, payload, problem := CheckAgentMessage(raw)
+	return msg, payload, problem == ""
+}
+
+// CheckAgentMessage is ParseAgentMessage with the reason: problem is empty when valid, else names the field that is wrong.
+func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 	var msg AgentMessage
 	var fields map[string]any
-	if json.Unmarshal(raw, &msg) != nil || json.Unmarshal(raw, &fields) != nil {
-		return msg, nil, false
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return msg, nil, "not a JSON object"
+	}
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) && te.Field != "" {
+			return msg, nil, fmt.Sprintf("%q must be %s, not %s", te.Field, te.Type.Kind(), te.Value)
+		}
+		return msg, nil, "not a JSON object"
 	}
 	need, known := required[msg.Type]
 	if !known {
-		return msg, nil, false
+		if msg.Type == "" {
+			return msg, nil, `"type" is missing`
+		}
+		return msg, nil, fmt.Sprintf("unknown type %q", msg.Type)
 	}
 	for _, f := range need {
 		v, ok := fields[f].(string)
 		if !ok || v == "" {
-			return msg, nil, false
+			return msg, nil, fmt.Sprintf("%s needs %q as a non-empty string", msg.Type, f)
 		}
 		if allowed, has := enums[f]; has && !slices.Contains(allowed, v) {
-			return msg, nil, false
+			return msg, nil, fmt.Sprintf("%s %q must be one of %s, not %q", msg.Type, f, strings.Join(allowed, ", "), v)
 		}
 	}
+	object := func(f string) string {
+		if _, ok := fields[f].(map[string]any); !ok {
+			return fmt.Sprintf("%s needs %q as an object", msg.Type, f)
+		}
+		return ""
+	}
 	if msg.Type == "routine.run" && msg.Text == "" && !msg.Quiet {
-		return msg, nil, false
+		return msg, nil, `routine.run needs "text" or "quiet": true`
 	}
 	if msg.Type == "approval" && len(msg.Options) == 0 {
-		return msg, nil, false
+		return msg, nil, `approval needs "options" with at least one choice`
 	}
 	if msg.Type == "report" {
-		if _, ok := fields["report"].(map[string]any); !ok {
-			return msg, nil, false
+		if p := object("report"); p != "" {
+			return msg, nil, p
 		}
 	}
 	if msg.Type == "ui.put" {
-		if _, ok := fields["screen"].(map[string]any); !ok {
-			return msg, nil, false
+		if p := object("screen"); p != "" {
+			return msg, nil, p
 		}
 		if p, has := fields["place"]; has && !slices.Contains(Places, p) {
-			return msg, nil, false
+			return msg, nil, `ui.put "place" must be one of tab, off, hidden`
 		}
 	}
 	if msg.Type == "ui.part.put" {
-		if _, ok := fields["part"].(map[string]any); !ok {
-			return msg, nil, false
+		if p := object("part"); p != "" {
+			return msg, nil, p
 		}
 	}
 	if msg.Type == "data.put" {
-		if _, ok := fields["data"].(map[string]any); !ok {
-			return msg, nil, false
+		if p := object("data"); p != "" {
+			return msg, nil, p
 		}
 	}
 	if msg.Type == "ui.revert" && msg.To < 1 {
-		return msg, nil, false
+		return msg, nil, `ui.revert needs "to" as a version number of 1 or more`
 	}
 	if msg.Type == "ui.layout" {
 		if _, ok := fields["tabs"].([]any); !ok {
-			return msg, nil, false
+			return msg, nil, `ui.layout needs "tabs" as an array`
 		}
 	}
 	delete(fields, "type")
 	delete(fields, "task")
 	delete(fields, "attachments") // only people attach files
 	payload, _ := json.Marshal(fields)
-	return msg, payload, true
+	return msg, payload, ""
 }
 
 var (

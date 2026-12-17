@@ -1,6 +1,9 @@
 package protocol
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestValidSchedule(t *testing.T) {
 	for s, want := range map[string]bool{
@@ -32,5 +35,28 @@ func TestParseUIVersionsAndRevert(t *testing.T) {
 		if ok && msg.Type == "ui.revert" && msg.To != 3 {
 			t.Errorf("%s: to=%d", raw, msg.To)
 		}
+	}
+}
+
+func TestCheckAgentMessageNamesTheField(t *testing.T) {
+	for raw, want := range map[string]string{
+		`[]`:              "not a JSON object",
+		`{"text":"hi"}`:   `"type" is missing`,
+		`{"type":"nope"}`: `unknown type "nope"`,
+		`{"type":"approval","task":"t1","id":"a1","title":"ok?","options":["yes"]}`: `approval needs "question"`,
+		`{"type":"approval","task":"t1","id":"a1","question":"ok?"}`:                `approval needs "options"`,
+		`{"type":"task.end","task":"t1","state":"done"}`:                            `task.end needs "result"`,
+		`{"type":"task.end","task":"t1","result":"ok"}`:                             `"result" must be one of`,
+		`{"type":"task.open","task":"t1","title":42}`:                               `"title" must be string`,
+		`{"type":"ui.layout"}`:                                                      `ui.layout needs "tabs"`,
+		`{"type":"data.put","name":"x","data":[1]}`:                                 `data.put needs "data" as an object`,
+	} {
+		_, _, problem := CheckAgentMessage([]byte(raw))
+		if !strings.Contains(problem, want) {
+			t.Errorf("%s: problem %q, want it to contain %q", raw, problem, want)
+		}
+	}
+	if _, _, problem := CheckAgentMessage([]byte(`{"type":"message","task":"t1","text":"hi"}`)); problem != "" {
+		t.Errorf("valid message: problem %q", problem)
 	}
 }
