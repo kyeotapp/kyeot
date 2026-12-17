@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"slices"
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -61,6 +63,18 @@ func (s *Server) removedRoutes() {
 		code, exp := s.pairs.issue(owner, id)
 		noKeep(w)
 		writeJSON(w, http.StatusOK, restoredAgent{Agent: a, Code: code, ExpiresAt: exp.UnixMilli()})
+		return nil
+	}))
+
+	s.mux.HandleFunc("DELETE /api/agents/{id}/removed", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		id := r.PathValue("id")
+		p, err := s.store.PurgeRemovedAgent(owner, id)
+		if err != nil {
+			return restoreErr(err)
+		}
+		log.Printf("removed agent purged on request: owner %s agent %s", owner, id)
+		s.dropPurged("removed agent purge (asked)", p)
+		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}))
 }
@@ -126,9 +140,37 @@ func (s *Server) purgeRemoved(now time.Time) {
 	if len(p.Agents) == 0 {
 		return
 	}
+	s.dropPurged("removed agent purge", p)
+	log.Printf("removed agent purge: agents %d, uploads %d", len(p.Agents), len(p.Uploads))
+}
+
+// dropPurged forgets pairing codes, attachment files and this computer's Hermes id files of agents the store just purged.
+func (s *Server) dropPurged(why string, p store.PurgedAgents) {
 	for _, id := range p.Agents {
 		s.pairs.drop(id)
 	}
-	s.removeUploadFiles("removed agent purge", p.Uploads)
-	log.Printf("removed agent purge: agents %d, uploads %d", len(p.Agents), len(p.Uploads))
+	s.removeUploadFiles(why, p.Uploads)
+	s.forgetLocalIDFiles(why, p.Agents)
+}
+
+// forgetLocalIDFiles deletes id files naming a purged agent, so the next start does not attach that profile as a new empty agent.
+func (s *Server) forgetLocalIDFiles(why string, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	l := &s.local
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.list == nil {
+		return
+	}
+	for _, p := range l.list() {
+		id, err := s.localAgentID(p.IDPath)
+		if err != nil || id == "" || !slices.Contains(ids, id) {
+			continue
+		}
+		if err := os.Remove(p.IDPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("%s: agent id file %s: %v", why, p.IDPath, err)
+		}
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 )
 
@@ -153,5 +154,94 @@ func TestRemovedAgentsPerOwnerAndRevoked(t *testing.T) {
 	}
 	if _, err := s.RestoreAgent(other, theirs.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoked owner restored: %v", err)
+	}
+}
+
+func TestPurgeRemovedAgentNowSameRange(t *testing.T) {
+	s, _ := openFile(t)
+	owner := s.OwnerID()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, _, err := s.CreateAgent(owner, "Gone")
+	must(err)
+	keep, _, err := s.CreateAgent(owner, "Kept")
+	must(err)
+	for _, id := range []string{a.ID, keep.ID} {
+		room, err := s.CreateRoom(owner, "Room", id, []string{"daily"})
+		must(err)
+		_, err = s.CreateTask(owner, id, "in room", NewTask{RoomID: room.ID})
+		must(err)
+		_, err = s.PutScreen(id, "home", json.RawMessage(`{"title":"Home","blocks":[]}`))
+		must(err)
+		must(s.PutData(id, "d", json.RawMessage(`{"v":1}`), nil))
+		_, err = s.db.Exec(`INSERT INTO agent_routines (agent_id, routine_id, name, last_run_at) VALUES (?1, 'daily', 'Daily', 0)`, id)
+		must(err)
+		must(s.UnlinkAgent(id))
+	}
+	if _, err := s.PurgeRemovedAgent("someone-else", a.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other owner: %v", err)
+	}
+	p, err := s.PurgeRemovedAgent(owner, a.ID)
+	must(err)
+	if !slices.Equal(p.Agents, []string{a.ID}) {
+		t.Fatalf("purged %+v", p)
+	}
+	count := func(table, id string) int {
+		var n int
+		must(s.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE agent_id = ?`, id).Scan(&n))
+		return n
+	}
+	for _, table := range []string{"tasks", "rooms", "ui_screens", "ui_data", "agent_routines"} {
+		if n := count(table, a.ID); n != 0 {
+			t.Fatalf("%s still has %d rows of the purged agent", table, n)
+		}
+		if count(table, keep.ID) == 0 {
+			t.Fatalf("%s lost the other agent's rows", table)
+		}
+	}
+	var rooms int
+	must(s.db.QueryRow(`SELECT COUNT(*) FROM room_routines WHERE room_id IN (SELECT id FROM rooms WHERE agent_id = ?)`, keep.ID).Scan(&rooms))
+	if rooms == 0 {
+		t.Fatal("other agent's room routines lost")
+	}
+	if _, err := s.PurgeRemovedAgent(owner, a.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second purge: %v", err)
+	}
+}
+
+func TestPurgeAndRestoreRaceOneWins(t *testing.T) {
+	s, _ := openFile(t)
+	owner := s.OwnerID()
+	for i := 0; i < 20; i++ {
+		a, _, err := s.CreateAgent(owner, "Race")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UnlinkAgent(a.ID); err != nil {
+			t.Fatal(err)
+		}
+		var purgeErr, restoreErr error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); _, purgeErr = s.PurgeRemovedAgent(owner, a.ID) }()
+		go func() { defer wg.Done(); _, restoreErr = s.RestoreAgent(owner, a.ID) }()
+		wg.Wait()
+		_, agentErr := s.Agent(a.ID)
+		switch {
+		case purgeErr == nil && errors.Is(restoreErr, ErrNotFound):
+			if !errors.Is(agentErr, ErrNotFound) {
+				t.Fatalf("purge won but agent is there: %v", agentErr)
+			}
+		case restoreErr == nil && errors.Is(purgeErr, ErrNotFound):
+			if removed, err := s.AgentRemoved(a.ID); err != nil || removed {
+				t.Fatalf("restore won but agent is not live: %v %v", removed, err)
+			}
+		default:
+			t.Fatalf("both or neither won: purge %v, restore %v", purgeErr, restoreErr)
+		}
 	}
 }
