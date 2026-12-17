@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/store"
 	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
@@ -178,5 +181,91 @@ func TestRestoreSendsTasksBack(t *testing.T) {
 		if m.Type == "task" && m.Task != nil && m.Task.ID == task.ID {
 			return
 		}
+	}
+}
+
+func TestPurgeRemovedNowIsOnlyTheOwnersUnlinkedAgent(t *testing.T) {
+	srv := newLocal(t)
+	ownerB, tokenB, err := srv.store.CreateOwner("B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, _, _ := srv.store.CreateAgent(store.Owner, "Mine")
+	live, _, _ := srv.store.CreateAgent(store.Owner, "Live")
+	theirs, _, _ := srv.store.CreateAgent(ownerB, "Theirs")
+	task, err := srv.store.CreateTask(store.Owner, mine.ID, "talk", store.NewTask{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, err := srv.store.CreateUpload(store.Owner, "a.txt", "text/plain", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.store.AttachUploads(task.ID, []protocol.Attachment{{ID: up.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(srv.uploadDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(srv.uploadDir(), up.ID)
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv.hub.UnlinkAgent(store.Owner, mine.ID)
+	srv.hub.UnlinkAgent(ownerB, theirs.ID)
+	code, _ := srv.pairs.issue(store.Owner, mine.ID)
+
+	purge := func(id, token string) int {
+		return removedCall(t, srv, "DELETE", "/api/agents/"+id+"/removed", token, "", nil)
+	}
+	if c := purge(mine.ID, tokenB); c != 404 {
+		t.Fatalf("user 2 purging the owner's agent: %d", c)
+	}
+	if c := purge(theirs.ID, testOwner); c != 404 {
+		t.Fatalf("server owner purging user 2's agent: %d", c)
+	}
+	if c := purge(live.ID, testOwner); c != 404 {
+		t.Fatalf("purging a live agent: %d", c)
+	}
+	if c := purge(mine.ID, ""); c != 401 {
+		t.Fatalf("no token: %d", c)
+	}
+	for _, id := range []string{mine.ID, theirs.ID} {
+		if removed, err := srv.store.AgentRemoved(id); err != nil || !removed {
+			t.Fatalf("refused purge touched %s: %v %v", id, removed, err)
+		}
+	}
+	if _, err := srv.store.Agent(live.ID); err != nil {
+		t.Fatalf("live agent: %v", err)
+	}
+	if _, err := srv.store.RevokeOwner(ownerB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.PurgeRemovedAgent(ownerB, theirs.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("revoked owner purging: %v", err)
+	}
+
+	if c := purge(mine.ID, testOwner); c != 204 {
+		t.Fatalf("purge: %d", c)
+	}
+	if _, err := srv.store.AgentRemoved(mine.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("agent should be gone: %v", err)
+	}
+	if _, err := srv.store.Task(task.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("conversation should be gone: %v", err)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("attachment file should be deleted: %v", err)
+	}
+	if c := removedCall(t, srv, "POST", "/pair/agent", "", `{"code":"`+code+`"}`, nil); c == 200 {
+		t.Fatal("pairing code of the purged agent still works")
+	}
+	var list []removedRow
+	removedCall(t, srv, "GET", "/api/agents/removed", testOwner, "", &list)
+	if len(list) != 0 {
+		t.Fatalf("purged agent listed: %+v", list)
+	}
+	if c := purge(mine.ID, testOwner); c != 404 {
+		t.Fatalf("second purge: %d", c)
 	}
 }

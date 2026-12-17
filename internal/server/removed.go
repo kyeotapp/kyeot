@@ -63,6 +63,16 @@ func (s *Server) removedRoutes() {
 		writeJSON(w, http.StatusOK, restoredAgent{Agent: a, Code: code, ExpiresAt: exp.UnixMilli()})
 		return nil
 	}))
+
+	s.mux.HandleFunc("DELETE /api/agents/{id}/removed", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		p, err := s.store.PurgeRemovedAgent(owner, r.PathValue("id"))
+		if err != nil {
+			return restoreErr(err)
+		}
+		s.dropPurged("removed agent purge (asked)", p)
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
 }
 
 func restoreErr(err error) error {
@@ -126,9 +136,14 @@ func (s *Server) purgeRemoved(now time.Time) {
 	if len(p.Agents) == 0 {
 		return
 	}
+	s.dropPurged("removed agent purge", p)
+	log.Printf("removed agent purge: agents %d, uploads %d", len(p.Agents), len(p.Uploads))
+}
+
+// dropPurged forgets pairing codes and deletes attachment files of agents the store just purged.
+func (s *Server) dropPurged(why string, p store.PurgedAgents) {
 	for _, id := range p.Agents {
 		s.pairs.drop(id)
 	}
-	s.removeUploadFiles("removed agent purge", p.Uploads)
-	log.Printf("removed agent purge: agents %d, uploads %d", len(p.Agents), len(p.Uploads))
+	s.removeUploadFiles(why, p.Uploads)
 }

@@ -65,8 +65,27 @@ type PurgedAgents struct {
 
 // PurgeRemovedAgents deletes agents unlinked before the cutoff (unix ms) with their tasks, rooms, screens, data and routines.
 func (s *Store) PurgeRemovedAgents(before int64) (PurgedAgents, error) {
+	return s.purgeAgents(`SELECT id FROM agents WHERE removed_at IS NOT NULL AND removed_at < ?`, before)
+}
+
+// PurgeRemovedAgent deletes that owner's unlinked agent now, the same way PurgeRemovedAgents does. ErrNotFound if it is not one.
+func (s *Store) PurgeRemovedAgent(ownerID, agentID string) (PurgedAgents, error) {
+	p, err := s.purgeAgents(`SELECT id FROM agents WHERE id = ? AND owner_id = ? AND removed_at IS NOT NULL AND `+liveOwner, agentID, ownerID)
+	if err == nil && len(p.Agents) == 0 {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+// purgeAgents deletes the agents the query picks, inside one transaction so a restore cannot slip in between.
+func (s *Store) purgeAgents(pick string, args ...any) (PurgedAgents, error) {
 	var p PurgedAgents
-	rows, err := s.db.Query(`SELECT id FROM agents WHERE removed_at IS NOT NULL AND removed_at < ?`, before)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return p, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(pick, args...)
 	if err != nil {
 		return p, err
 	}
@@ -74,11 +93,6 @@ func (s *Store) PurgeRemovedAgents(before int64) (PurgedAgents, error) {
 	if err != nil || len(ids) == 0 {
 		return p, err
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return p, err
-	}
-	defer tx.Rollback()
 	for _, id := range ids {
 		up, err := tx.Query(`SELECT id FROM uploads WHERE task_id IN `+agentTasks+` OR room_message_id IN `+agentTalk, id)
 		if err != nil {
