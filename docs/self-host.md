@@ -4,6 +4,15 @@
 
 The kyeot server is a single executable that users run on their own computer. The phone app connects to this server, and the server connects the agents on that computer. This document explains why the server lives on the user's computer, which defaults it runs with, and what it does on first run.
 
+## If you don't have Hermes yet
+
+kyeot's agent is [Hermes Agent](https://github.com/NousResearch/hermes-agent), an open-source AI agent made by Nous Research. kyeot does not install or set up Hermes for you. If the computer has no Hermes yet:
+
+1. Install it with the [official installation guide](https://hermes-agent.nousresearch.com/docs/getting-started/installation).
+2. Pick a model and enter its API key as that guide says (`hermes model`, or `hermes setup` for everything at once).
+3. Turn on its API server: put `API_SERVER_ENABLED=true` and a key you choose as `API_SERVER_KEY` in `~/.hermes/.env`, then start `hermes gateway` ([API server guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)).
+4. Connect it to kyeot again: on the server's own computer, tap the Hermes card in the app's "Add agent"; on another computer, run the connect command from the app again.
+
 ## Why this design
 
 Agents handle personal data such as conversations, schedules, costs, and files. When the server runs on the user's computer, those records and the agent keys (language model API keys, messenger bot tokens) never pass through the developer's hands. If the developer's servers are breached, user data is not there, and the developer does not pay for servers.

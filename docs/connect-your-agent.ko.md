@@ -2,9 +2,20 @@
 
 [English](connect-your-agent.md) · **한국어**
 
-이 문서는 직접 짠 봇이나 다른 에이전트 프레임워크를 곁에 붙이려는 개발자를 위한 것이다. 곁은 세 부분으로 되어 있다. 휴대폰과 웹에서 도는 앱, 대화와 화면을 저장하고 중계하는 덱 서버, 그리고 실제로 일을 하는 에이전트다. 앱과 덱 서버는 모든 사용자가 같은 코드를 쓰고, 사용자마다 다른 것은 에이전트뿐이다. 에이전트는 덱 서버에 밖에서 웹소켓(WebSocket) — 한 번 연결하면 양쪽이 아무 때나 메시지를 주고받을 수 있는 통로 — 으로 접속한다. 연결을 거는 쪽이 에이전트라서, 에이전트가 집 맥에서 돌더라도 집 공유기의 포트를 열 필요가 없다. 덱 서버만 에이전트가 닿을 수 있는 곳에 있으면 된다.
+이 문서는 곁과 이야기하는 프로그램을 직접 짜는 개발자를 위한 것이다. 곁에 에이전트만 붙이려면 Hermes 를 쓰고(다음 절) 나머지는 건너뛴다. 곁은 세 부분으로 되어 있다. 휴대폰과 웹에서 도는 앱, 대화와 화면을 저장하고 중계하는 덱 서버, 그리고 실제로 일을 하는 에이전트다. 앱과 덱 서버는 모든 사용자가 같은 코드를 쓰고, 사용자마다 다른 것은 에이전트뿐이다. 에이전트는 덱 서버에 밖에서 웹소켓(WebSocket) — 한 번 연결하면 양쪽이 아무 때나 메시지를 주고받을 수 있는 통로 — 으로 접속한다. 연결을 거는 쪽이 에이전트라서, 에이전트가 집 맥에서 돌더라도 집 공유기의 포트를 열 필요가 없다. 덱 서버만 에이전트가 닿을 수 있는 곳에 있으면 된다.
 
 메시지는 모두 JSON 한 덩어리이고 `type` 칸으로 종류를 구분한다. 필드 이름과 뜻은 `internal/protocol/protocol.go` 가 원본이며, 이 문서의 메시지 표는 테스트(`internal/protocol/guide_test.go`)가 그 원본과 맞는지 검사한다.
+
+## Hermes 가 아직 없다면
+
+곁의 에이전트는 [Hermes Agent](https://github.com/NousResearch/hermes-agent)다. Nous Research 가 만든 오픈소스 AI 에이전트다. 곁은 Hermes 를 대신 설치하거나 설정하지 않는다. 그 컴퓨터에 Hermes 가 아직 없으면:
+
+1. [공식 설치 안내](https://hermes-agent.nousresearch.com/docs/getting-started/installation)를 따라 설치한다.
+2. 그 안내대로 모델을 고르고 API 키를 넣는다(`hermes model`, 한 번에 다 하려면 `hermes setup`).
+3. API 서버를 켠다: `~/.hermes/.env` 에 `API_SERVER_ENABLED=true` 와 직접 정한 키 `API_SERVER_KEY` 를 넣고 `hermes gateway` 를 띄운다([API 서버 안내](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)).
+4. 곁에 다시 연결한다: 서버와 같은 컴퓨터면 앱 「에이전트 추가」의 Hermes 카드를 누르고, 다른 컴퓨터면 앱이 준 연결 명령을 다시 실행한다.
+
+다른 에이전트 제품을 붙이는 다리는 곁에 없다. 그 밖의 것은 이 문서를 따라 프로그램을 직접 짜야 한다.
 
 ## 최소 계약
 
@@ -36,7 +47,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 
 같은 토큰으로 두 번째 연결이 들어오면 덱 서버는 앞 연결을 닫는다(닫기 코드 4000, 이유 `replaced by a new connection`). 그러니 재접속 코드는 이전 연결을 확실히 버린 뒤 새로 걸어야 둘이 서로를 밀어내지 않는다. 덱 서버가 받는 메시지 하나는 1MB 까지다.
 
-형식이 틀린 메시지를 보내면 덱 서버는 아무것도 저장하지 않고 `error` 를 돌려준다. `reason` 이 `invalid message` 면 `type` 을 모르거나 필수 필드가 비었거나 값이 허용 범위 밖이라는 뜻이다. 다른 에이전트의 대화나 없는 대화 번호를 쓰면 `unknown task <번호>` 가 온다.
+형식이 틀린 메시지를 보내면 덱 서버는 아무것도 저장하지 않고 `error` 를 돌려준다. `reason` 은 `invalid message:` 로 시작하고 무엇이 틀렸는지 영어로 적는다. 예: `invalid message: approval needs "question" as a non-empty string`, `invalid message: task.end "result" must be one of done, failed, cancelled, not "ok"`. 다른 에이전트의 대화나 없는 대화 번호를 쓰면 `unknown task <번호>` 가 온다.
 
 ## 에이전트가 보내는 메시지
 
@@ -207,14 +218,14 @@ curl -s http://127.0.0.1:7700/ui/catalog
 같은 `id` 로 다시 올리면 그 화면의 새 판이 된다. 이전 판은 지워지지 않고, 소유자는 `POST /api/agents/{id}/ui/screens/{sid}/revert` 로 예전 판을 다시 올릴 수 있다. 화면을 지울 때는 `ui.remove`, 탭 순서를 바꿀 때는 `ui.layout` 을 보낸다. `ui.layout` 의 `tabs` 에는 이미 있는 화면 id 만, 겹치지 않게, `maxVisibleTabs` 개까지 넣을 수 있다.
 
 ```json
-{"type": "ui.layout", "tabs": ["revenue", "rooms", "costs"]}
+{"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
 ```
 
-고치기 전에 지금 상태를 보려면 `ui.list` 를 보낸다. 답으로 오는 `ui.state` 의 `screens` 는 화면마다 최신 판 하나씩이며 `{id, version, spec, updatedAt}` 모양이고 `spec` 이 설계도 원문이다. `tabs` 는 탭 막대에 보이는 화면 id 순서다. 처음 읽는 에이전트에게는 방, 루틴, 비용 견본 화면 셋이 이미 들어 있다.
+고치기 전에 지금 상태를 보려면 `ui.list` 를 보낸다. 답으로 오는 `ui.state` 의 `screens` 는 화면마다 최신 판 하나씩이며 `{id, version, spec, updatedAt}` 모양이고 `spec` 이 설계도 원문이다. `tabs` 는 탭 막대에 보이는 화면 id 순서다. 새 에이전트는 홈만 가지고 시작한다. 에이전트가 화면을 올리거나 사용자가 견본을 더하기 전까지 `screens` 와 `tabs` 는 둘 다 비어 있다. `ui.layout` 에 넣는 id 는 위의 `revenue` 처럼 에이전트가 만든 화면 id 다. `rooms` 같은 견본 id 는 사용자가 그 견본을 더했을 때만 있다.
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "rooms", "version": 1, "spec": {"version": 1, "id": "rooms", "title": "방", "icon": "number", "blocks": [{"type": "rooms"}]}, "updatedAt": 1762851600000}], "tabs": ["rooms"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "수익", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.month"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` 는 아래 「데이터 묶음」 절의 묶음들이다. 묶음이 하나도 없으면 빈 객체다.

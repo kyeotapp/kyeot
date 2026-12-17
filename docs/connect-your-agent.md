@@ -2,9 +2,20 @@
 
 **English** · [한국어](connect-your-agent.ko.md)
 
-This document is for developers who want to attach their own bot or another agent framework to kyeot. kyeot has three parts: the app that runs on phones and the web, the deck server that stores and relays conversations and screens, and the agent that does the actual work. Every user runs the same app and deck server code. Only the agent differs per user. The agent connects to the deck server from outside over a WebSocket — a channel where, once connected, both sides can send messages at any time. Because the agent opens the connection, you do not need to open a port on your home router even if the agent runs on a Mac at home. The deck server only needs to be somewhere the agent can reach.
+This document is for developers who write their own program to talk to kyeot. If you only want an agent in kyeot, use Hermes (next section) and skip the rest. kyeot has three parts: the app that runs on phones and the web, the deck server that stores and relays conversations and screens, and the agent that does the actual work. Every user runs the same app and deck server code. Only the agent differs per user. The agent connects to the deck server from outside over a WebSocket — a channel where, once connected, both sides can send messages at any time. Because the agent opens the connection, you do not need to open a port on your home router even if the agent runs on a Mac at home. The deck server only needs to be somewhere the agent can reach.
 
 Every message is a single JSON object, and its `type` field tells the kind. `internal/protocol/protocol.go` is the source of truth for field names and meanings. A test (`internal/protocol/guide_test.go`) checks that the message tables in this document match that source.
+
+## If you don't have Hermes yet
+
+kyeot's agent is [Hermes Agent](https://github.com/NousResearch/hermes-agent), an open-source AI agent made by Nous Research. kyeot does not install or set up Hermes for you. If the computer has no Hermes yet:
+
+1. Install it with the [official installation guide](https://hermes-agent.nousresearch.com/docs/getting-started/installation).
+2. Pick a model and enter its API key as that guide says (`hermes model`, or `hermes setup` for everything at once).
+3. Turn on its API server: put `API_SERVER_ENABLED=true` and a key you choose as `API_SERVER_KEY` in `~/.hermes/.env`, then start `hermes gateway` ([API server guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)).
+4. Connect it to kyeot again: on the server's own computer, tap the Hermes card in the app's "Add agent"; on another computer, run the connect command from the app again.
+
+kyeot has no ready-made bridge for other agent products. Anything else needs its own program written against this document.
 
 ## Minimum contract
 
@@ -36,7 +47,7 @@ After a successful connection, the deck server marks the agent as `idle`. The ag
 
 If a second connection arrives with the same token, the deck server closes the earlier one (close code 4000, reason `replaced by a new connection`). So reconnect code must fully drop the old connection before opening a new one, or the two will keep pushing each other out. The deck server accepts messages up to 1MB each.
 
-If a message is malformed, the deck server stores nothing and returns `error`. A `reason` of `invalid message` means the `type` is unknown, a required field is empty, or a value is out of range. Using another agent's conversation or a nonexistent conversation ID returns `unknown task <id>`.
+If a message is malformed, the deck server stores nothing and returns `error`. The `reason` starts with `invalid message:` and names what is wrong, for example `invalid message: approval needs "question" as a non-empty string` or `invalid message: task.end "result" must be one of done, failed, cancelled, not "ok"`. Using another agent's conversation or a nonexistent conversation ID returns `unknown task <id>`.
 
 ## Messages the agent sends
 
@@ -207,14 +218,14 @@ On rejection, `ok` is false and `reason` says what was wrong. For example, an un
 Uploading again with the same `id` creates a new revision of that screen. Earlier revisions are not deleted, and the owner can restore an old one with `POST /api/agents/{id}/ui/screens/{sid}/revert`. To delete a screen, send `ui.remove`. To change tab order, send `ui.layout`. The `tabs` of `ui.layout` may contain only existing screen IDs, without duplicates, up to `maxVisibleTabs`.
 
 ```json
-{"type": "ui.layout", "tabs": ["revenue", "rooms", "costs"]}
+{"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
 ```
 
-To see the current state before changing it, send `ui.list`. In the `ui.state` answer, `screens` holds the latest revision of each screen in the shape `{id, version, spec, updatedAt}`, and `spec` is the original spec. `tabs` is the order of screen IDs shown in the tab bar. An agent reading for the first time already has three starter screens: rooms, routines, and costs.
+To see the current state before changing it, send `ui.list`. In the `ui.state` answer, `screens` holds the latest revision of each screen in the shape `{id, version, spec, updatedAt}`, and `spec` is the original spec. `tabs` is the order of screen IDs shown in the tab bar. A new agent starts with Home only: `screens` and `tabs` are both empty until the agent uploads a screen or the user adds a template. The IDs in `ui.layout` are your own screen IDs, such as `revenue` above; template IDs like `rooms` exist only if the user added that template.
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "rooms", "version": 1, "spec": {"version": 1, "id": "rooms", "title": "Rooms", "icon": "number", "blocks": [{"type": "rooms"}]}, "updatedAt": 1762851600000}], "tabs": ["rooms"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "Revenue", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "This month", "value": {"$data": "revenue.month"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` holds the bundles from the "Data bundles" section below. If there are no bundles, it is an empty object.
