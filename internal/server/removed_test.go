@@ -269,3 +269,31 @@ func TestPurgeRemovedNowIsOnlyTheOwnersUnlinkedAgent(t *testing.T) {
 		t.Fatalf("second purge: %d", c)
 	}
 }
+
+func TestPurgeLocalHermesDoesNotComeBackOnRestart(t *testing.T) {
+	for _, asked := range []bool{true, false} {
+		srv := newLocal(t)
+		f := setFakeLocal(t, srv)
+		_, out := localCall(t, srv, "POST", "/api/local-hermes/connect", testOwner)
+		id := out["agentId"].(string)
+		<-f.started
+		srv.hub.UnlinkAgent(store.Owner, id)
+		if asked {
+			if c := removedCall(t, srv, "DELETE", "/api/agents/"+id+"/removed", testOwner, "", nil); c != 204 {
+				t.Fatalf("purge: %d", c)
+			}
+		} else {
+			srv.purgeRemoved(time.Now().Add(store.RemovedKeep + 1e9))
+		}
+		if _, err := os.Stat(f.path); !os.IsNotExist(err) {
+			t.Fatalf("asked=%v: id file of the purged agent should be gone: %v", asked, err)
+		}
+		consented, err := srv.ResumeLocalHermes()
+		if err != nil || consented {
+			t.Fatalf("asked=%v: restart should wait for the app: consented %v, %v", asked, consented, err)
+		}
+		if n := agentCount(t, srv); n != 0 {
+			t.Fatalf("asked=%v: restart made %d new agents", asked, n)
+		}
+	}
+}
