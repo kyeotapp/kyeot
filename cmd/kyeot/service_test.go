@@ -471,11 +471,11 @@ func TestPreflightNoHermesEnglishPointsToGuide(t *testing.T) {
 	h, _ := fakeHost(t, "darwin")
 	h.fileKey = false
 	err := preflight(h, false)
-	if err == nil || hasHangul(err.Error()) || !strings.Contains(err.Error(), "Could not find Hermes") || !strings.Contains(err.Error(), connectDoc) {
+	if err == nil || hasHangul(err.Error()) || !strings.Contains(err.Error(), "Could not find Hermes") || !strings.Contains(err.Error(), hermesInstallDoc) || !strings.Contains(err.Error(), connectDoc) || strings.Contains(err.Error(), "Claude") {
 		t.Fatalf("got %v", err)
 	}
 	setLang(t, "ko", "", "", "")
-	if err := preflight(h, false); err == nil || !strings.Contains(err.Error(), connectDoc) {
+	if err := preflight(h, false); err == nil || !strings.Contains(err.Error(), hermesInstallDoc) || !strings.Contains(err.Error(), connectDoc) {
 		t.Fatalf("Korean error lost the guide: %v", err)
 	}
 }

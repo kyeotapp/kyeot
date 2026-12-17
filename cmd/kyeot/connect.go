@@ -113,7 +113,7 @@ func runConnect(args []string) error {
 
 	cfg := hermesbridge.FromEnv()
 	if cfg.HermesKey == "" {
-		return noHermes("~/.hermes")
+		return noHermes(cfg.HermesHome)
 	}
 	cfg.DeckURL, cfg.AgentToken = c.URL, c.Token
 	if f := connectFile(); f != "" && !loopbackURL(c.URL) { // same computer: the server already measures
@@ -206,14 +206,20 @@ func savePrivate(path string, v any) error {
 	return os.Rename(f.Name(), path)
 }
 
-// reachHint appends what to check when the server is unreachable, by kind of address.
-// noHermes is the error when this computer has no Hermes key. It points other agents to the guide.
+// noHermes is the error when this computer has no Hermes key. It points to the Hermes install guide.
 func noHermes(home string) error {
-	return fmt.Errorf(tr("이 컴퓨터에서 Hermes 를 찾지 못했다 (API_SERVER_KEY 가 환경변수나 %s/.env 에 없다)\n다른 에이전트(Claude Code, Codex, 직접 만든 프로그램)는 이 명령 대신 %s 를 따라 붙인다"), home, connectDoc)
+	if home == "" {
+		home = "~/.hermes"
+	}
+	return fmt.Errorf(tr("이 컴퓨터에서 Hermes 를 찾지 못했다 (API_SERVER_KEY 가 환경변수나 %s/.env 에 없다)\nHermes 를 먼저 설치한다: %s\n직접 만든 프로그램은 %s 를 따라 붙인다"), home, hermesInstallDoc, connectDoc)
 }
 
-const connectDoc = "https://github.com/kyeotapp/kyeot/blob/main/docs/connect-your-agent.md"
+const (
+	hermesInstallDoc = "https://hermes-agent.nousresearch.com/docs/getting-started/installation"
+	connectDoc       = "https://github.com/kyeotapp/kyeot/blob/main/docs/connect-your-agent.md"
+)
 
+// reachHint appends what to check when the server is unreachable, by kind of address.
 func reachHint(raw string) string {
 	u, err := neturl.Parse(raw)
 	if err != nil {

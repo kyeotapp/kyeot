@@ -2,9 +2,20 @@
 
 [English](connect-your-agent.md) · **한국어**
 
-이 문서는 직접 짠 봇이나 다른 에이전트 프레임워크를 곁에 붙이려는 개발자를 위한 것이다. 곁은 세 부분으로 되어 있다. 휴대폰과 웹에서 도는 앱, 대화와 화면을 저장하고 중계하는 덱 서버, 그리고 실제로 일을 하는 에이전트다. 앱과 덱 서버는 모든 사용자가 같은 코드를 쓰고, 사용자마다 다른 것은 에이전트뿐이다. 에이전트는 덱 서버에 밖에서 웹소켓(WebSocket) — 한 번 연결하면 양쪽이 아무 때나 메시지를 주고받을 수 있는 통로 — 으로 접속한다. 연결을 거는 쪽이 에이전트라서, 에이전트가 집 맥에서 돌더라도 집 공유기의 포트를 열 필요가 없다. 덱 서버만 에이전트가 닿을 수 있는 곳에 있으면 된다.
+이 문서는 곁과 이야기하는 프로그램을 직접 짜는 개발자를 위한 것이다. 곁에 에이전트만 붙이려면 Hermes 를 쓰고(다음 절) 나머지는 건너뛴다. 곁은 세 부분으로 되어 있다. 휴대폰과 웹에서 도는 앱, 대화와 화면을 저장하고 중계하는 덱 서버, 그리고 실제로 일을 하는 에이전트다. 앱과 덱 서버는 모든 사용자가 같은 코드를 쓰고, 사용자마다 다른 것은 에이전트뿐이다. 에이전트는 덱 서버에 밖에서 웹소켓(WebSocket) — 한 번 연결하면 양쪽이 아무 때나 메시지를 주고받을 수 있는 통로 — 으로 접속한다. 연결을 거는 쪽이 에이전트라서, 에이전트가 집 맥에서 돌더라도 집 공유기의 포트를 열 필요가 없다. 덱 서버만 에이전트가 닿을 수 있는 곳에 있으면 된다.
 
 메시지는 모두 JSON 한 덩어리이고 `type` 칸으로 종류를 구분한다. 필드 이름과 뜻은 `internal/protocol/protocol.go` 가 원본이며, 이 문서의 메시지 표는 테스트(`internal/protocol/guide_test.go`)가 그 원본과 맞는지 검사한다.
+
+## Hermes 가 아직 없다면
+
+곁의 에이전트는 [Hermes Agent](https://github.com/NousResearch/hermes-agent)다. Nous Research 가 만든 오픈소스 AI 에이전트다. 곁은 Hermes 를 대신 설치하거나 설정하지 않는다. 그 컴퓨터에 Hermes 가 아직 없으면:
+
+1. [공식 설치 안내](https://hermes-agent.nousresearch.com/docs/getting-started/installation)를 따라 설치한다.
+2. 그 안내대로 모델을 고르고 API 키를 넣는다(`hermes model`, 한 번에 다 하려면 `hermes setup`).
+3. API 서버를 켠다: `~/.hermes/.env` 에 `API_SERVER_ENABLED=true` 와 직접 정한 키 `API_SERVER_KEY` 를 넣고 `hermes gateway` 를 띄운다([API 서버 안내](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)).
+4. 곁에 다시 연결한다: 서버와 같은 컴퓨터면 앱 「에이전트 추가」의 Hermes 카드를 누르고, 다른 컴퓨터면 앱이 준 연결 명령을 다시 실행한다.
+
+다른 에이전트 제품을 붙이는 다리는 곁에 없다. 그 밖의 것은 이 문서를 따라 프로그램을 직접 짜야 한다.
 
 ## 최소 계약
 

@@ -2,9 +2,20 @@
 
 **English** · [한국어](connect-your-agent.ko.md)
 
-This document is for developers who want to attach their own bot or another agent framework to kyeot. kyeot has three parts: the app that runs on phones and the web, the deck server that stores and relays conversations and screens, and the agent that does the actual work. Every user runs the same app and deck server code. Only the agent differs per user. The agent connects to the deck server from outside over a WebSocket — a channel where, once connected, both sides can send messages at any time. Because the agent opens the connection, you do not need to open a port on your home router even if the agent runs on a Mac at home. The deck server only needs to be somewhere the agent can reach.
+This document is for developers who write their own program to talk to kyeot. If you only want an agent in kyeot, use Hermes (next section) and skip the rest. kyeot has three parts: the app that runs on phones and the web, the deck server that stores and relays conversations and screens, and the agent that does the actual work. Every user runs the same app and deck server code. Only the agent differs per user. The agent connects to the deck server from outside over a WebSocket — a channel where, once connected, both sides can send messages at any time. Because the agent opens the connection, you do not need to open a port on your home router even if the agent runs on a Mac at home. The deck server only needs to be somewhere the agent can reach.
 
 Every message is a single JSON object, and its `type` field tells the kind. `internal/protocol/protocol.go` is the source of truth for field names and meanings. A test (`internal/protocol/guide_test.go`) checks that the message tables in this document match that source.
+
+## If you don't have Hermes yet
+
+kyeot's agent is [Hermes Agent](https://github.com/NousResearch/hermes-agent), an open-source AI agent made by Nous Research. kyeot does not install or set up Hermes for you. If the computer has no Hermes yet:
+
+1. Install it with the [official installation guide](https://hermes-agent.nousresearch.com/docs/getting-started/installation).
+2. Pick a model and enter its API key as that guide says (`hermes model`, or `hermes setup` for everything at once).
+3. Turn on its API server: put `API_SERVER_ENABLED=true` and a key you choose as `API_SERVER_KEY` in `~/.hermes/.env`, then start `hermes gateway` ([API server guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)).
+4. Connect it to kyeot again: on the server's own computer, tap the Hermes card in the app's "Add agent"; on another computer, run the connect command from the app again.
+
+kyeot has no ready-made bridge for other agent products. Anything else needs its own program written against this document.
 
 ## Minimum contract
 

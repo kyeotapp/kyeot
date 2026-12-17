@@ -4,6 +4,15 @@
 
 곁 서버는 사용자가 자기 컴퓨터에 올리는 실행 파일 하나다. 폰 앱이 이 서버에 붙고, 서버가 그 컴퓨터의 에이전트를 붙인다. 이 문서는 서버가 왜 사용자 컴퓨터에 있는지, 어떤 기본값으로 도는지, 첫 실행에서 무엇을 하는지 적는다.
 
+## Hermes 가 아직 없다면
+
+곁의 에이전트는 [Hermes Agent](https://github.com/NousResearch/hermes-agent)다. Nous Research 가 만든 오픈소스 AI 에이전트다. 곁은 Hermes 를 대신 설치하거나 설정하지 않는다. 그 컴퓨터에 Hermes 가 아직 없으면:
+
+1. [공식 설치 안내](https://hermes-agent.nousresearch.com/docs/getting-started/installation)를 따라 설치한다.
+2. 그 안내대로 모델을 고르고 API 키를 넣는다(`hermes model`, 한 번에 다 하려면 `hermes setup`).
+3. API 서버를 켠다: `~/.hermes/.env` 에 `API_SERVER_ENABLED=true` 와 직접 정한 키 `API_SERVER_KEY` 를 넣고 `hermes gateway` 를 띄운다([API 서버 안내](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server)).
+4. 곁에 다시 연결한다: 서버와 같은 컴퓨터면 앱 「에이전트 추가」의 Hermes 카드를 누르고, 다른 컴퓨터면 앱이 준 연결 명령을 다시 실행한다.
+
 ## 왜 이 구조인가
 
 에이전트는 대화와 일정, 비용, 파일 같은 개인 데이터를 다룬다. 서버가 사용자 컴퓨터에 있으면 그 기록과 에이전트의 키(언어 모델 API 키, 메신저 봇 토큰)가 제작자 손을 거치지 않는다. 제작자 서버가 털려도 사용자 데이터는 거기 없고, 제작자가 서버 비용을 낼 일도 없다.
