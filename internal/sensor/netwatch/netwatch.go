@@ -187,12 +187,17 @@ func (s *Sensor) cleanup() {
 	}
 }
 
-// Build makes the bundle from today's records.
+// Build makes the bundle from today's records. The flow periods also read yesterday's, so the day period reaches past midnight.
 func (s *Sensor) Build() Bundle {
 	s.mu.Lock()
 	failed := s.failed
 	s.mu.Unlock()
-	return build(readRecords(filepath.Join(s.Dir, s.now().Format("2006-01-02")+".tsv")), failed)
+	now := s.now()
+	day := func(t time.Time) []record { return readRecords(filepath.Join(s.Dir, t.Format("2006-01-02")+".tsv")) }
+	today := day(now)
+	b := build(today, failed)
+	b.addRanges(append(day(now.AddDate(0, 0, -1)), today...), now)
+	return b
 }
 
 // Publish builds the bundle and hands it to Push.

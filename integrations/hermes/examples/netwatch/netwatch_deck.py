@@ -1,13 +1,13 @@
 """Uploads the netwatch records as the netwatch data bundle of the kyeot network tab.
 
 ## Target
-Today's records written by netwatch.sh (Mac ~/Library/Logs/netwatch, Linux ~/.local/state/netwatch, overridable with NETWATCH_DIR).
+Today's records written by netwatch.sh (Mac ~/Library/Logs/netwatch, Linux ~/.local/state/netwatch, overridable with NETWATCH_DIR). The flow periods also read yesterday's file.
 
 ## Rules
 State values are used as-is from netwatch.sh: OK, NO_ROUTE, GW_DOWN, WAN_DOWN, DNS_DOWN.
 An outage is an abnormal stretch in today's records. Samples taken while asleep (asleep=1), and a NO_ROUTE right after waking on battery before Wi-Fi reconnects, are boundaries of a stretch, not outages.
 Under 60 seconds is shown only as a "순간 끊김" (blip) and not counted.
-The response-time flow is the latest 60 samples (about 20 minutes). DNS is normal as long as it answers (it asks for a nonexistent name, so NXDOMAIN is also normal).
+The response-time flow is the latest 60 samples (about 20 minutes). Its period buttons 1시간, 6시간 and 하루 average the samples into 60 equal slices ending now (a slice without a number is null), and each period's head is the internet average of what it draws (the router's when the internet has no number). DNS is normal as long as it answers (it asks for a nonexistent name, so NXDOMAIN is also normal).
 
 ## Notifications
 Sends no notifications. Prints nothing on success; on failure prints one line with the reason.
@@ -15,13 +15,15 @@ Sends no notifications. Prints nothing on success; on failure prints one line wi
 ## Does not
 Does not modify or delete record files. The router address and MAC are not put in the bundle.
 """
-import json, os, platform, sys, urllib.request
-from datetime import datetime
+import json, math, os, platform, sys, urllib.request
+from datetime import datetime, timedelta
 
 DEFAULT_DIR = "~/Library/Logs/netwatch" if platform.system() == "Darwin" else os.path.join(os.environ.get("XDG_STATE_HOME", "~/.local/state"), "netwatch")
 DIR = os.path.expanduser(os.environ.get("NETWATCH_DIR", DEFAULT_DIR))
 DECK = os.environ.get("DECK", "http://127.0.0.1:7701")
 FLOW_N = 60
+FLOW_BUCKETS = 60
+SPANS = [("1h", "1시간", 3600), ("6h", "6시간", 6 * 3600), ("1d", "하루", 24 * 3600)]
 RECENT_INCIDENTS = 8
 MIN_INCIDENT_SEC = 60
 
@@ -64,8 +66,8 @@ def dur_text(sec):
     return f"{sec // 3600}시간 {sec % 3600 // 60}분"
 
 
-def read_today():
-    path = os.path.join(DIR, datetime.now().strftime("%Y-%m-%d") + ".tsv")
+def read_day(day):
+    path = os.path.join(DIR, day.strftime("%Y-%m-%d") + ".tsv")
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -116,7 +118,64 @@ def incidents_of(runs):
     return out[:RECENT_INCIDENTS], counted_n
 
 
-def build(recs):
+def round2(v):
+    return math.floor(v * 100 + 0.5) / 100
+
+
+def head_of(gw, wan):
+    for label, values in (("외부 평균", wan), ("공유기 평균", gw)):
+        xs = [v for v in values if v is not None]
+        if xs:
+            total = 0.0
+            for v in xs:
+                total += v
+            return {"label": label, "value": round2(total / len(xs))}
+    return None
+
+
+def bucketed(recs, now, span):
+    end = int(now.timestamp())
+    start, width = end - span, span // FLOW_BUCKETS
+    sums = [[0.0] * FLOW_BUCKETS for _ in range(2)]
+    counts = [[0] * FLOW_BUCKETS for _ in range(2)]
+    for r in recs:
+        try:
+            t = int(datetime.strptime(r["ts"], "%Y-%m-%d %H:%M:%S").timestamp())
+        except ValueError:
+            continue
+        if t <= start or t > end:
+            continue
+        i = (t - start - 1) * FLOW_BUCKETS // span
+        for j, k in enumerate(("gw_ms", "wan_ms")):
+            v = num(r.get(k))
+            if v is not None:
+                sums[j][i] += v
+                counts[j][i] += 1
+    labels = [datetime.fromtimestamp(start + (i + 1) * width).strftime("%H:%M") for i in range(FLOW_BUCKETS)]
+    avg = [[round2(sums[j][i] / counts[j][i]) if counts[j][i] else None for i in range(FLOW_BUCKETS)] for j in range(2)]
+    return labels, avg[0], avg[1]
+
+
+def flow_ranges(flow, history, now):
+    def with_head(r, gw, wan):
+        h = head_of(gw, wan)
+        if h:
+            r["head"] = h
+        return r
+
+    out = [with_head({"key": "20m", "label": "20분"}, [num(r.get("gw_ms")) for r in flow], [num(r.get("wan_ms")) for r in flow])]
+    for key, label, span in SPANS:
+        labels, gw, wan = bucketed(history, now, span)
+        out.append(with_head({
+            "key": key,
+            "label": label,
+            "labels": labels,
+            "series": [{"name": "공유기", "values": gw, "color": "blue"}, {"name": "외부", "values": wan, "color": "purple"}],
+        }, gw, wan))
+    return out
+
+
+def build(recs, history, now):
     last = recs[-1] if recs else {}
     st = last.get("st", "")
     flow = recs[-FLOW_N:]
@@ -143,13 +202,16 @@ def build(recs):
                 {"name": "공유기", "values": [num(r.get("gw_ms")) for r in flow], "color": "blue"},
                 {"name": "외부", "values": [num(r.get("wan_ms")) for r in flow], "color": "purple"},
             ],
+            "ranges": flow_ranges(flow, history, now),
         },
         "incidents": incidents,
     }
 
 
 def main():
-    body = json.dumps({"name": "netwatch", "data": build(read_today())}, ensure_ascii=False).encode()
+    now = datetime.now()
+    today = read_day(now)
+    body = json.dumps({"name": "netwatch", "data": build(today, read_day(now - timedelta(days=1)) + today, now)}, ensure_ascii=False).encode()
     req = urllib.request.Request(DECK + "/data/put", data=body, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:

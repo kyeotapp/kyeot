@@ -3,6 +3,7 @@ package netwatch
 import (
 	"bufio"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -244,6 +245,108 @@ type statusItem struct {
 	Note  string `json:"note"`
 }
 
+// flowRange is one period button of the flow chart. The first leaves labels and series out, so the chart uses the outer ones.
+type flowRange struct {
+	Key    string     `json:"key"`
+	Label  string     `json:"label"`
+	Labels []string   `json:"labels,omitempty"`
+	Series []series   `json:"series,omitempty"`
+	Head   *rangeHead `json:"head,omitempty"`
+}
+
+// rangeHead is the chart's big number for a period: the internet average, or the router's when the internet has none. Without it the app shows the router's change, red when it drops.
+type rangeHead struct {
+	Label string  `json:"label"`
+	Value float64 `json:"value"` // no unit, so the chart's ms and one decimal apply
+}
+
+// round2 rounds the same way as the Python original, so both give the same bits.
+func round2(v float64) float64 { return math.Floor(v*100+0.5) / 100 }
+
+// headOf averages the internet numbers, else the router's. nil when neither has one.
+func headOf(gw, wan []*float64) *rangeHead {
+	for _, c := range []struct {
+		label  string
+		values []*float64
+	}{{"외부 평균", wan}, {"공유기 평균", gw}} {
+		sum, n := 0.0, 0
+		for _, v := range c.values {
+			if v != nil {
+				sum += *v
+				n++
+			}
+		}
+		if n > 0 {
+			return &rangeHead{c.label, round2(sum / float64(n))}
+		}
+	}
+	return nil
+}
+
+// spans are the longer periods, each averaged into flowBuckets points ending at now.
+var spans = []struct {
+	key, label string
+	dur        time.Duration
+}{{"1h", "1시간", time.Hour}, {"6h", "6시간", 6 * time.Hour}, {"1d", "하루", 24 * time.Hour}}
+
+const flowBuckets = 60
+
+// bucketed averages gw_ms and wan_ms over flowBuckets equal slices of (now-dur, now]. A slice without a number is null.
+func bucketed(recs []record, now time.Time, dur time.Duration) ([]string, []*float64, []*float64) {
+	end, span := now.Unix(), int64(dur.Seconds())
+	start, width := end-span, span/flowBuckets
+	var sum [2][flowBuckets]float64
+	var cnt [2][flowBuckets]int
+	for _, r := range recs {
+		t, err := time.ParseInLocation(tsLayout, r["ts"], time.Local)
+		if err != nil || t.Unix() <= start || t.Unix() > end {
+			continue
+		}
+		i := (t.Unix() - start - 1) * flowBuckets / span
+		for j, k := range []string{"gw_ms", "wan_ms"} {
+			if v := num(r[k]); v != nil {
+				sum[j][i] += *v
+				cnt[j][i]++
+			}
+		}
+	}
+	labels := make([]string, flowBuckets)
+	avg := [2][]*float64{make([]*float64, flowBuckets), make([]*float64, flowBuckets)}
+	for i := range flowBuckets {
+		labels[i] = time.Unix(start+int64(i+1)*width, 0).In(time.Local).Format("15:04")
+		for j := range 2 {
+			if cnt[j][i] > 0 {
+				v := round2(sum[j][i] / float64(cnt[j][i]))
+				avg[j][i] = &v
+			}
+		}
+	}
+	return labels, avg[0], avg[1]
+}
+
+// addRanges puts the period buttons on the flow chart. recs may reach into yesterday so the day period is full.
+func (b *Bundle) addRanges(recs []record, now time.Time) {
+	var gw, wan []*float64
+	if len(b.Flow.Series) > 1 {
+		gw, wan = b.Flow.Series[0].Values, b.Flow.Series[1].Values
+	}
+	b.Flow.Ranges = []flowRange{{Key: "20m", Label: "20분", Head: headOf(gw, wan)}}
+	for _, sp := range spans {
+		labels, gw, wan := bucketed(recs, now, sp.dur)
+		b.Flow.Ranges = append(b.Flow.Ranges, flowRange{sp.key, sp.label, labels, []series{{"공유기", gw, "blue"}, {"외부", wan, "purple"}}, headOf(gw, wan)})
+	}
+	for i, r := range b.Flow.Ranges {
+		b.Text.Put(text.Path("flow.ranges", i, "label"), text.M("netwatch.range."+r.Key))
+		if r.Series != nil {
+			b.Text.Put(text.Path("flow.ranges", i, "series.0.name"), text.M("netwatch.series.router"))
+			b.Text.Put(text.Path("flow.ranges", i, "series.1.name"), text.M("netwatch.series.internet"))
+		}
+		if r.Head != nil {
+			b.Text.Put(text.Path("flow.ranges", i, "head.label"), text.M(map[bool]string{true: "netwatch.head.internet_avg", false: "netwatch.head.router_avg"}[r.Head.Label == "외부 평균"]))
+		}
+	}
+}
+
 type series struct {
 	Name   string     `json:"name"`
 	Values []*float64 `json:"values"`
@@ -262,8 +365,9 @@ type Bundle struct {
 	} `json:"now"`
 	Status []statusItem `json:"status"`
 	Flow   struct {
-		Labels []string `json:"labels"`
-		Series []series `json:"series"`
+		Labels []string    `json:"labels"`
+		Series []series    `json:"series"`
+		Ranges []flowRange `json:"ranges"`
 	} `json:"flow"`
 	Incidents    []incident `json:"incidents"`
 	SamplesToday int        `json:"samples_today"`
