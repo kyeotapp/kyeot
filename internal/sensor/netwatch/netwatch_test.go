@@ -306,14 +306,18 @@ func TestFlowRangeAverages(t *testing.T) {
 		line("08:59:59", "OK", "gw_ms=100", "wan_ms=100"), // before the hour
 		line("09:00:00", "OK", "gw_ms=100", "wan_ms=100"), // the window is open at its start
 		line("09:00:20", "OK", "gw_ms=1", "wan_ms=10"),
-		line("09:00:40", "OK", "gw_ms=2", "wan_ms=-"),
-		line("09:01:00", "OK", "gw_ms=4", "wan_ms=-"),
+		line("09:00:40", "WAN_DOWN", "gw_ms=2", "wan_ms=-"), // the internet failed inside slice 0
+		line("09:01:00", "OK", "gw_ms=4", "wan_ms=12"),      // a slice's end belongs to it
+		line("09:01:01", "OK", "gw_ms=5", "wan_ms=13"),      // one second later is the next slice
+		line("09:10:00", "OK", "gw_ms=50", "wan_ms=50", "asleep=1"),
+		line("09:10:10", "NO_ROUTE", "gw_ms=-", "wan_ms=-", "pwr=Battery"), // waking on battery, still dozing
+		line("09:10:30", "OK", "gw_ms=3", "wan_ms=11"),
 		line("10:00:00", "OK", "gw_ms=7.006", "wan_ms=20"),
 		line("10:00:01", "OK", "gw_ms=100", "wan_ms=100"), // after now
 	}
 	labels, gw, wan := bucketed(recs, now, time.Hour)
-	if labels[0] != "09:01" || labels[flowBuckets-1] != "10:00" {
-		t.Fatalf("labels %s..%s", labels[0], labels[flowBuckets-1])
+	if labels[0] != "09:01" || labels[1] != "09:02" || labels[flowBuckets-1] != "10:00" {
+		t.Fatalf("labels %s %s..%s", labels[0], labels[1], labels[flowBuckets-1])
 	}
 	val := func(p *float64) any {
 		if p == nil {
@@ -321,9 +325,40 @@ func TestFlowRangeAverages(t *testing.T) {
 		}
 		return *p
 	}
-	got := []any{val(gw[0]), val(wan[0]), val(gw[1]), val(wan[30]), val(gw[59]), val(wan[59])}
-	if want := []any{2.33, 10.0, nil, nil, 7.01, 20.0}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("averages %v, want %v", got, want)
+	got := []any{val(gw[0]), val(wan[0]), val(gw[1]), val(wan[1]), val(gw[2]), val(gw[10]), val(wan[10]), val(wan[30]), val(gw[59]), val(wan[59])}
+	want := []any{2.33, nil, 5.0, 13.0, nil, 3.0, 11.0, nil, 7.01, 20.0}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %v\nwant %v\n(slice 0: router averages, internet empty for its failure; slice 10: dozing samples left out)", got, want)
+	}
+}
+
+// The two-file path (yesterday + today) matches the Python original. The 2026-11-15 file is part of the 16th moved a day back.
+func TestRangesSameAsPythonAcrossTwoFiles(t *testing.T) {
+	now := time.Date(2026, 11, 16, 15, 0, 0, 0, time.Local)
+	b := (&Sensor{Dir: "testdata", Now: func() time.Time { return now }}).Build()
+	raw, _ := json.Marshal(b.Flow.Ranges)
+	want, err := os.ReadFile("testdata/2026-11-16.ranges.want.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, exp any
+	json.Unmarshal(raw, &got)
+	json.Unmarshal(want, &exp)
+	if !reflect.DeepEqual(got, exp) {
+		t.Fatalf("Go\n%s\nPython\n%s", raw, want)
+	}
+	if b.Flow.Ranges[3].Head == nil || b.Flow.Ranges[3].Head.Value == realDay().Flow.Ranges[3].Head.Value {
+		t.Fatal("the day period should read yesterday's file too")
+	}
+}
+
+func TestBuildWithoutYesterday(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 17, 0, 30, 0, 0, time.Local)
+	os.WriteFile(filepath.Join(dir, "2026-11-17.tsv"), []byte("2026-11-17 00:29:40\tst=OK\tgw_ms=2\twan_ms=8\n"), 0o600)
+	b := (&Sensor{Dir: dir, Now: func() time.Time { return now }}).Build()
+	if len(b.Flow.Ranges) != 4 || b.Flow.Ranges[3].Head == nil || b.Flow.Ranges[3].Head.Value != 8 {
+		t.Fatalf("no yesterday file draws from today alone: %+v", b.Flow.Ranges)
 	}
 }
 

@@ -133,15 +133,22 @@ type outage struct {
 	order                 []string // order of first appearance; ties use this order
 }
 
-// outageRuns groups abnormal stretches. A sleeping sample and the battery NO_ROUTE right after it are a boundary, not an outage.
+// dozing marks a sleeping sample and the battery NO_ROUTE right after it, taken before Wi-Fi is back.
+func dozing(recs []record) []bool {
+	out := make([]bool, len(recs))
+	for i, r := range recs {
+		out[i] = asleep(r) || (i > 0 && out[i-1] && r["st"] == "NO_ROUTE" && r["pwr"] == "Battery")
+	}
+	return out
+}
+
+// outageRuns groups abnormal stretches. A dozing sample is a boundary, not an outage.
 func outageRuns(recs []record) []*outage {
 	var runs []*outage
 	var cur *outage
-	prevDozing := false
-	for _, r := range recs {
-		dozing := asleep(r) || (prevDozing && r["st"] == "NO_ROUTE" && r["pwr"] == "Battery")
-		prevDozing = dozing
-		if dozing {
+	doze := dozing(recs)
+	for n, r := range recs {
+		if doze[n] {
 			if cur != nil {
 				runs, cur = append(runs, cur), nil
 			}
@@ -291,15 +298,18 @@ var spans = []struct {
 
 const flowBuckets = 60
 
-// bucketed averages gw_ms and wan_ms over flowBuckets equal slices of (now-dur, now]. A slice without a number is null.
+// bucketed averages gw_ms and wan_ms over flowBuckets equal slices of (now-dur, now]. Dozing samples are left out.
+// A slice is null for a line when it has no number, or when an awake sample in it got no answer, so a failure never averages into a normal-looking point.
 func bucketed(recs []record, now time.Time, dur time.Duration) ([]string, []*float64, []*float64) {
 	end, span := now.Unix(), int64(dur.Seconds())
 	start, width := end-span, span/flowBuckets
 	var sum [2][flowBuckets]float64
 	var cnt [2][flowBuckets]int
-	for _, r := range recs {
+	var failed [2][flowBuckets]bool
+	doze := dozing(recs)
+	for n, r := range recs {
 		t, err := time.ParseInLocation(tsLayout, r["ts"], time.Local)
-		if err != nil || t.Unix() <= start || t.Unix() > end {
+		if doze[n] || err != nil || t.Unix() <= start || t.Unix() > end {
 			continue
 		}
 		i := (t.Unix() - start - 1) * flowBuckets / span
@@ -307,6 +317,8 @@ func bucketed(recs []record, now time.Time, dur time.Duration) ([]string, []*flo
 			if v := num(r[k]); v != nil {
 				sum[j][i] += *v
 				cnt[j][i]++
+			} else {
+				failed[j][i] = true
 			}
 		}
 	}
@@ -315,7 +327,7 @@ func bucketed(recs []record, now time.Time, dur time.Duration) ([]string, []*flo
 	for i := range flowBuckets {
 		labels[i] = time.Unix(start+int64(i+1)*width, 0).In(time.Local).Format("15:04")
 		for j := range 2 {
-			if cnt[j][i] > 0 {
+			if cnt[j][i] > 0 && !failed[j][i] {
 				v := round2(sum[j][i] / float64(cnt[j][i]))
 				avg[j][i] = &v
 			}

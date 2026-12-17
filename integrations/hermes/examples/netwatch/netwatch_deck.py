@@ -7,7 +7,7 @@ Today's records written by netwatch.sh (Mac ~/Library/Logs/netwatch, Linux ~/.lo
 State values are used as-is from netwatch.sh: OK, NO_ROUTE, GW_DOWN, WAN_DOWN, DNS_DOWN.
 An outage is an abnormal stretch in today's records. Samples taken while asleep (asleep=1), and a NO_ROUTE right after waking on battery before Wi-Fi reconnects, are boundaries of a stretch, not outages.
 Under 60 seconds is shown only as a "순간 끊김" (blip) and not counted.
-The response-time flow is the latest 60 samples (about 20 minutes). Its period buttons 1시간, 6시간 and 하루 average the samples into 60 equal slices ending now (a slice without a number is null), and each period's head is the internet average of what it draws (the router's when the internet has no number). DNS is normal as long as it answers (it asks for a nonexistent name, so NXDOMAIN is also normal).
+The response-time flow is the latest 60 samples (about 20 minutes). Its period buttons 1시간, 6시간 and 하루 average the samples into 60 equal slices ending now, leaving out sleeping samples (a slice is null for a line when it has no number or when an awake sample in it got no answer, so a failure never looks normal), and each period's head is the internet average of what it draws (the router's when the internet has no number). DNS is normal as long as it answers (it asks for a nonexistent name, so NXDOMAIN is also normal).
 
 ## Notifications
 Sends no notifications. Prints nothing on success; on failure prints one line with the reason.
@@ -138,7 +138,13 @@ def bucketed(recs, now, span):
     start, width = end - span, span // FLOW_BUCKETS
     sums = [[0.0] * FLOW_BUCKETS for _ in range(2)]
     counts = [[0] * FLOW_BUCKETS for _ in range(2)]
+    failed = [[False] * FLOW_BUCKETS for _ in range(2)]
+    prev_dozing = False
     for r in recs:
+        dozing = asleep(r) or (prev_dozing and r.get("st") == "NO_ROUTE" and r.get("pwr") == "Battery")
+        prev_dozing = dozing
+        if dozing:
+            continue
         try:
             t = int(datetime.strptime(r["ts"], "%Y-%m-%d %H:%M:%S").timestamp())
         except ValueError:
@@ -151,8 +157,10 @@ def bucketed(recs, now, span):
             if v is not None:
                 sums[j][i] += v
                 counts[j][i] += 1
+            else:
+                failed[j][i] = True
     labels = [datetime.fromtimestamp(start + (i + 1) * width).strftime("%H:%M") for i in range(FLOW_BUCKETS)]
-    avg = [[round2(sums[j][i] / counts[j][i]) if counts[j][i] else None for i in range(FLOW_BUCKETS)] for j in range(2)]
+    avg = [[round2(sums[j][i] / counts[j][i]) if counts[j][i] and not failed[j][i] else None for i in range(FLOW_BUCKETS)] for j in range(2)]
     return labels, avg[0], avg[1]
 
 
