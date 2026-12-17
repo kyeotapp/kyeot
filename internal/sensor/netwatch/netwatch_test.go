@@ -241,9 +241,9 @@ func TestRunPublishesAndRefreshes(t *testing.T) {
 	}
 }
 
-// Must equal the original netwatch_deck.py's build() output (+ samples_today).
+// Must equal the original netwatch_deck.py's build() output (+ samples_today), with now at 2026-11-17 00:05:00 and the same day as history.
 func TestSameAsPythonOriginal(t *testing.T) {
-	raw, _ := json.Marshal(build(readRecords("testdata/2026-11-16.tsv"), ""))
+	raw, _ := json.Marshal(realDay())
 	want, err := os.ReadFile("testdata/2026-11-16.want.json")
 	if err != nil {
 		t.Fatal(err)
@@ -255,5 +255,150 @@ func TestSameAsPythonOriginal(t *testing.T) {
 	delete(a, text.Field) // the Python original (agent example) sends only text, without a key table
 	if !reflect.DeepEqual(a, b) {
 		t.Fatalf("Go\n%s\nPython\n%s", raw, want)
+	}
+}
+
+// realDayNow is the clock the Python expectation was made with: just past midnight, so the hour period is half empty.
+var realDayNow = time.Date(2026, 11, 17, 0, 5, 0, 0, time.Local)
+
+func realDay() Bundle {
+	recs := readRecords("testdata/2026-11-16.tsv")
+	b := build(recs, "")
+	b.addRanges(recs, realDayNow)
+	return b
+}
+
+func TestFlowRangesPointsAndSpan(t *testing.T) {
+	b := realDay()
+	rs := b.Flow.Ranges
+	if len(rs) != 4 || rs[0].Key != "20m" || rs[0].Labels != nil || rs[0].Series != nil {
+		t.Fatalf("ranges %+v", rs)
+	}
+	cases := []struct {
+		key, label, first string
+		step              time.Duration
+	}{{"1h", "1시간", "23:06", time.Minute}, {"6h", "6시간", "18:11", 6 * time.Minute}, {"1d", "하루", "00:29", 24 * time.Minute}}
+	for i, c := range cases {
+		r := rs[i+1]
+		if r.Key != c.key || r.Label != c.label || len(r.Labels) != flowBuckets || len(r.Series) != 2 {
+			t.Fatalf("%s: %+v", c.key, r)
+		}
+		for _, s := range r.Series {
+			if len(s.Values) != flowBuckets {
+				t.Fatalf("%s %s: %d points", c.key, s.Name, len(s.Values))
+			}
+		}
+		if r.Labels[0] != c.first || r.Labels[flowBuckets-1] != "00:05" {
+			t.Errorf("%s spans %s..%s, want %s..00:05", c.key, r.Labels[0], r.Labels[flowBuckets-1], c.first)
+		}
+		if got := realDayNow.Add(-c.step * (flowBuckets - 1)).Format("15:04"); got != c.first {
+			t.Errorf("%s: first slice %s is not %d steps of %s before now", c.key, got, flowBuckets-1, c.step)
+		}
+	}
+	if hour := rs[1].Series[0].Values; hour[flowBuckets-1] != nil || hour[0] == nil {
+		t.Errorf("hour: the slices after the last sample (23:59:57) are empty, the first is not: %v %v", hour[0], hour[flowBuckets-1])
+	}
+}
+
+func TestFlowRangeAverages(t *testing.T) {
+	now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.Local)
+	recs := []record{
+		line("08:59:59", "OK", "gw_ms=100", "wan_ms=100"), // before the hour
+		line("09:00:00", "OK", "gw_ms=100", "wan_ms=100"), // the window is open at its start
+		line("09:00:20", "OK", "gw_ms=1", "wan_ms=10"),
+		line("09:00:40", "WAN_DOWN", "gw_ms=2", "wan_ms=-"), // the internet failed inside slice 0
+		line("09:01:00", "OK", "gw_ms=4", "wan_ms=12"),      // a slice's end belongs to it
+		line("09:01:01", "OK", "gw_ms=5", "wan_ms=13"),      // one second later is the next slice
+		line("09:10:00", "OK", "gw_ms=50", "wan_ms=50", "asleep=1"),
+		line("09:10:10", "NO_ROUTE", "gw_ms=-", "wan_ms=-", "pwr=Battery"), // waking on battery, still dozing
+		line("09:10:30", "OK", "gw_ms=3", "wan_ms=11"),
+		line("10:00:00", "OK", "gw_ms=7.006", "wan_ms=20"),
+		line("10:00:01", "OK", "gw_ms=100", "wan_ms=100"), // after now
+	}
+	labels, gw, wan := bucketed(recs, now, time.Hour)
+	if labels[0] != "09:01" || labels[1] != "09:02" || labels[flowBuckets-1] != "10:00" {
+		t.Fatalf("labels %s %s..%s", labels[0], labels[1], labels[flowBuckets-1])
+	}
+	val := func(p *float64) any {
+		if p == nil {
+			return nil
+		}
+		return *p
+	}
+	got := []any{val(gw[0]), val(wan[0]), val(gw[1]), val(wan[1]), val(gw[2]), val(gw[10]), val(wan[10]), val(wan[30]), val(gw[59]), val(wan[59])}
+	want := []any{2.33, nil, 5.0, 13.0, nil, 3.0, 11.0, nil, 7.01, 20.0}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %v\nwant %v\n(slice 0: router averages, internet empty for its failure; slice 10: dozing samples left out)", got, want)
+	}
+}
+
+// The two-file path (yesterday + today) matches the Python original. The 2026-11-15 file is part of the 16th moved a day back.
+func TestRangesSameAsPythonAcrossTwoFiles(t *testing.T) {
+	now := time.Date(2026, 11, 16, 15, 0, 0, 0, time.Local)
+	b := (&Sensor{Dir: "testdata", Now: func() time.Time { return now }}).Build()
+	raw, _ := json.Marshal(b.Flow.Ranges)
+	want, err := os.ReadFile("testdata/2026-11-16.ranges.want.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, exp any
+	json.Unmarshal(raw, &got)
+	json.Unmarshal(want, &exp)
+	if !reflect.DeepEqual(got, exp) {
+		t.Fatalf("Go\n%s\nPython\n%s", raw, want)
+	}
+	if b.Flow.Ranges[3].Head == nil || b.Flow.Ranges[3].Head.Value == realDay().Flow.Ranges[3].Head.Value {
+		t.Fatal("the day period should read yesterday's file too")
+	}
+}
+
+func TestBuildWithoutYesterday(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 17, 0, 30, 0, 0, time.Local)
+	os.WriteFile(filepath.Join(dir, "2026-11-17.tsv"), []byte("2026-11-17 00:29:40\tst=OK\tgw_ms=2\twan_ms=8\n"), 0o600)
+	b := (&Sensor{Dir: dir, Now: func() time.Time { return now }}).Build()
+	if len(b.Flow.Ranges) != 4 || b.Flow.Ranges[3].Head == nil || b.Flow.Ranges[3].Head.Value != 8 {
+		t.Fatalf("no yesterday file draws from today alone: %+v", b.Flow.Ranges)
+	}
+}
+
+func TestBuildReadsYesterdayForTheDay(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 17, 0, 30, 0, 0, time.Local)
+	os.WriteFile(filepath.Join(dir, "2026-11-16.tsv"), []byte("2026-11-16 12:00:00\tst=OK\tgw_ms=3\twan_ms=9\n2026-11-16 23:59:50\tst=GW_DOWN\tgw_ms=-\twan_ms=-\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "2026-11-17.tsv"), []byte("2026-11-17 00:29:40\tst=OK\tgw_ms=2\twan_ms=8\n"), 0o600)
+	b := (&Sensor{Dir: dir, Now: func() time.Time { return now }}).Build()
+	if b.SamplesToday != 1 || len(b.Incidents) != 0 || len(b.Flow.Labels) != 1 {
+		t.Fatalf("status and incidents stay on today: samples %d incidents %+v flow %d", b.SamplesToday, b.Incidents, len(b.Flow.Labels))
+	}
+	day := b.Flow.Ranges[3].Series[0].Values
+	n := 0
+	for _, v := range day {
+		if v != nil {
+			n++
+		}
+	}
+	if n != 2 || day[flowBuckets-1] == nil || *day[flowBuckets-1] != 2 {
+		t.Fatalf("day period should hold yesterday noon and today: %d points, last %v", n, day[flowBuckets-1])
+	}
+	heads := map[string]any{}
+	for _, r := range b.Flow.Ranges {
+		if r.Head == nil {
+			heads[r.Key] = nil
+			continue
+		}
+		if r.Head.Label != "외부 평균" {
+			t.Fatalf("%s head %+v", r.Key, r.Head)
+		}
+		heads[r.Key] = r.Head.Value
+	}
+	if want := map[string]any{"20m": 8.0, "1h": 8.0, "6h": 8.0, "1d": 8.5}; !reflect.DeepEqual(heads, want) {
+		t.Fatalf("heads are the internet average of what each period draws: %v, want %v", heads, want)
+	}
+	if h := realDay().Flow.Ranges[0].Head; h == nil || h.Label != "공유기 평균" {
+		t.Fatalf("a period with no internet number heads with the router average: %+v", h)
+	}
+	if h := headOf([]*float64{nil}, nil); h != nil {
+		t.Fatalf("no number, no head: %+v", h)
 	}
 }

@@ -88,7 +88,7 @@
   },
   {
    "type": "line",
-   "title": "최근 약 20분",
+   "title": "응답 시간",
    "unit": "ms",
    "decimals": 1,
    "showLegend": true,
@@ -98,7 +98,11 @@
    },
    "series": {
     "$data": "netwatch.flow.series"
-   }
+   },
+   "ranges": {
+    "$data": "netwatch.flow.ranges"
+   },
+   "range": "20m"
   },
   {
    "type": "timeline",

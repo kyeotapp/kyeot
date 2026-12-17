@@ -12,7 +12,7 @@ import (
 
 func TestTextKeysMatchKorean(t *testing.T) {
 	cases := map[string]Bundle{
-		"real day":            build(readRecords("testdata/2026-11-16.tsv"), ""),
+		"real day":            realDay(),
 		"no records":          build(nil, ""),
 		"DNS in progress":     build([]record{line("09:00:00", "DNS_DOWN"), line("09:02:00", "DNS_DOWN")}, ""),
 		"outage over an hour": build([]record{line("09:00:00", "GW_DOWN"), line("10:30:00", "WAN_DOWN"), line("10:31:00", "OK")}, ""),
@@ -33,7 +33,7 @@ func TestTextFieldIsNotWarned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ours, _ := json.Marshal(build(readRecords("testdata/2026-11-16.tsv"), ""))
+	ours, _ := json.Marshal(realDay())
 	agent, err := os.ReadFile("testdata/2026-11-16.want.json")
 	if err != nil {
 		t.Fatal(err)
