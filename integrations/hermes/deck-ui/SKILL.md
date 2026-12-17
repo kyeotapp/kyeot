@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.40
+version: 1.2.41
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -80,9 +80,9 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    curl -s -X POST $DECK/ui/put -H 'Content-Type: application/json' --data @/tmp/revenue.json
    ```
 6. If rejected, read `reason`, fix, and upload again. It tells you which block is wrong, as in `blocks[2]: ...`. If the same reason rejects it three times, stop and show the user the reason.
-7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar (the chip row above Home, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want.
+7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar (the chip row above Home, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none.
    ```bash
-   curl -s -X POST $DECK/ui/layout -H 'Content-Type: application/json' -d '{"tabs":["revenue","rooms","routines","costs"]}'
+   curl -s -X POST $DECK/ui/layout -H 'Content-Type: application/json' -d '{"tabs":["revenue","workout"]}'
    ```
 8. When done, tell the user in one or two sentences what you made and which tab it is in. Also ask when to recompute the numbers (just now, or daily). If daily, follow "Daily refresh" below.
 
@@ -522,3 +522,6 @@ Bundles have no versions. Reverting a screen does not change its data.
 | Deleting | Do not delete (`remove`) or overwrite existing screens or bundles before the user confirms. The same goes for templates (`rooms`, `routines`, `costs`). A routine refreshing its own bundle is not overwriting |
 | Credentials | Even when pulling data from external services, never put API keys, tokens, account numbers, or similar values in specs or bundles. Both go to the app screen as is and are stored by the deck. Do not write them in routine prompts either |
 | Colors and fonts | Do not set them. The app theme handles them |
+| One main button | At most one `button` or `refresh` with `kind: "primary"` per screen. Give the others no `kind` or `tonal` |
+| Order | Top to bottom: the summary number first (`stat`, `stats`), then the trend or breakdown, then the detail list |
+| Empty data | When a part can be empty, say why and what to do next: `emptyText` on `list`, `line`, `area`, `spark`, or a `button` or `refresh` right below it |

@@ -36,7 +36,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 
 같은 토큰으로 두 번째 연결이 들어오면 덱 서버는 앞 연결을 닫는다(닫기 코드 4000, 이유 `replaced by a new connection`). 그러니 재접속 코드는 이전 연결을 확실히 버린 뒤 새로 걸어야 둘이 서로를 밀어내지 않는다. 덱 서버가 받는 메시지 하나는 1MB 까지다.
 
-형식이 틀린 메시지를 보내면 덱 서버는 아무것도 저장하지 않고 `error` 를 돌려준다. `reason` 이 `invalid message` 면 `type` 을 모르거나 필수 필드가 비었거나 값이 허용 범위 밖이라는 뜻이다. 다른 에이전트의 대화나 없는 대화 번호를 쓰면 `unknown task <번호>` 가 온다.
+형식이 틀린 메시지를 보내면 덱 서버는 아무것도 저장하지 않고 `error` 를 돌려준다. `reason` 은 `invalid message:` 로 시작하고 무엇이 틀렸는지 영어로 적는다. 예: `invalid message: approval needs "question" as a non-empty string`, `invalid message: task.end "result" must be one of done, failed, cancelled, not "ok"`. 다른 에이전트의 대화나 없는 대화 번호를 쓰면 `unknown task <번호>` 가 온다.
 
 ## 에이전트가 보내는 메시지
 
@@ -207,14 +207,14 @@ curl -s http://127.0.0.1:7700/ui/catalog
 같은 `id` 로 다시 올리면 그 화면의 새 판이 된다. 이전 판은 지워지지 않고, 소유자는 `POST /api/agents/{id}/ui/screens/{sid}/revert` 로 예전 판을 다시 올릴 수 있다. 화면을 지울 때는 `ui.remove`, 탭 순서를 바꿀 때는 `ui.layout` 을 보낸다. `ui.layout` 의 `tabs` 에는 이미 있는 화면 id 만, 겹치지 않게, `maxVisibleTabs` 개까지 넣을 수 있다.
 
 ```json
-{"type": "ui.layout", "tabs": ["revenue", "rooms", "costs"]}
+{"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
 ```
 
-고치기 전에 지금 상태를 보려면 `ui.list` 를 보낸다. 답으로 오는 `ui.state` 의 `screens` 는 화면마다 최신 판 하나씩이며 `{id, version, spec, updatedAt}` 모양이고 `spec` 이 설계도 원문이다. `tabs` 는 탭 막대에 보이는 화면 id 순서다. 처음 읽는 에이전트에게는 방, 루틴, 비용 견본 화면 셋이 이미 들어 있다.
+고치기 전에 지금 상태를 보려면 `ui.list` 를 보낸다. 답으로 오는 `ui.state` 의 `screens` 는 화면마다 최신 판 하나씩이며 `{id, version, spec, updatedAt}` 모양이고 `spec` 이 설계도 원문이다. `tabs` 는 탭 막대에 보이는 화면 id 순서다. 새 에이전트는 홈만 가지고 시작한다. 에이전트가 화면을 올리거나 사용자가 견본을 더하기 전까지 `screens` 와 `tabs` 는 둘 다 비어 있다. `ui.layout` 에 넣는 id 는 위의 `revenue` 처럼 에이전트가 만든 화면 id 다. `rooms` 같은 견본 id 는 사용자가 그 견본을 더했을 때만 있다.
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "rooms", "version": 1, "spec": {"version": 1, "id": "rooms", "title": "방", "icon": "number", "blocks": [{"type": "rooms"}]}, "updatedAt": 1762851600000}], "tabs": ["rooms"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "수익", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.month"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` 는 아래 「데이터 묶음」 절의 묶음들이다. 묶음이 하나도 없으면 빈 객체다.

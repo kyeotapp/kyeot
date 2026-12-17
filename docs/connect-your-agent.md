@@ -36,7 +36,7 @@ After a successful connection, the deck server marks the agent as `idle`. The ag
 
 If a second connection arrives with the same token, the deck server closes the earlier one (close code 4000, reason `replaced by a new connection`). So reconnect code must fully drop the old connection before opening a new one, or the two will keep pushing each other out. The deck server accepts messages up to 1MB each.
 
-If a message is malformed, the deck server stores nothing and returns `error`. A `reason` of `invalid message` means the `type` is unknown, a required field is empty, or a value is out of range. Using another agent's conversation or a nonexistent conversation ID returns `unknown task <id>`.
+If a message is malformed, the deck server stores nothing and returns `error`. The `reason` starts with `invalid message:` and names what is wrong, for example `invalid message: approval needs "question" as a non-empty string` or `invalid message: task.end "result" must be one of done, failed, cancelled, not "ok"`. Using another agent's conversation or a nonexistent conversation ID returns `unknown task <id>`.
 
 ## Messages the agent sends
 
@@ -207,14 +207,14 @@ On rejection, `ok` is false and `reason` says what was wrong. For example, an un
 Uploading again with the same `id` creates a new revision of that screen. Earlier revisions are not deleted, and the owner can restore an old one with `POST /api/agents/{id}/ui/screens/{sid}/revert`. To delete a screen, send `ui.remove`. To change tab order, send `ui.layout`. The `tabs` of `ui.layout` may contain only existing screen IDs, without duplicates, up to `maxVisibleTabs`.
 
 ```json
-{"type": "ui.layout", "tabs": ["revenue", "rooms", "costs"]}
+{"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
 ```
 
-To see the current state before changing it, send `ui.list`. In the `ui.state` answer, `screens` holds the latest revision of each screen in the shape `{id, version, spec, updatedAt}`, and `spec` is the original spec. `tabs` is the order of screen IDs shown in the tab bar. An agent reading for the first time already has three starter screens: rooms, routines, and costs.
+To see the current state before changing it, send `ui.list`. In the `ui.state` answer, `screens` holds the latest revision of each screen in the shape `{id, version, spec, updatedAt}`, and `spec` is the original spec. `tabs` is the order of screen IDs shown in the tab bar. A new agent starts with Home only: `screens` and `tabs` are both empty until the agent uploads a screen or the user adds a template. The IDs in `ui.layout` are your own screen IDs, such as `revenue` above; template IDs like `rooms` exist only if the user added that template.
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "rooms", "version": 1, "spec": {"version": 1, "id": "rooms", "title": "Rooms", "icon": "number", "blocks": [{"type": "rooms"}]}, "updatedAt": 1762851600000}], "tabs": ["rooms"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "Revenue", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "This month", "value": {"$data": "revenue.month"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` holds the bundles from the "Data bundles" section below. If there are no bundles, it is an empty object.
