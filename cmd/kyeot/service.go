@@ -308,10 +308,10 @@ func registered(h host) bool {
 
 func preflight(h host, foreground bool) error {
 	if foreground && registered(h) {
-		return errors.New("이미 서비스로 연결돼 있다. 먼저 kyeot disconnect")
+		return errors.New(tr("이미 서비스로 연결돼 있다. 먼저 kyeot disconnect"))
 	}
 	if !h.shellKey && !h.fileKey {
-		return fmt.Errorf("이 컴퓨터에서 Hermes 를 찾지 못했다 (API_SERVER_KEY 가 환경변수나 %s/.env 에 없다)", h.hermesHome)
+		return noHermes(h.hermesHome)
 	}
 	if foreground {
 		return nil
@@ -320,7 +320,7 @@ func preflight(h host, foreground bool) error {
 		return err
 	}
 	if !h.fileKey {
-		return fmt.Errorf("서비스는 셸 변수를 못 본다. API_SERVER_KEY 를 %s/.env 에 넣고 다시 연결하거나 --foreground 로 실행한다", h.hermesHome)
+		return fmt.Errorf(tr("서비스는 셸 변수를 못 본다. API_SERVER_KEY 를 %s/.env 에 넣고 다시 연결하거나 --foreground 로 실행한다"), h.hermesHome)
 	}
 	return nil
 }
@@ -584,16 +584,16 @@ func runDisconnect(h host, out io.Writer) error {
 	if f := connectFile(); f != "" {
 		err := os.Remove(f)
 		if err == nil {
-			fmt.Fprintln(out, "저장된 연결을 지웠다:", f)
+			fmt.Fprintln(out, tr("저장된 연결을 지웠다:"), f)
 			removed = true
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
 	if !removed {
-		fmt.Fprintln(out, "지울 연결이 없다")
+		fmt.Fprintln(out, tr("지울 연결이 없다"))
 		return nil
 	}
-	fmt.Fprintln(out, "서버 쪽 연결까지 끊으려면 앱에서 이 에이전트를 지운다")
+	fmt.Fprintln(out, tr("서버 쪽 연결까지 끊으려면 앱에서 이 에이전트를 지운다"))
 	return nil
 }
