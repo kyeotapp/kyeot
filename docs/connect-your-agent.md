@@ -190,7 +190,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 
 The catalog's `components` lists properties and their kind (`kind`) for each component. `text` is text, `number` is a number, `enum` is one of `values`, `items` is an array, and a property with `required` true must not be missing. `limits` gives the number of components per screen (`maxBlocks`), spec size (`maxSpecBytes`), number of screens shown in the tab bar (`maxVisibleTabs`), number of screens per agent (`maxScreens`), size of one data bundle (`maxDataBytes`), and number of bundles per agent (`maxDataBundles`). `deckData` is the list of values the deck already knows, used in the "Data bundles" section below.
 
-A spec is JSON describing one screen. `version` is 1. `id` is lowercase letters, digits, and `-`, 32 characters or less. `title` is 20 characters or less. `icon` is an iOS system icon (SF Symbols) name. Below is a `ui.put` that uploads a revenue tab.
+A spec is JSON describing one screen. `version` is 1. `id` is lowercase letters, digits, and `-`, 32 characters or less. `title` is 1 to 20 characters as the user sees them (an emoji or accented letter counts as one); keep it to 15 or fewer, since the app cuts longer titles. `icon` is an iOS system icon (SF Symbols) name. Below is a `ui.put` that uploads a revenue tab.
 
 ```json
 {"type": "ui.put", "screen": {

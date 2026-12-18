@@ -130,7 +130,7 @@ func Validate(raw []byte) (Screen, error) {
 		return s, fmt.Errorf("version 은 1 이어야 한다")
 	case !idPattern.MatchString(s.ID):
 		return s, fmt.Errorf("id 는 소문자, 숫자, - 로 32자 이하")
-	case !between(s.Title, 1, 20):
+	case graphemeCount(s.Title) < 1 || graphemeCount(s.Title) > 20:
 		return s, fmt.Errorf("title 은 1~20자")
 	case !between(s.Icon, 0, 60):
 		return s, fmt.Errorf("icon 은 SF Symbols 이름 60자 이하")
