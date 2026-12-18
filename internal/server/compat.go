@@ -45,7 +45,7 @@ var Features = []string{
 	"owner.handover",       // GET /api/owner/leave, POST /api/owner/handover {heirId, confirm}, handoverFrom and host in /api/me, POST /api/me/handover-seen
 	"ui.parts",             // composed parts: ui.part.put and remove, use in a screen (the server expands it, the app gets only base parts), /api/agents/{id}/ui/parts
 	"ui.order",             // PUT /api/agents/{id}/ui/order {order}, order in the ui response (screen order outside tabs, deleted screens drop out)
-	"ui.pin",               // PUT /api/agents/{id}/ui/pinned {pinned}, pinned in the ui response (off-tab screens drawn first in pin order; order is kept, deleted screens drop out)
+	"ui.pin",               // PUT /api/agents/{id}/ui/pinned {pinned}, pinned in the ui response (any existing screen id, kept while it sits in the tabs or hidden; the app draws only the off-tab ones first, in pin order; order is kept, deleted screens drop out)
 	"server.id",            // serverId in /version, server in notification bodies. Made once on first start and never changed
 	"server.close",         // POST /api/server/close {confirm}. After closing, 410 {closed:true} instead of /version, websocket server.closed and close code 4010
 	"links.preview",        // GET /api/link-preview?url= {ok, reason | kind, title, description, site, author, image, favicon, at}, image via the signed /api/link-preview/image/{sha256} address

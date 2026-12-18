@@ -519,6 +519,12 @@ func TestPinned(t *testing.T) {
 	if got := get().Pinned; !slices.Equal(got, []string{z, y}) {
 		t.Fatalf("a rejected request changed the pinned list: %v", got)
 	}
+	// A pinned screen that goes to the tabs stays pinned, so it comes back pinned
+	h.API("PUT", base+"/tabs", map[string]any{"tabs": []string{y}}, nil)
+	if got := get().Pinned; !slices.Equal(got, []string{z, y}) {
+		t.Fatalf("a pinned screen in the tabs lost its pin: %v", got)
+	}
+	h.API("PUT", base+"/tabs", map[string]any{"tabs": []string{}}, nil)
 	if s := h.API("DELETE", base+"/screens/"+z, nil, nil); s != http.StatusNoContent {
 		t.Fatalf("remove %d", s)
 	}
