@@ -29,6 +29,7 @@ type uiState struct {
 	Locked []string              `json:"locked"`
 	Data   map[string]dataBundle `json:"data"`
 	Order  []string              `json:"order"`
+	Pinned []string              `json:"pinned"`
 }
 
 type dataBundle struct {
@@ -474,6 +475,67 @@ func TestOffOrder(t *testing.T) {
 	}
 	if got := get().Order; len(got) != 0 {
 		t.Fatalf("empty order %v", got)
+	}
+}
+
+func TestPinned(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	withStarters(t, h, a.Agent.ID)
+	base := "/api/agents/" + a.Agent.ID + "/ui"
+	get := func() uiState {
+		var ui uiState
+		h.API("GET", base, nil, &ui)
+		return ui
+	}
+	put := func(body any) int { return h.API("PUT", base+"/pinned", body, nil) }
+	h.API("PUT", base+"/tabs", map[string]any{"tabs": []string{}}, nil)
+	ui := get()
+	if ui.Pinned == nil || len(ui.Pinned) != 0 {
+		t.Fatalf("the initial pinned list is empty: %#v", ui.Pinned)
+	}
+	var off []string
+	for _, sc := range ui.Screens {
+		if !slices.Contains(ui.Tabs, sc.ID) {
+			off = append(off, sc.ID)
+		}
+	}
+	if len(off) < 3 {
+		t.Fatalf("at least three off-tab screens needed: %v", off)
+	}
+	x, y, z := off[0], off[1], off[2]
+	h.API("PUT", base+"/order", map[string]any{"order": []string{x, y, z}}, nil)
+	if s := put(map[string]any{"pinned": []string{z, y}}); s != http.StatusNoContent {
+		t.Fatalf("pinned %d", s)
+	}
+	if ui := get(); !slices.Equal(ui.Pinned, []string{z, y}) || !slices.Equal(ui.Order, []string{x, y, z}) {
+		t.Fatalf("pinned %v, order %v (pinning keeps the order)", ui.Pinned, ui.Order)
+	}
+	for _, bad := range []any{map[string]any{"pinned": []string{"nope"}}, map[string]any{"pinned": []string{z, z}}, map[string]any{}} {
+		if s := put(bad); s != http.StatusBadRequest {
+			t.Fatalf("%v should be 400: %d", bad, s)
+		}
+	}
+	if got := get().Pinned; !slices.Equal(got, []string{z, y}) {
+		t.Fatalf("a rejected request changed the pinned list: %v", got)
+	}
+	// A pinned screen that goes to the tabs stays pinned, so it comes back pinned
+	h.API("PUT", base+"/tabs", map[string]any{"tabs": []string{y}}, nil)
+	if got := get().Pinned; !slices.Equal(got, []string{z, y}) {
+		t.Fatalf("a pinned screen in the tabs lost its pin: %v", got)
+	}
+	h.API("PUT", base+"/tabs", map[string]any{"tabs": []string{}}, nil)
+	if s := h.API("DELETE", base+"/screens/"+z, nil, nil); s != http.StatusNoContent {
+		t.Fatalf("remove %d", s)
+	}
+	if got := get().Pinned; !slices.Equal(got, []string{y}) {
+		t.Fatalf("a deleted screen remained pinned: %v", got)
+	}
+	if s := put(map[string]any{"pinned": []string{}}); s != http.StatusNoContent {
+		t.Fatalf("empty pinned %d", s)
+	}
+	if got := get().Pinned; len(got) != 0 {
+		t.Fatalf("empty pinned %v", got)
 	}
 }
 

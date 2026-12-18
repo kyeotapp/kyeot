@@ -35,6 +35,7 @@ var schemaFingerprints = map[int]string{
 	13: "5f3c42eb5c7980cf", // idempotency_keys
 	14: "38c6e60414256117", // tasks.via
 	15: "ddd165f538061829", // list_marks
+	16: "3055b2caa5e8ad93", // ui_layouts.pinned
 }
 
 func schemaFingerprint() string {
@@ -65,6 +66,7 @@ var dataFixFingerprints = map[int]string{
 	13: "ae6316d61e0454f2",
 	14: "ae6316d61e0454f2",
 	15: "ae6316d61e0454f2",
+	16: "ae6316d61e0454f2",
 }
 
 var dataFixFuncs = []string{"migrate", "migrateUploadsUsed", "uniqueRuns", "scanStrings", "DefaultAvatar"}

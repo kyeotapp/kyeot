@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.41
+version: 1.2.42
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -80,7 +80,7 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    curl -s -X POST $DECK/ui/put -H 'Content-Type: application/json' --data @/tmp/revenue.json
    ```
 6. If rejected, read `reason`, fix, and upload again. It tells you which block is wrong, as in `blocks[2]: ...`. If the same reason rejects it three times, stop and show the user the reason.
-7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar (the chip row above Home, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none.
+7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar ("Other screens" in the All tab, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none.
    ```bash
    curl -s -X POST $DECK/ui/layout -H 'Content-Type: application/json' -d '{"tabs":["revenue","workout"]}'
    ```
@@ -356,7 +356,7 @@ Use a sheet for a short detail (a few numbers, one list) and a screen id for a l
 
 The built-in screens (`costs`, `routines`, `rooms`, `approvals`) open from links even when they are not in the tab bar. Do not build and upload them yourself.
 
-A screen sits in one of three places: the tab bar, outside the tabs (the chip row above Home), or hidden (shown nowhere, opened only by links). Choose with `?place=` when uploading.
+A screen sits in one of three places: the tab bar, outside the tabs ("Other screens" in the All tab), or hidden (shown nowhere, opened only by links). Choose with `?place=` when uploading.
 
 ```bash
 curl -s -X POST "$DECK/ui/put?place=hidden" -H 'Content-Type: application/json' --data @/tmp/cost-detail.json
