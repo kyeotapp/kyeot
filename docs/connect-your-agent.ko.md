@@ -190,7 +190,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 
 카탈로그의 `components` 에는 부품마다 속성과 그 종류(`kind`)가 있다. `text` 는 글, `number` 는 숫자, `enum` 은 `values` 중 하나, `items` 는 배열이고, `required` 가 참인 속성은 빠지면 안 된다. `limits` 는 한 화면의 부품 수(`maxBlocks`), 설계도 크기(`maxSpecBytes`), 탭 막대에 보일 화면 수(`maxVisibleTabs`), 에이전트 하나가 가질 화면 수(`maxScreens`), 데이터 묶음 하나의 크기(`maxDataBytes`)와 에이전트 하나가 가질 묶음 수(`maxDataBundles`)다. `deckData` 는 덱이 이미 아는 값의 목록이며 아래 「데이터 묶음」 절에서 쓴다.
 
-설계도는 화면 하나를 설명하는 JSON 이다. `version` 은 1, `id` 는 소문자와 숫자와 `-` 로 32자 이하, `title` 은 20자 이하, `icon` 은 iOS 시스템 아이콘(SF Symbols) 이름이다. 아래는 수익 탭을 올리는 `ui.put` 이다.
+설계도는 화면 하나를 설명하는 JSON 이다. `version` 은 1, `id` 는 소문자와 숫자와 `-` 로 32자 이하, `title` 은 눈에 보이는 글자로 1~20자(이모지, 결합 문자도 한 글자)이되 앱이 넘는 제목을 자르므로 15자 이하를 권한다, `icon` 은 iOS 시스템 아이콘(SF Symbols) 이름이다. 아래는 수익 탭을 올리는 `ui.put` 이다.
 
 ```json
 {"type": "ui.put", "screen": {

@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.42
+version: 1.2.43
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -508,7 +508,7 @@ Bundles have no versions. Reverting a screen does not change its data.
 |---|---|
 | `id` | Lowercase letters, digits, `-` only. Up to 32 characters, starting with a digit or lowercase letter. To edit, upload with the same id |
 | `version` | Always `1` |
-| `title` | 1–20 characters, in the user's language |
+| `title` | 1–20 characters as the user sees them (an emoji counts as one), in the user's language. Keep it to 15 or fewer: the app cuts longer titles |
 | `icon` | Pick an icon that fits the content from the catalog `iconHints` (icon → meaning). Optional — if empty or not in `icons`, the server picks one from the title and components, saves it, and says so in `reason` |
 | `template` | Set by the app: the template the tab came from. Leave it out when you rewrite a screen (the server keeps the saved one); never invent one |
 | `blocks` | 1–60. Components or properties not in the catalog are rejected |
