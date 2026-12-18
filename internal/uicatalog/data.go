@@ -308,7 +308,7 @@ func checkData(value any, path string, p prop, typ, key string) string {
 			raw, _ := json.Marshal(arr)
 			var list []json.RawMessage
 			json.Unmarshal(raw, &list)
-			if err := checkRanges(p.Fields, list); err != nil {
+			if err := checkRanges(p, list); err != nil {
 				return fmt.Sprintf("`%s`: ranges 칸은 %v", path, err)
 			}
 			return ""

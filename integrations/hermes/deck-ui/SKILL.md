@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.43
+version: 1.2.44
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -12,11 +12,11 @@ metadata:
 
 # Building Kyeot screens (deck-ui)
 
-**Language.** Reply in the user's language, and write tab names, titles, and labels in the user's language too. The examples below are in English; translate their visible text for the user.
+**Language.** This skill is written in English, but everything the user sees is in the user's language: your replies, tab names, `title`, labels, button text, `say` messages, `emptyText`, and the text inside bundles. The user's language is the one they write to you in; if the app or the conversation says which language the user uses, follow that. Never switch a screen to English because these instructions are in English. The examples below are in English; translate their visible text. For a user who writes in Korean, "make a to-do tab" becomes `"title": "할 일"`, `"label": "남은 일"`, `"emptyText": "오늘 할 일이 없어요"`.
 
 The user sees the screens you make in the bottom tab bar of the Kyeot app. A screen is one spec (JSON), and the app draws only the fixed set of components in the catalog. You write the spec and upload it to the bridge's local address. The bridge passes it to the deck server, which validates it and either accepts it or rejects it with a reason.
 
-Numbers do not go in the spec. Upload them separately as a data bundle. The spec only holds a placeholder such as `{ "$data": "revenue.month.total" }`, and the number lives in the `revenue` bundle. When the numbers change, you re-upload only the bundle.
+Numbers do not go in the spec. Upload them separately as a data bundle. The spec only holds a placeholder such as `{ "$data": "todos.open" }`, and the number lives in the `todos` bundle. When the numbers change, you re-upload only the bundle.
 
 ## When to use
 
@@ -45,7 +45,7 @@ DECK=http://127.0.0.1:7701
 | Path | What it does |
 |---|---|
 | `GET $DECK/ui/catalog` | Components, properties, limits |
-| `GET $DECK/ui` | Current screens, tab layout, bundles `{ "screens": [{ "id", "version", "spec" }], "tabs": [...], "data": { "name": { "value", "updatedAt" } } }` |
+| `GET $DECK/ui` | Current screens, tab layout, bundles `{ "screens": [{ "id", "version", "spec" }], "tabs": [...], "data": { "name": { "value", "updatedAt" } }, "parts": [...] }`. The other keys are what the user set in the app; read them, do not try to set them: `hidden` (screens hidden everywhere), `locked` (screens the user locked against deletion; do not remove them), `order` (order of screens outside the tabs), `pinned` (screens outside the tabs drawn first), `pickHidden` (`pick` choices the user hid) |
 | `POST $DECK/ui/put` | Body is the spec. If the same id exists, it becomes a new version |
 | `POST $DECK/ui/remove` | Body `{ "id": "..." }` |
 | `POST $DECK/ui/layout` | Body `{ "tabs": ["id", ...] }`, the tab bar order |
@@ -56,7 +56,7 @@ DECK=http://127.0.0.1:7701
 | `POST $DECK/data/put` | Body `{ "name": "revenue", "data": { ... } }`. Replaces the whole bundle |
 | `POST $DECK/data/remove` | Body `{ "name": "revenue" }` |
 
-The reply is `{ "ok": true, "id": "revenue" }`. For bundles, `id` is the bundle name. If `ok` comes with a `reason`, the deck accepted it but handled it differently from what you asked (for example, the tab bar was full so the screen went outside it). Tell the user. A rejection is HTTP 400 with `{ "ok": false, "reason": "..." }`. 503 means the bridge is not connected to the deck; 504 means the deck did not answer within 5 seconds. Tell the user either one as is.
+The reply is `{ "ok": true, "id": "revenue" }`. For bundles, `id` is the bundle name. If `ok` comes with a `reason`, the deck accepted it but handled it differently from what you asked (for example, the tab bar was full so the screen went outside it). Tell the user. A rejection is HTTP 400 with `{ "ok": false, "reason": "..." }`. 503 means the bridge is not connected to the deck; 504 means the deck did not answer within 5 seconds. Tell the user either one as is. The deck currently writes `reason` in Korean. Read it whatever your language is, and tell the user what it means in their language.
 
 Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DECK/ui | jq '{name: "reading", data: (.data.reading.value | .picks = [])}' > /tmp/reading.json`, then `curl -s -X POST $DECK/data/put -H 'Content-Type: application/json' --data @/tmp/reading.json`. Do not run inline scripts (`python3 - <<'EOF'`, `python3 -c`, `node -e`): Hermes asks the user to approve them, and a hidden task (a quiet button, a checklist tick) that waits for an approval comes out into the chat list. If you need a script, write it to a file first and run `python3 /tmp/<name>.py`.
 
@@ -79,16 +79,39 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    curl -s -X POST $DECK/data/put -H 'Content-Type: application/json' --data @/tmp/revenue-data.json
    curl -s -X POST $DECK/ui/put -H 'Content-Type: application/json' --data @/tmp/revenue.json
    ```
-6. If rejected, read `reason`, fix, and upload again. It tells you which block is wrong, as in `blocks[2]: ...`. If the same reason rejects it three times, stop and show the user the reason.
-7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar ("Other screens" in the All tab, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none.
+6. If rejected, read `reason`, fix, and upload again. It tells you which block is wrong, as in `blocks[2]: ...`. If the same reason rejects it three times, stop and show the user the reason. The bundle from step 5 is already saved; tell the user that no screen uses it yet, and remove it (`data/remove`) only if they agree.
+7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar ("Other screens" in the All tab, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none. `tabs` needs at least one id; an empty list is rejected.
    ```bash
    curl -s -X POST $DECK/ui/layout -H 'Content-Type: application/json' -d '{"tabs":["revenue","workout"]}'
    ```
 8. When done, tell the user in one or two sentences what you made and which tab it is in. Also ask when to recompute the numbers (just now, or daily). If daily, follow "Daily refresh" below.
 
+## Example: first screen
+
+One big number on top, then the list behind it. Start here when the user asks for a simple tab. This is the `todos` shape from "Bundle shapes for template tabs", so the same bundle also fills the To-dos template.
+
+```json
+{
+  "version": 1,
+  "id": "todos",
+  "title": "To-dos",
+  "icon": "checklist",
+  "blocks": [
+    { "type": "stat", "label": "Open", "value": { "$data": "todos.open" } },
+    { "type": "list", "title": "Open to-dos", "items": { "$data": "todos.items" }, "emptyText": "Nothing left for today" }
+  ]
+}
+```
+
+```json
+{ "name": "todos", "data": { "open": 2, "dueToday": 1, "items": [
+  { "title": "Send the invoice", "subtitle": "Due today", "value": "Today" },
+  { "title": "Book the dentist", "subtitle": "This week" } ] } }
+```
+
 ## Example: revenue tab
 
-Bars with day and month buttons (this month 1,200,000 KRW, up from 950,000), bars by source, and a recalculate button. The spec only holds placeholders.
+Bars with day and month buttons (this month 1,200,000 KRW, up from 950,000), bars by source, and a recalculate button. The spec only holds placeholders. The summary number is the bars' `head`: each range's `head` is drawn as the big number above the bars, so this screen still starts with its summary number. This is the shape of the Revenue template; every `revenue` bundle uses it.
 
 ```json
 {
@@ -97,9 +120,9 @@ Bars with day and month buttons (this month 1,200,000 KRW, up from 950,000), bar
   "title": "Revenue",
   "icon": "chart.line.uptrend.xyaxis",
   "blocks": [
-    { "type": "bars", "unit": "원", "items": { "$data": "revenue.ranges.0.items" },
+    { "type": "bars", "unit": "KRW", "items": { "$data": "revenue.ranges.0.items" },
       "ranges": { "$data": "revenue.ranges" }, "range": "month" },
-    { "type": "hbars", "title": "By source", "unit": "원", "items": { "$data": "revenue.bySource" } },
+    { "type": "hbars", "title": "By source", "unit": "KRW", "items": { "$data": "revenue.bySource" } },
     { "type": "button", "label": "Recalculate now", "say": "Recalculate the revenue tab numbers now" }
   ]
 }
@@ -115,9 +138,9 @@ The numbers live in the `revenue` bundle (`/tmp/revenue-data.json`).
   "data": {
     "ranges": [
       { "key": "day", "label": "Day", "items": [ { "label": "11/09", "value": 42000 }, { "label": "11/10", "value": 51000 }, { "label": "11/11", "value": 38000 } ],
-        "head": { "label": "Yesterday", "value": 38000, "unit": "원", "change": "-13,000 25%" } },
+        "head": { "label": "Yesterday", "value": 38000, "unit": "KRW", "change": "-13,000 25%" } },
       { "key": "month", "label": "Month", "items": [ { "label": "Oct", "value": 950000 }, { "label": "Nov", "value": 1200000 } ],
-        "head": { "label": "This month", "value": 1200000, "unit": "원", "change": "+250,000 26%" } }
+        "head": { "label": "This month", "value": 1200000, "unit": "KRW", "change": "+250,000 26%" } }
     ],
     "bySource": [ { "label": "App Store", "value": 800000 }, { "label": "Ads", "value": 400000 } ]
   }
@@ -158,13 +181,13 @@ Kyeot measures the My Computer tab (network, disk, CPU, memory, battery) itself 
 
 ## Component options
 
-Always check component names and properties in the catalog (`GET $DECK/ui/catalog`). Below are the rules for using options. Without options you get the default look. When the user mentions color, emphasis, or hiding, use these options.
+The catalog (`GET $DECK/ui/catalog`) is the source of truth for component names, properties, and limits. The tables below are usage hints; if they disagree with the catalog, the catalog wins. Number ranges and length limits of properties are in the catalog too (limits on fields inside items are not yet; the rejection `reason` names them): a property's `min`, `max`, `integer`, `maxLength`, `minItems`, `maxItems`, and the `limits` section (`maxTextLength`, `maxItems`, `maxNumber`, `maxSheetBlocks`, `maxEntries`). Without options you get the default look. When the user mentions color, emphasis, or hiding, use these options.
 
 | Kind | Value | Example |
 |---|---|---|
 | Color (`color`, `aColor`, `bColor`) | A name from the catalog `colors`, or `#RRGGBB`. Prefer names (they adapt to light and dark) | `"color": "purple"` |
 | Toggles (`show…`) | `true` / `false`. On by default | `"showPercent": false` |
-| Decimal places (`decimals`) | 0–6 | `"decimals": 1` |
+| Decimal places (`decimals`) | An integer in the catalog's `min`–`max` | `"decimals": 1` |
 | Sort (`sort`) | `input` (as given) / `value` (largest first) | `"sort": "value"` |
 | Per-item color | `color` on each list item. Overrides the block `color` | `{ "label": "Ads", "value": 3, "color": "danger" }` |
 | Tags (`tags`) | Small chips to the right of the name. An array of strings or `{ "label", "color" }` | `"tags": ["Kitchen", { "label": "New", "color": "ok" }]` |
@@ -175,11 +198,11 @@ Options per component:
 |---|---|---|
 | `heading` | `align` (left, center), `color` | |
 | `text` | `align`, `size` (body, sub). Do not use Markdown in centered or small text | |
-| `stat` | `color`, `decimals`, `showCompare`, `showChange` | |
+| `stat` | `compare` (the earlier value to compare with), `compareLabel` (what that value is, such as "Last month"), `better` (`up` or `down`: which direction is good), `color`, `decimals`, `showCompare`, `showChange` | |
 | `stats` | `color`, `decimals`, `style` (`row` default; `tiles` puts a big number and small unit in a tile per item) | `color`, `decimals` (that item only) |
 | `bars` | `color`, `decimals`, `showHead`, `showTicks`, `ranges`, `range`, `pending` | `color` |
 | `hbars` | `color`, `decimals`, `showValue`, `showPercent`, `sort`, `style` (`stack`: shares in one bar, dot rows under it; 6th on and "Other" gray) | `color` (`neutral` for cash), `note` (light line under the name) |
-| `line`, `area` | `unit`, `decimals`, `showLegend`, `showDots`, `showTicks`, `ranges`, `range`, `guides`, `marks`, `markLegend` | series `color`. `guides` `[{value, label}]`: dashed horizontal reference lines, `label` (default `value`) shown on the right axis, and they set the axis range. `marks` `[{series, index, filled}]`: a dot on the series named `series` at the `labels` position `index`; `filled: true` is solid (a fill), `false` is hollow. A `ranges` item may carry its own `marks`. `markLegend` `{filled, hollow}`: sample dots with text under the legend (leave a side out to skip it) |
+| `line`, `area` | `unit`, `decimals`, `showLegend`, `showDots`, `showTicks`, `ranges`, `range`, `guides`, `marks`, `markLegend`, `floor` (`auto` starts the axis near the lowest value, for values far from 0; `zero` or none starts at 0), `split` (`true` draws each line as its own small plot, for when one line flattens the rest; no legend, no `guides`) | series `color`. `guides` `[{value, label}]`: dashed horizontal reference lines, `label` (default `value`) shown on the right axis, and they set the axis range. `marks` `[{series, index, filled}]`: a dot on the series named `series` at the `labels` position `index`; `filled: true` is solid (a fill), `false` is hollow. A `ranges` item may carry its own `marks`. `markLegend` `{filled, hollow}`: sample dots with text under the legend (leave a side out to skip it) |
 | `stackbars` | `decimals`, `showLegend`, `showHead`, `showTicks`, `ranges`, `range`, `pending` | series `color` |
 | `groupbars` | `decimals`, `showLegend`, `showHead`, `showTicks`, `pending` | series `color` |
 | `progress` | `color`, `decimals`, `showPercent`, `showGoal` | |
@@ -193,7 +216,7 @@ Options per component:
 | `funnel` | `color`, `decimals`, `showPercent`, `showStep` | `color` |
 | `treemap` | `decimals`, `showValue`, `showPercent` | `color` |
 | `rank` | `limit`, `highlight` (highlight the top N, default 3, 0 for none), `color`, `sort` (default value), `decimals`, `showRank`, `showBar`, `showValue` | `tags`, `accent` (force highlight), `color` |
-| `list` | `valueSize` (`big`: 17px bold value) | `tags`, `color` (color of the value on the right), `valueTone` (`ok`, `danger`, `sign`: + good, - bad), `alert` `{text, tone: danger or warn}` (third line), `reason` (one line on why this row was picked, such as a recommendation; shown instead of `subtitle`, which stays for topic filtering and search) |
+| `list` | `valueSize` (`big`: 17px bold value), `remove` (a message with `{title}` in it: the user can swipe a row away, and after a 6-second undo window that message, with `{title}` replaced by the row title, comes to you as a hidden task; re-upload the bundle without that row), `emptyText`, `emptyTitleOnly`, `titleStatus` (see "Period buttons, empty blocks, and profit and loss") | `tags`, `color` (color of the value on the right), `valueTone` (`ok`, `danger`, `sign`: + good, - bad), `alert` `{text, tone: danger or warn}` (third line), `reason` (one line on why this row was picked, such as a recommendation; shown instead of `subtitle`, which stays for topic filtering and search) |
 | `table` | `decimals`, `toneBySign` (+ and - cells outside the first column in good and bad colors), `toneColumns` (only these column names), `rowLinks` (a link or `null` per row) | |
 | `keyvalue` | `decimals` | `tags`, `color` (value color) |
 | `checklist` | `color` (check color), `showProgress` | `tags`, `say` (sent to you when the user checks it; on receipt, fix `done` and re-upload the bundle), `undo` (sent when unchecked; without it the item cannot be unchecked). Ticks come as a hidden conversation nobody reads, several ticks one per line; just fix the bundle, a reply is optional |
@@ -356,7 +379,7 @@ Use a sheet for a short detail (a few numbers, one list) and a screen id for a l
 
 The built-in screens (`costs`, `routines`, `rooms`, `approvals`) open from links even when they are not in the tab bar. Do not build and upload them yourself.
 
-A screen sits in one of three places: the tab bar, outside the tabs ("Other screens" in the All tab), or hidden (shown nowhere, opened only by links). Choose with `?place=` when uploading.
+A screen sits in one of three places: the tab bar (`place=tab`), outside the tabs (`place=off`, "Other screens" in the All tab), or hidden (`place=hidden`, shown nowhere, opened only by links). Choose with `?place=` when uploading.
 
 ```bash
 curl -s -X POST "$DECK/ui/put?place=hidden" -H 'Content-Type: application/json' --data @/tmp/cost-detail.json
@@ -375,10 +398,10 @@ If you delete a screen a link points to, that link stops opening anything. Befor
 
 A `$data` value is a dot-separated path. The first segment is the bundle name; the rest are keys inside that object. Pick array elements with numeric segments.
 
-| Path | Value in the bundle above |
+| Path | Value in the revenue bundle above |
 |---|---|
-| `revenue.month.total` | `1200000` |
-| `revenue.daily` | Bar list array (an `items` slot) |
+| `revenue.ranges.1.head.value` | `1200000` (this month: index 1 is the month range in this bundle; the index follows the order of your own `ranges`) |
+| `revenue.ranges.0.items` | The day bars, an array (an `items` slot) |
 | `revenue.bySource.0.value` | `800000` |
 
 Point number slots (`number`) at numbers and list slots (`items`) at arrays. Each item's shape follows the catalog `fields`. A wrong path is not rejected; the app draws "—" or a "no data yet" message. If a spec already points to that bundle, the deck lists mismatched paths in the `reason` of the `data/put` reply. After uploading, compare the `data` in `GET $DECK/ui` with the spec's paths once.
@@ -408,7 +431,7 @@ cronjob(action="create",
         name="revenue-tab-refresh",
         schedule="0 8 * * *",
         deliver="local",
-        prompt="Read the deck-ui skill. Compute this month's revenue total and last month's total for the same period, daily revenue for the last 7 days, and revenue by source. Write the result to /tmp/revenue-data.json in the shape {\"name\": \"revenue\", \"data\": {\"month\": {\"total\", \"prev\"}, \"daily\": [{\"label\": \"11/09\", \"value\"}], \"bySource\": [{\"label\", \"value\"}]}} and upload it with curl -s -X POST http://127.0.0.1:7701/data/put -H 'Content-Type: application/json' --data @/tmp/revenue-data.json. If the reply is not ok, leave the reason in one line. Do not touch the spec.")
+        prompt="Read the deck-ui skill. Compute daily revenue for the last 7 days, monthly revenue for the last months, and revenue by source. Write the result to /tmp/revenue-data.json in the revenue shape from the skill's \"Bundle shapes for template tabs\" table: {\"name\": \"revenue\", \"data\": {\"ranges\": [{\"key\": \"day\", \"label\", \"items\": [{\"label\": \"11/09\", \"value\"}], \"head\": {\"label\", \"value\", \"unit\", \"change\"}}, {\"key\": \"month\", ...}], \"bySource\": [{\"label\", \"value\"}]}}. Keep every label in the user's language, and upload it with curl -s -X POST http://127.0.0.1:7701/data/put -H 'Content-Type: application/json' --data @/tmp/revenue-data.json. If the reply is not ok, leave the reason in one line. Do not touch the spec.")
 ```
 
 Set the time the user asked for. If no notification is needed, use `deliver="local"`. Before creating it, confirm the schedule and what it computes with the user in one sentence. After creating it, run it once right away and check that the bundle gets uploaded.
@@ -484,7 +507,7 @@ A named template that bundles several basic components. The deck expands it befo
    {"type": "button", "label": "Details", "say": {"$param": "ask"}}]}
 ```
 
-A screen calls it with one block: `{"type": "use", "part": "money-card", "with": {"label": "App revenue", "value": {"$data": "revenue.month.total"}, "daily": {"$data": "revenue.daily"}}}`. `kind` must match the kind of the property it fills. Declared but unused parameters, `use` inside a part, unknown names in `with`, and missing `required` ones are rejected. `sample` is the preview value the user sees in the app. Upload the part first, then the screen. Current parts are in `parts` of `GET $DECK/ui`.
+A screen calls it with one block: `{"type": "use", "part": "money-card", "with": {"label": "App revenue", "value": {"$data": "revenue.ranges.1.head.value"}, "daily": {"$data": "revenue.ranges.0.items"}}}`. `kind` must match the kind of the property it fills. Declared but unused parameters, `use` inside a part, unknown names in `with`, and missing `required` ones are rejected. `sample` is the preview value the user sees in the app. Upload the part first, then the screen. Current parts are in `parts` of `GET $DECK/ui`.
 
 ## Going back to an earlier version
 
@@ -521,7 +544,8 @@ Bundles have no versions. Reverting a screen does not change its data.
 | Bundle updates | Always send the whole bundle. There is no partial update. To change part of a bundle, `GET $DECK/ui`, edit the copy, and send all of it back, because `data/put` replaces the whole value |
 | Deleting | Do not delete (`remove`) or overwrite existing screens or bundles before the user confirms. The same goes for templates (`rooms`, `routines`, `costs`). A routine refreshing its own bundle is not overwriting |
 | Credentials | Even when pulling data from external services, never put API keys, tokens, account numbers, or similar values in specs or bundles. Both go to the app screen as is and are stored by the deck. Do not write them in routine prompts either |
-| Colors and fonts | Do not set them. The app theme handles them |
+| Colors and fonts | Fonts and sizes cannot be set; the app theme handles them. Leave colors at their defaults unless the user asks; when you set one, use a name from the catalog `colors` (they adapt to light and dark) |
 | One main button | At most one `button` or `refresh` with `kind: "primary"` per screen. Give the others no `kind` or `tonal` |
-| Order | Top to bottom: the summary number first (`stat`, `stats`), then the trend or breakdown, then the detail list |
+| Order | Top to bottom: the summary number first (`stat`, `stats`, or a chart whose `head` shows it, as in the revenue example), then the trend or breakdown, then the detail list |
+| Older apps | Some properties are newer than some apps. Older apps ignore what they do not know; the catalog descriptions say how. Keep the fallbacks the tables mention, such as `say` beside `open` and `emptyText` beside `emptyTitleOnly` |
 | Empty data | When a part can be empty, say why and what to do next: `emptyText` on `list`, `line`, `area`, `spark`, or a `button` or `refresh` right below it |

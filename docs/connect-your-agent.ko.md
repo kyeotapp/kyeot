@@ -56,7 +56,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | type | 필드 | 언제 |
 |---|---|---|
 | `status` | `state` (`idle`, `working`, `blocked`) | 에이전트의 상태가 바뀔 때. `blocked` 는 사람의 답을 기다리는 중 |
-| `hello` | 모두 선택. `kind`, `version`, `models` (`[{role, name}]`, 10개까지), `features` 문자열 배열 | 접속 직후 한 번. 앱의 에이전트 정보에 종류와 역할별 모델이 보인다. `role` 은 `chat`, `delegate`, `title` 처럼 영어 키로 보낸다. `features` 는 `routines`, `costs`, `ui`, `routines.run`(루틴 바로 실행, 선택), `model.check`(`model.check` 에 답함, 선택), `routines.manage`(`routine.create`·`routine.toggle`·`routine.remove` 처리. 선언했는데 빠지면 앱이 켜고 끄기를 막는다) 중 쓰는 것. 안 보내도 덱 서버가 받은 메시지로 추론한다. 보내면 빠진 기능은 없다고 보므로 쓰는 것을 다 적는다 |
+| `hello` | 모두 선택. `kind`, `version`, `models` (`[{role, name}]`, 10개까지), `features` 문자열 배열 | 접속 직후 한 번. 앱의 에이전트 정보에 종류와 역할별 모델이 보인다. `role` 은 `chat`, `delegate`, `title` 처럼 영어 키로 보낸다. `features` 는 `routines`, `costs`, `ui`, `routines.run`(루틴 바로 실행, 선택), `model.check`(`model.check` 에 답함, 선택), `routines.manage`(`routine.create`·`routine.toggle`·`routine.remove` 처리. 선언했는데 빠지면 앱이 켜고 끄기를 막는다), `data.refresh`(`data.refresh` 를 받으면 그 묶음을 다시 올린다, 선택) 중 쓰는 것. 안 보내도 덱 서버가 받은 메시지로 추론한다. 보내면 빠진 기능은 없다고 보므로 쓰는 것을 다 적는다 |
 | `task.open` | `task`, `title` | 에이전트가 스스로 새 대화를 열 때. `task` 는 에이전트가 정하고, 이미 있는 번호면 `error` 가 온다 |
 | `task.title` | `task`, `title` | 대화 내용으로 제목을 지어 알릴 때. 앞뒤 공백을 빼고 1~80자, 줄바꿈은 공백이 된다. 사용자가 앱에서 바꾼 제목은 덮지 않고 조용히 무시한다 |
 | `message` | `task`, `text` | 답을 보낼 때. 마크다운의 제목, 목록, 코드, 인용, 굵게, 링크를 그린다 |
@@ -188,9 +188,11 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 curl -s http://127.0.0.1:7700/ui/catalog
 ```
 
+덱 서버 자신의 주소다(기본 포트 7700). Hermes 에이전트는 같은 카탈로그를 브리지 주소 `127.0.0.1:7701` 로 읽는다(「덱 메시지를 말하지 못하는 에이전트」).
+
 카탈로그의 `components` 에는 부품마다 속성과 그 종류(`kind`)가 있다. `text` 는 글, `number` 는 숫자, `enum` 은 `values` 중 하나, `items` 는 배열이고, `required` 가 참인 속성은 빠지면 안 된다. `limits` 는 한 화면의 부품 수(`maxBlocks`), 설계도 크기(`maxSpecBytes`), 탭 막대에 보일 화면 수(`maxVisibleTabs`), 에이전트 하나가 가질 화면 수(`maxScreens`), 데이터 묶음 하나의 크기(`maxDataBytes`)와 에이전트 하나가 가질 묶음 수(`maxDataBundles`)다. `deckData` 는 덱이 이미 아는 값의 목록이며 아래 「데이터 묶음」 절에서 쓴다.
 
-설계도는 화면 하나를 설명하는 JSON 이다. `version` 은 1, `id` 는 소문자와 숫자와 `-` 로 32자 이하, `title` 은 눈에 보이는 글자로 1~20자(이모지, 결합 문자도 한 글자)이되 앱이 넘는 제목을 자르므로 15자 이하를 권한다, `icon` 은 iOS 시스템 아이콘(SF Symbols) 이름이다. 아래는 수익 탭을 올리는 `ui.put` 이다.
+설계도는 화면 하나를 설명하는 JSON 이다. `version` 은 1, `id` 는 소문자와 숫자와 `-` 로 32자 이하, `title` 은 눈에 보이는 글자로 1~20자(이모지, 결합 문자도 한 글자)이되 앱이 넘는 제목을 자르므로 15자 이하를 권한다, `icon` 은 카탈로그 `icons` 목록의 SF Symbols 이름이다(`iconHints` 에 각각의 뜻). 빼도 된다. 비었거나 `icons` 에 없으면 서버가 제목과 부품으로 골라 저장하고 `reason` 으로 알린다. 아래는 수익 탭을 올리는 `ui.put` 이다.
 
 ```json
 {"type": "ui.put", "screen": {
@@ -225,7 +227,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "수익", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.month"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "수익", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.ranges.1.head.value"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` 는 아래 「데이터 묶음」 절의 묶음들이다. 묶음이 하나도 없으면 빈 객체다.
@@ -244,7 +246,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 숫자가 매일 바뀌는 화면은 설계도와 숫자를 따로 올리는 편이 낫다. 설계도에는 숫자 자리에 `{"$data": "경로"}` 만 두고, 숫자는 데이터 묶음(bundle) — 이름 하나에 붙은 JSON 객체 하나 — 으로 올린다. 그러면 숫자를 갈 때 설계도를 다시 올리지 않아도 되고 화면의 판 기록도 숫자 때문에 쌓이지 않는다.
 
 ```json
-{"type": "data.put", "name": "revenue", "data": {"month": {"total": 1200000, "before": 950000}, "daily": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}]}}
+{"type": "data.put", "name": "revenue", "data": {"ranges": [{"key": "day", "label": "하루", "items": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}], "head": {"label": "어제", "value": 51000, "unit": "원", "change": "+9,000 21%"}}, {"key": "month", "label": "달", "items": [{"label": "10월", "value": 950000}, {"label": "11월", "value": 1200000}], "head": {"label": "이번 달", "value": 1200000, "unit": "원", "change": "+250,000 26%"}}], "bySource": [{"label": "앱스토어", "value": 800000}, {"label": "광고", "value": 400000}]}}
 {"type": "ui.ack", "id": "revenue", "ok": true}
 ```
 
@@ -253,14 +255,14 @@ curl -s http://127.0.0.1:7700/ui/catalog
 `ui.state` 의 `data` 에는 묶음마다 값과 갱신 시각이 들어 있다.
 
 ```json
-{"screens": [...], "tabs": [...], "data": {"revenue": {"value": {"month": {"total": 1200000}}, "updatedAt": 1762830000000}}}
+{"screens": [...], "tabs": [...], "data": {"revenue": {"value": {"ranges": [...], "bySource": [...]}, "updatedAt": 1762830000000}}}
 ```
 
-`$data` 의 값은 점으로 이은 경로다. 첫 마디가 묶음 이름이고 나머지는 그 객체 안으로 들어가는 키이며, 배열 안은 숫자 마디로 고른다. 위 묶음이라면 `revenue.month.total` 이 1200000 이고 `revenue.daily` 가 막대 목록, `revenue.daily.0.value` 가 42000 이다. 숫자 자리(`number`)에는 숫자를, 목록 자리(`items`)에는 배열을 가리켜야 한다. 값이 없거나 형식이 맞지 않으면 앱은 숫자 자리에 "—", 목록 자리에 「데이터가 아직 없어요」를 그린다. 서버는 경로를 검사하지 않으므로 이름을 틀리면 오류 없이 빈 자리로 보인다.
+`$data` 의 값은 점으로 이은 경로다. 첫 마디가 묶음 이름이고 나머지는 그 객체 안으로 들어가는 키이며, 배열 안은 숫자 마디로 고른다. 위 묶음은 수익 견본의 모양이고(`docs/agent-ui.ko.md` 「견본」), `revenue` 묶음은 모두 이 모양을 쓴다. 위 묶음이라면 `revenue.ranges.1.head.value` 가 1200000(이 묶음에서 1번이 달 기간이다. 번호는 내 `ranges` 순서를 따른다), `revenue.ranges.0.items` 가 하루 막대 목록, `revenue.bySource.0.value` 가 800000 이다. 숫자 자리(`number`)에는 숫자를, 목록 자리(`items`)에는 배열을 가리켜야 한다. 값이 없거나 형식이 맞지 않으면 앱은 숫자 자리에 "—", 목록 자리에 「데이터가 아직 없어요」를 그린다. 서버는 틀린 경로를 거절하지 않는다. `data.put` 이 그 묶음을 읽는 화면들의 `$data` 경로와 맞지 않으면 저장은 하고, 어긋난 경로를 `ui.ack` 의 `reason` 에 적는다.
 
 ```json
-{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.month.total"}, "compare": {"$data": "revenue.month.before"}, "unit": "원", "better": "up"}
-{"type": "bars", "title": "하루씩", "items": {"$data": "revenue.daily"}}
+{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.ranges.1.head.value"}, "unit": "원"}
+{"type": "bars", "unit": "원", "items": {"$data": "revenue.ranges.0.items"}, "ranges": {"$data": "revenue.ranges"}, "range": "month"}
 ```
 
 경로가 `deck.` 으로 시작하면 묶음이 아니라 덱이 이미 아는 값이다. 앱이 지금 가진 상태에서 계산하므로 에이전트가 올릴 것이 없다. 목록은 카탈로그의 `deckData` 에 있고 지금은 이렇다.

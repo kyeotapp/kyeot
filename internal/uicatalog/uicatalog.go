@@ -14,21 +14,32 @@ import (
 var Raw []byte
 
 type prop struct {
-	Kind     string   `json:"kind"`
-	Required bool     `json:"required"`
-	Values   []string `json:"values"`
-	Fields   []string `json:"fields"`
-	Data     bool     `json:"data"` // a text prop that also takes {"$data": …}
+	Kind      string   `json:"kind"`
+	Required  bool     `json:"required"`
+	Values    []string `json:"values"`
+	Fields    []string `json:"fields"`
+	Data      bool     `json:"data"` // a text prop that also takes {"$data": …}
+	Min       *float64 `json:"min"`
+	Max       *float64 `json:"max"`
+	Integer   bool     `json:"integer"`
+	MaxLength int      `json:"maxLength"`
+	MinItems  int      `json:"minItems"`
+	MaxItems  int      `json:"maxItems"`
 }
 
 type catalog struct {
 	Limits struct {
-		MaxBlocks      int `json:"maxBlocks"`
-		MaxSpecBytes   int `json:"maxSpecBytes"`
-		MaxVisibleTabs int `json:"maxVisibleTabs"`
-		MaxScreens     int `json:"maxScreens"`
-		MaxDataBytes   int `json:"maxDataBytes"`
-		MaxDataBundles int `json:"maxDataBundles"`
+		MaxBlocks      int     `json:"maxBlocks"`
+		MaxSpecBytes   int     `json:"maxSpecBytes"`
+		MaxVisibleTabs int     `json:"maxVisibleTabs"`
+		MaxScreens     int     `json:"maxScreens"`
+		MaxDataBytes   int     `json:"maxDataBytes"`
+		MaxDataBundles int     `json:"maxDataBundles"`
+		MaxTextLength  int     `json:"maxTextLength"`
+		MaxItems       int     `json:"maxItems"`
+		MaxNumber      float64 `json:"maxNumber"`
+		MaxSheetBlocks int     `json:"maxSheetBlocks"`
+		MaxEntries     int     `json:"maxEntries"`
 	} `json:"limits"`
 	Components map[string]struct {
 		Props map[string]prop `json:"props"`
@@ -186,7 +197,7 @@ func checkRefresh(blocks []json.RawMessage) error {
 		case x.Data != nil && (!dOK || !ValidBundleName(data)):
 			return fmt.Errorf("blocks[%d]: refresh.data 는 묶음 이름(소문자, 숫자, - 32자 이하)이어야 한다", i)
 		case x.Bundles != nil && !validBundleList(x.Bundles):
-			return fmt.Errorf("blocks[%d]: refresh.bundles 는 묶음 이름 1~10개의 배열이어야 한다", i)
+			return fmt.Errorf("blocks[%d]: refresh.bundles 는 묶음 이름 %d~%d개의 배열이어야 한다", i, cat.Components["refresh"].Props["bundles"].MinItems, cat.Components["refresh"].Props["bundles"].MaxItems)
 		}
 	}
 	return nil
@@ -194,7 +205,7 @@ func checkRefresh(blocks []json.RawMessage) error {
 
 func validBundleList(v any) bool {
 	list, ok := v.([]any)
-	if !ok || len(list) == 0 || len(list) > 10 {
+	if p := cat.Components["refresh"].Props["bundles"]; !ok || len(list) < p.MinItems || len(list) > p.MaxItems {
 		return false
 	}
 	for _, x := range list {

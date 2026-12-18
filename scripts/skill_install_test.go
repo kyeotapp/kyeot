@@ -7,24 +7,23 @@ import (
 	"testing"
 )
 
-// The example files the skill points to must also exist on the user's computer. Examples follow even if SKILL.md is already identical.
-func TestInstallHermesSkillCopiesExamples(t *testing.T) {
+// The skill folder holds only SKILL.md: the netwatch example uploads a bundle kyeot's sensors own, and an older install's copy is removed.
+func TestInstallHermesSkillLeavesNoExamples(t *testing.T) {
 	home := t.TempDir()
-	run := func() {
-		t.Helper()
-		cmd := exec.Command("sh", "install-hermes-skill.sh")
-		cmd.Env = append(os.Environ(), "HERMES_HOME="+home)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
+	stale := filepath.Join(home, "skills", "productivity", "deck-ui", "examples", "netwatch")
+	if err := os.MkdirAll(stale, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	run()
-	ex := filepath.Join(home, "skills", "productivity", "deck-ui", "examples", "netwatch")
-	os.RemoveAll(ex) // reinstalling after only the examples vanished must bring them back
-	run()
-	for _, f := range []string{"SKILL.md", "examples/netwatch/netwatch.sh", "examples/netwatch/netwatch_deck.py", "examples/netwatch/README.md"} {
-		if _, err := os.Stat(filepath.Join(home, "skills", "productivity", "deck-ui", f)); err != nil {
-			t.Fatalf("missing %s: %v", f, err)
-		}
+	cmd := exec.Command("sh", "install-hermes-skill.sh")
+	cmd.Env = append(os.Environ(), "HERMES_HOME="+home)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	dir := filepath.Join(home, "skills", "productivity", "deck-ui")
+	if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil {
+		t.Fatalf("missing SKILL.md: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "examples")); !os.IsNotExist(err) {
+		t.Fatalf("examples still in the skill folder: %v", err)
 	}
 }

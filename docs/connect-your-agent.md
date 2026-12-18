@@ -56,7 +56,7 @@ Fields with no type noted are strings. Fields in parentheses are optional. `task
 | type | Fields | When |
 |---|---|---|
 | `status` | `state` (`idle`, `working`, `blocked`) | When the agent's state changes. `blocked` means waiting for a human's answer |
-| `hello` | All optional. `kind`, `version`, `models` (`[{role, name}]`, up to 10), `features` string array | Once, right after connecting. The app's agent info shows the kind and the model per role. Send `role` as an English key such as `chat`, `delegate`, `title`. `features` lists what you use among `routines`, `costs`, `ui`, `routines.run` (run a routine now, optional), `model.check` (answers `model.check`, optional), `routines.manage` (handles `routine.create`·`routine.toggle`·`routine.remove`; if declared and later missing, the app blocks turning routines on and off). If you do not send it, the deck server infers features from the messages it receives. If you send it, missing features are treated as absent, so list everything you use |
+| `hello` | All optional. `kind`, `version`, `models` (`[{role, name}]`, up to 10), `features` string array | Once, right after connecting. The app's agent info shows the kind and the model per role. Send `role` as an English key such as `chat`, `delegate`, `title`. `features` lists what you use among `routines`, `costs`, `ui`, `routines.run` (run a routine now, optional), `model.check` (answers `model.check`, optional), `routines.manage` (handles `routine.create`·`routine.toggle`·`routine.remove`; if declared and later missing, the app blocks turning routines on and off), `data.refresh` (answers `data.refresh` by uploading that bundle again, optional). If you do not send it, the deck server infers features from the messages it receives. If you send it, missing features are treated as absent, so list everything you use |
 | `task.open` | `task`, `title` | When the agent opens a new conversation on its own. The agent picks `task`. An existing ID returns `error` |
 | `task.title` | `task`, `title` | When announcing a title derived from the conversation. Leading and trailing spaces are trimmed, 1–80 characters, line breaks become spaces. A title the user changed in the app is not overwritten; the update is silently ignored |
 | `message` | `task`, `text` | When sending a reply. Markdown headings, lists, code, quotes, bold, and links are rendered |
@@ -188,9 +188,11 @@ First read the component list. The catalog — the list of components the app ca
 curl -s http://127.0.0.1:7700/ui/catalog
 ```
 
+This is the deck server's own address (default port 7700). A Hermes agent reads the same catalog through the bridge at `127.0.0.1:7701` instead (see "Agents that cannot speak deck messages").
+
 The catalog's `components` lists properties and their kind (`kind`) for each component. `text` is text, `number` is a number, `enum` is one of `values`, `items` is an array, and a property with `required` true must not be missing. `limits` gives the number of components per screen (`maxBlocks`), spec size (`maxSpecBytes`), number of screens shown in the tab bar (`maxVisibleTabs`), number of screens per agent (`maxScreens`), size of one data bundle (`maxDataBytes`), and number of bundles per agent (`maxDataBundles`). `deckData` is the list of values the deck already knows, used in the "Data bundles" section below.
 
-A spec is JSON describing one screen. `version` is 1. `id` is lowercase letters, digits, and `-`, 32 characters or less. `title` is 1 to 20 characters as the user sees them (an emoji or accented letter counts as one); keep it to 15 or fewer, since the app cuts longer titles. `icon` is an iOS system icon (SF Symbols) name. Below is a `ui.put` that uploads a revenue tab.
+A spec is JSON describing one screen. `version` is 1. `id` is lowercase letters, digits, and `-`, 32 characters or less. `title` is 1 to 20 characters as the user sees them (an emoji or accented letter counts as one); keep it to 15 or fewer, since the app cuts longer titles. `icon` is an SF Symbols name from the catalog `icons` list (`iconHints` says what each means). It is optional: when it is empty or not in `icons`, the server picks one from the title and components, saves it, and says so in `reason`. Below is a `ui.put` that uploads a revenue tab.
 
 ```json
 {"type": "ui.put", "screen": {
@@ -225,7 +227,7 @@ To see the current state before changing it, send `ui.list`. In the `ui.state` a
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "Revenue", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "This month", "value": {"$data": "revenue.month"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "Revenue", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "This month", "value": {"$data": "revenue.ranges.1.head.value"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` holds the bundles from the "Data bundles" section below. If there are no bundles, it is an empty object.
@@ -244,7 +246,7 @@ To undo a change, do not rebuild the old spec from memory. List the versions and
 For a screen whose numbers change daily, it is better to upload the spec and the numbers separately. In the spec, put only `{"$data": "path"}` where a number goes, and upload the numbers as a data bundle — one JSON object attached to one name. Then you do not re-upload the spec to swap numbers, and the screen's revision history does not grow because of numbers.
 
 ```json
-{"type": "data.put", "name": "revenue", "data": {"month": {"total": 1200000, "before": 950000}, "daily": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}]}}
+{"type": "data.put", "name": "revenue", "data": {"ranges": [{"key": "day", "label": "Day", "items": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}], "head": {"label": "Yesterday", "value": 51000, "unit": "KRW", "change": "+9,000 21%"}}, {"key": "month", "label": "Month", "items": [{"label": "Oct", "value": 950000}, {"label": "Nov", "value": 1200000}], "head": {"label": "This month", "value": 1200000, "unit": "KRW", "change": "+250,000 26%"}}], "bySource": [{"label": "App Store", "value": 800000}, {"label": "Ads", "value": 400000}]}}
 {"type": "ui.ack", "id": "revenue", "ok": true}
 ```
 
@@ -253,14 +255,14 @@ For a screen whose numbers change daily, it is better to upload the spec and the
 The `data` of `ui.state` holds each bundle's value and update time.
 
 ```json
-{"screens": [...], "tabs": [...], "data": {"revenue": {"value": {"month": {"total": 1200000}}, "updatedAt": 1762830000000}}}
+{"screens": [...], "tabs": [...], "data": {"revenue": {"value": {"ranges": [...], "bySource": [...]}, "updatedAt": 1762830000000}}}
 ```
 
-The value of `$data` is a dot-separated path. The first segment is the bundle name, the rest are keys into that object, and numeric segments select array elements. For the bundle above, `revenue.month.total` is 1200000, `revenue.daily` is the bar list, and `revenue.daily.0.value` is 42000. A number slot (`number`) must point to a number, and a list slot (`items`) to an array. If the value is missing or the wrong type, the app draws "—" in number slots and "No data yet" in list slots. The server does not check paths, so a wrong name shows up as an empty slot with no error.
+The value of `$data` is a dot-separated path. The first segment is the bundle name, the rest are keys into that object, and numeric segments select array elements. This is the Revenue template's shape (`docs/agent-ui.md`, "Templates"), which every `revenue` bundle uses. For the bundle above, `revenue.ranges.1.head.value` is 1200000 (index 1 is the month range in this bundle; the index follows your own `ranges` order), `revenue.ranges.0.items` is the day bar list, and `revenue.bySource.0.value` is 800000. A number slot (`number`) must point to a number, and a list slot (`items`) to an array. If the value is missing or the wrong type, the app draws "—" in number slots and "No data yet" in list slots. The server does not reject a wrong path. When a `data.put` does not fit the `$data` paths of the screens that read that bundle, the server still saves it and lists the mismatched paths in `reason` of `ui.ack`.
 
 ```json
-{"type": "stat", "label": "This month", "value": {"$data": "revenue.month.total"}, "compare": {"$data": "revenue.month.before"}, "unit": "KRW", "better": "up"}
-{"type": "bars", "title": "Daily", "items": {"$data": "revenue.daily"}}
+{"type": "stat", "label": "This month", "value": {"$data": "revenue.ranges.1.head.value"}, "unit": "KRW"}
+{"type": "bars", "unit": "KRW", "items": {"$data": "revenue.ranges.0.items"}, "ranges": {"$data": "revenue.ranges"}, "range": "month"}
 ```
 
 A path starting with `deck.` is not a bundle but a value the deck already knows. The app computes it from its current state, so the agent has nothing to upload. The list is in the catalog's `deckData` and is currently:

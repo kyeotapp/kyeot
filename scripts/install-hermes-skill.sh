@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the deck-ui skill and example files into Hermes. An existing SKILL.md with different content is backed up, then overwritten.
+# Installs the deck-ui skill into Hermes. An existing SKILL.md with different content is backed up, then overwritten.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 src="$root/integrations/hermes/deck-ui/SKILL.md"
@@ -7,10 +7,8 @@ dest_dir="${HERMES_HOME:-$HOME/.hermes}/skills/productivity/deck-ui"
 dest="$dest_dir/SKILL.md"
 
 mkdir -p "$dest_dir"
-# Also place the example files the skill points to (examples/netwatch etc.) under the skill folder
+# Older installs copied examples here; kyeot's sensors now upload those bundles, so an agent must not run them
 rm -rf "$dest_dir/examples"
-cp -R "$root/integrations/hermes/examples" "$dest_dir/examples"
-echo "examples: $dest_dir/examples"
 if [ -f "$dest" ]; then
   if cmp -s "$src" "$dest"; then
     echo "already identical: $dest"

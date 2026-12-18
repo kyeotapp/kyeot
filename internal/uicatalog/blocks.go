@@ -50,8 +50,8 @@ func validateBlock(raw json.RawMessage) error {
 		}
 		if raw, ok := fields["titleStatus"]; ok {
 			var st string
-			if json.Unmarshal(raw, &st) != nil || !between(st, 1, 20) || strings.ContainsAny(st, "\r\n") {
-				return fmt.Errorf("list.titleStatus 는 한 줄 20자 이하 글이어야 한다")
+			if n := comp.Props["titleStatus"].MaxLength; json.Unmarshal(raw, &st) != nil || !between(st, 1, n) || strings.ContainsAny(st, "\r\n") {
+				return fmt.Errorf("list.titleStatus 는 한 줄 %d자 이하 글이어야 한다", n)
 			}
 		}
 	}
@@ -65,7 +65,7 @@ func validateBlock(raw json.RawMessage) error {
 	if typ == "pick" && !isDataRef(fields["items"]) {
 		var a []json.RawMessage
 		json.Unmarshal(fields["items"], &a)
-		if err := checkPicks(a, 2); err != nil {
+		if err := checkPicks(a, comp.Props["items"].MinItems); err != nil {
 			return fmt.Errorf("pick.items: %v", err)
 		}
 	}
@@ -75,8 +75,8 @@ func validateBlock(raw json.RawMessage) error {
 // checkPicks checks a pick's choices: min~20 objects with label (1~20 chars) and an optional key, keys unique. Other keys are the choice's values.
 // Data may hold fewer than two (one app): the app then draws no pick.
 func checkPicks(a []json.RawMessage, min int) error {
-	if len(a) < min || len(a) > 20 {
-		return fmt.Errorf("고를 칸은 %d~20개여야 한다", min)
+	if max := cat.Components["pick"].Props["items"].MaxItems; len(a) < min || len(a) > max {
+		return fmt.Errorf("고를 칸은 %d~%d개여야 한다", min, max)
 	}
 	keys := map[string]bool{}
 	for i, x := range a {
@@ -116,6 +116,8 @@ func checkPickCount(blocks []json.RawMessage) error {
 	}
 	return nil
 }
+
+func buttonProp(name string) prop { return cat.Components["button"].Props[name] }
 
 // checkButton: say, open (screen id) or sheet; open and sheet not both (say may stay beside them for older apps); as only with open.
 func checkButton(f map[string]json.RawMessage) error {
@@ -159,33 +161,36 @@ func checkButton(f map[string]json.RawMessage) error {
 		if _, quiet := f["quiet"]; !quiet {
 			return fmt.Errorf("button.sentText 는 quiet 가 true 인 버튼에만 쓴다")
 		}
-		if json.Unmarshal(raw, &s) != nil || !between(s, 1, 80) || strings.ContainsAny(s, "\r\n") {
-			return fmt.Errorf("button.sentText 는 한 줄 80자 이하 글이어야 한다")
+		if n := buttonProp("sentText").MaxLength; json.Unmarshal(raw, &s) != nil || !between(s, 1, n) || strings.ContainsAny(s, "\r\n") {
+			return fmt.Errorf("button.sentText 는 한 줄 %d자 이하 글이어야 한다", n)
 		}
 	}
 	if raw, ok := f["note"]; ok {
 		var s string
-		if json.Unmarshal(raw, &s) != nil || !between(s, 1, 80) || strings.ContainsAny(s, "\r\n") {
-			return fmt.Errorf("button.note 는 한 줄 80자 이하 글이어야 한다")
+		if n := buttonProp("note").MaxLength; json.Unmarshal(raw, &s) != nil || !between(s, 1, n) || strings.ContainsAny(s, "\r\n") {
+			return fmt.Errorf("button.note 는 한 줄 %d자 이하 글이어야 한다", n)
 		}
 	}
 	return nil
 }
 
-// numberRange gives the number range and integer-ness per name, matching how the app uses them
-var numberRange = map[string]struct {
+type numRange struct {
 	lo, hi  float64
 	integer bool
-}{
-	"decimals":  {0, 10, true},
-	"limit":     {1, 100, true},
-	"highlight": {0, 100, true},
-	"ratio":     {0.25, 4, false},
-	"days":      {1, 371, true},
 }
 
-// other numbers up to the size JS handles exactly
-const maxMagnitude = 1e15
+// numberRange is each number prop's catalog min/max by name. A name means the same range in every component (TestCatalogCarriesValidatorLimits).
+var numberRange = func() map[string]numRange {
+	out := map[string]numRange{}
+	for _, c := range cat.Components {
+		for name, p := range c.Props {
+			if p.Min != nil && p.Max != nil {
+				out[name] = numRange{*p.Min, *p.Max, p.Integer}
+			}
+		}
+	}
+	return out
+}()
 
 func checkKind(name string, p prop, v json.RawMessage) error {
 	if isNull(v) {
@@ -197,8 +202,8 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 	switch p.Kind {
 	case "text":
 		var s string
-		if json.Unmarshal(v, &s) != nil || utf8.RuneCountInString(s) > 2000 {
-			return fmt.Errorf("2000자 이하 글이어야 한다")
+		if json.Unmarshal(v, &s) != nil || utf8.RuneCountInString(s) > cat.Limits.MaxTextLength {
+			return fmt.Errorf("%d자 이하 글이어야 한다", cat.Limits.MaxTextLength)
 		}
 		if name == "url" && !httpsURL.MatchString(s) {
 			return fmt.Errorf("https:// 로 시작하는 주소여야 한다")
@@ -244,12 +249,12 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 		}
 	case "items":
 		var a []json.RawMessage
-		if json.Unmarshal(v, &a) != nil || len(a) > 500 {
-			return fmt.Errorf("500개 이하 배열이나 {\"$data\": 이름} 이어야 한다")
+		if json.Unmarshal(v, &a) != nil || len(a) > cat.Limits.MaxItems {
+			return fmt.Errorf("%d개 이하 배열이나 {\"$data\": 이름} 이어야 한다", cat.Limits.MaxItems)
 		}
 		switch name {
 		case "ranges":
-			return checkRanges(p.Fields, a)
+			return checkRanges(p, a)
 		case "sheet":
 			return checkSheet(v)
 		case "pending":
@@ -286,8 +291,8 @@ func checkNumber(name string, n float64) error {
 		}
 		return nil
 	}
-	if math.Abs(n) > maxMagnitude {
-		return fmt.Errorf("절댓값 %g 이하여야 한다", maxMagnitude)
+	if math.Abs(n) > cat.Limits.MaxNumber {
+		return fmt.Errorf("절댓값 %g 이하여야 한다", cat.Limits.MaxNumber)
 	}
 	return nil
 }
@@ -344,9 +349,9 @@ func checkItem(fields []string, x json.RawMessage) error {
 		case k == "reason" && !isNull(v) && !isShortText(v, 200):
 			return fmt.Errorf("reason 은 줄바꿈 없는 200자 이하 글이어야 한다")
 		case k == "note" && !isNull(v) && !isText(v):
-			return fmt.Errorf("note 는 2000자 이하 글이어야 한다")
+			return fmt.Errorf("note 는 %d자 이하 글이어야 한다", cat.Limits.MaxTextLength)
 		case (k == "say" || k == "undo") && !isText(v):
-			return fmt.Errorf("%s 는 2000자 이하 글이어야 한다", k)
+			return fmt.Errorf("%s 는 %d자 이하 글이어야 한다", k, cat.Limits.MaxTextLength)
 		case k == "decimals" && !isNull(v):
 			var n float64
 			if json.Unmarshal(v, &n) != nil {
@@ -359,8 +364,6 @@ func checkItem(fields []string, x json.RawMessage) error {
 	}
 	return nil
 }
-
-const maxEntries = 50
 
 // checkEntriesOrCells takes a calendar day's entries, or a heatmap row's per-cell list of them (null for none).
 func checkEntriesOrCells(v json.RawMessage) error {
@@ -491,10 +494,11 @@ func checkHead(v json.RawMessage) error {
 	return nil
 }
 
-// checkRanges checks period buttons: 2~6 of {key, label, ...lists}, keys unique.
-func checkRanges(fields []string, a []json.RawMessage) error {
-	if len(a) < 2 || len(a) > 6 {
-		return fmt.Errorf("기간은 2~6개여야 한다")
+// checkRanges checks period buttons: the catalog's minItems~maxItems of {key, label, ...lists}, keys unique.
+func checkRanges(p prop, a []json.RawMessage) error {
+	fields := p.Fields
+	if len(a) < p.MinItems || len(a) > p.MaxItems {
+		return fmt.Errorf("기간은 %d~%d개여야 한다", p.MinItems, p.MaxItems)
 	}
 	keys := map[string]bool{}
 	for i, x := range a {
@@ -526,7 +530,7 @@ func checkRanges(fields []string, a []json.RawMessage) error {
 				}
 			default:
 				var list []json.RawMessage
-				if json.Unmarshal(v, &list) != nil || len(list) > 500 || (k == "stats" && len(list) > 4) {
+				if json.Unmarshal(v, &list) != nil || len(list) > cat.Limits.MaxItems || (k == "stats" && len(list) > 4) {
 					return fmt.Errorf("[%d].%s 는 배열이어야 한다(stats 는 4개 이하)", i, k)
 				}
 				if k == "pending" {
@@ -555,8 +559,8 @@ func checkRanges(fields []string, a []json.RawMessage) error {
 // checkEntries checks a calendar cell's log: up to 50 of {title, time?, note?}, all short text.
 func checkEntries(v json.RawMessage) error {
 	var list []map[string]json.RawMessage
-	if json.Unmarshal(v, &list) != nil || len(list) > maxEntries {
-		return fmt.Errorf("entries 는 %d개 이하 [{title, time, note}] 배열이어야 한다", maxEntries)
+	if json.Unmarshal(v, &list) != nil || len(list) > cat.Limits.MaxEntries {
+		return fmt.Errorf("entries 는 %d개 이하 [{title, time, note}] 배열이어야 한다", cat.Limits.MaxEntries)
 	}
 	for i, e := range list {
 		if e == nil {
@@ -580,7 +584,7 @@ func checkEntries(v json.RawMessage) error {
 
 func isText(v json.RawMessage) bool {
 	var s string
-	return json.Unmarshal(v, &s) == nil && !isNull(v) && utf8.RuneCountInString(s) <= 2000
+	return json.Unmarshal(v, &s) == nil && !isNull(v) && utf8.RuneCountInString(s) <= cat.Limits.MaxTextLength
 }
 
 func isShortText(v json.RawMessage, max int) bool {
@@ -604,8 +608,6 @@ func isNull(v json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(v), []b
 // checkLink accepts {"to": base screen name or screen id, "period": cost period, "as": "screen"|"sheet"}
 // or {"sheet": [blocks], "title": text}, an inline bottom sheet. A sheet's blocks may not hold another inline sheet.
 func checkLink(v json.RawMessage) error { return checkLinkIn(v, false) }
-
-const maxSheetBlocks = 20
 
 // sheetPanels fill a whole tab and scroll themselves, so they never go in a sheet.
 var sheetPanels = []string{"rooms", "routines", "costs"}
@@ -665,8 +667,8 @@ func checkLinkIn(v json.RawMessage, inSheet bool) error {
 // checkSheet checks an inline sheet: 1~20 basic blocks, links inside may not open another inline sheet.
 func checkSheet(raw json.RawMessage) error {
 	var blocks []json.RawMessage
-	if json.Unmarshal(raw, &blocks) != nil || len(blocks) < 1 || len(blocks) > maxSheetBlocks {
-		return fmt.Errorf("sheet 는 부품 1~%d개 배열이어야 한다", maxSheetBlocks)
+	if json.Unmarshal(raw, &blocks) != nil || len(blocks) < 1 || len(blocks) > cat.Limits.MaxSheetBlocks {
+		return fmt.Errorf("sheet 는 부품 1~%d개 배열이어야 한다", cat.Limits.MaxSheetBlocks)
 	}
 	for i, b := range blocks {
 		if nestedSheet(b) {
