@@ -141,7 +141,7 @@ Each agent has its own tabs. When the user switches agents in the sidebar, the t
 
 The tab bar at the bottom shows up to five tabs. Home is always first and cannot be hidden. This prevents a badly made tab from making the app unusable. The user picks the other four from that agent's tabs. A newly registered agent starts with Home only and no template tabs. Tabs appear when the agent uploads a screen or the user adds a template.
 
-The user picks them in "Edit tabs" in settings: turn tabs on and off and drag to reorder. Tabs not in the tab bar open from the chip row above Home or from "Not in tab bar" in Edit tabs. When an agent makes a new tab, it joins the tab bar only if a slot is free. If all slots are full, it goes outside the tab bar, and `ui.ack` reports this in `reason`. The agent passes the reason on to the user in conversation.
+The user picks them in "Edit tabs" in settings: turn tabs on and off and drag to reorder. Tabs not in the tab bar open from "Other screens" in the All tab or from "Not in tab bar" in Edit tabs. When an agent makes a new tab, it joins the tab bar only if a slot is free. If all slots are full, it goes outside the tab bar, and `ui.ack` reports this in `reason`. The agent passes the reason on to the user in conversation.
 
 Tab icons are given as iOS system icon (SF Symbols) names. For now the app is the reference. If a web client is added later, a mapping table will turn system icon names into web icons, and a default icon will be used when there is no mapping.
 
