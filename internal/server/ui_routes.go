@@ -164,6 +164,20 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 	m.HandleFunc("PUT /api/agents/{id}/ui/pick-hidden", pickHidden)
 	m.HandleFunc("POST /api/agents/{id}/ui/pick-hidden", pickHidden)
 
+	m.HandleFunc("PUT /api/agents/{id}/ui/pinned", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			Pinned []string `json:"pinned"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil || b.Pinned == nil {
+			return reject(http.StatusBadRequest, "pinned is required")
+		}
+		if err := s.hub.SetPinned(owner, r.PathValue("id"), b.Pinned); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
 	m.HandleFunc("PUT /api/agents/{id}/ui/locked", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Locked []string `json:"locked"`

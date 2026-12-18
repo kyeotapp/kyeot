@@ -97,6 +97,13 @@ func (s *Store) SetLocked(agentID string, ids []string) error {
 	return s.setLayoutList(agentID, "locked", ids)
 }
 
+// PinnedScreens lists screens drawn first outside the tabs, in pin order. OffOrder is left as it was.
+func (s *Store) PinnedScreens(agentID string) []string { return s.layoutList(agentID, "pinned") }
+
+func (s *Store) SetPinnedScreens(agentID string, ids []string) error {
+	return s.setLayoutList(agentID, "pinned", ids)
+}
+
 // OffOrder is the order of screens outside the tabs. Screens not listed go last in the app.
 func (s *Store) OffOrder(agentID string) []string { return s.layoutList(agentID, "off_order") }
 
@@ -146,7 +153,7 @@ func (s *Store) SetPickHidden(agentID, slot string, keys []string) error {
 	return err
 }
 
-// col is one of hidden, locked, off_order. Callers pass only fixed literals.
+// col is one of hidden, locked, off_order, pinned. Callers pass only fixed literals.
 func (s *Store) layoutList(agentID, col string) []string {
 	var raw string
 	ids := []string{}

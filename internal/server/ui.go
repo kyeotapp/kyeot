@@ -25,6 +25,7 @@ type uiState struct {
 	Parts   []store.ScreenRow        `json:"parts"`            // raw assembly parts
 	Order   []string                 `json:"order"`            // off-tab order
 	Pick    map[string][]string      `json:"pickHidden"`       // hidden pick choices by pick slot
+	Pinned  []string                 `json:"pinned"`           // off-tab screens drawn first, in pin order
 	Drafts  map[string]DraftView     `json:"drafts,omitempty"` // unsaved tab edits by screen id (ui.chatDraft), owner only
 }
 
@@ -72,7 +73,8 @@ func (h *hub) ui(agentID string) (uiState, error) {
 		return uiState{}, err
 	}
 	order := slices.DeleteFunc(h.store.OffOrder(agentID), func(id string) bool { return !hasScreen(screens, id) })
-	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID), nil}, nil
+	pinned := slices.DeleteFunc(h.store.PinnedScreens(agentID), func(id string) bool { return !hasScreen(screens, id) })
+	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID), pinned, nil}, nil
 }
 
 // parts maps an agent's assembly parts by id. Stored parts have already been validated.
@@ -271,6 +273,11 @@ func (h *hub) setOffOrder(ownerID, agentID string, ids []string) error {
 	return h.setScreenList(ownerID, agentID, ids, h.store.SetOffOrder)
 }
 
+// setPinned replaces the whole list of pinned screens. The off-tab order stays, so unpinning puts a screen back where it was.
+func (h *hub) setPinned(ownerID, agentID string, ids []string) error {
+	return h.setScreenList(ownerID, agentID, ids, h.store.SetPinnedScreens)
+}
+
 // setLocked replaces the whole list of locked screens. A locked screen can't be deleted by the user or the agent.
 func (h *hub) setLocked(ownerID, agentID string, ids []string) error {
 	return h.setScreenList(ownerID, agentID, ids, h.store.SetLocked)
@@ -384,6 +391,11 @@ func (h *hub) removeScreen(ownerID, agentID, screenID string) error {
 	}
 	if order := h.store.OffOrder(agentID); slices.Contains(order, screenID) {
 		if err := h.store.SetOffOrder(agentID, slices.DeleteFunc(order, func(id string) bool { return id == screenID })); err != nil {
+			return err
+		}
+	}
+	if pinned := h.store.PinnedScreens(agentID); slices.Contains(pinned, screenID) {
+		if err := h.store.SetPinnedScreens(agentID, slices.DeleteFunc(pinned, func(id string) bool { return id == screenID })); err != nil {
 			return err
 		}
 	}
@@ -756,6 +768,10 @@ func (h *hub) SetOffOrder(ownerID, agentID string, ids []string) error {
 
 func (h *hub) SetPickHidden(ownerID, agentID, slot string, keys []string, importOnly bool) error {
 	return h.ownedUI(ownerID, agentID, func() error { return h.setPickHidden(ownerID, agentID, slot, keys, importOnly) })
+}
+
+func (h *hub) SetPinned(ownerID, agentID string, ids []string) error {
+	return h.ownedUI(ownerID, agentID, func() error { return h.setPinned(ownerID, agentID, ids) })
 }
 
 func (h *hub) SetLocked(ownerID, agentID string, ids []string) error {
