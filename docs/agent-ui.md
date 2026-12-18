@@ -19,9 +19,9 @@ Users register their own server and agents, so the core of the product is the ap
 
 ## Parts
 
-Each part is registered in the app code. Registration includes a name, the shape of the values it accepts, and a short description, and these three become the catalog as is. The drawing code and the catalog come from one place, so they do not drift apart.
+The catalog (`internal/uicatalog/catalog.json`) lists every part with its names, the values it accepts, their limits, and a short description. The server validates screen specs with it, and the app carries a copy of the same file. The catalog is the source of truth; the table below is an overview.
 
-The parts in stage 1 are listed below. They cover most screens made of numbers and lists, such as revenue, to-dos, habits, and workout logs.
+The parts below cover most screens made of numbers and lists, such as revenue, to-dos, habits, and workout logs.
 
 | Part | Use | Accepts |
 |---|---|---|
@@ -69,7 +69,7 @@ Charts are drawn with the app's basic views only, without SVG. No native depende
 
 Anything visible inside a part can be changed by the screen spec. Color is set with `color`. Theme-aware names (`accent`, `ok`, `warn`, `danger`, `neutral`, `blue`, `purple`, `teal`, `coral`, `green`, `yellow`) stay readable in both light and dark mode, and `#RRGGBB` is also accepted when needed. Elements that can be turned on and off, such as legends, axis ticks, percentages, and comparison text, are booleans starting with `show…`. Number precision is `decimals`, and ordering is `sort`. Inside list fields, each item can use `color`, `tags` next to the name, and `accent` in rank lists. With no options, a part is drawn as it looks today. The catalog is the source of truth for which options each part has.
 
-When a screen spec is uploaded, the server matches names exactly, including case, and rejects unknown names and `null` values. Numbers must be in a range that fits their meaning. `decimals` is an integer 0–10, `limit` 1–100, `highlight` 0–100, and `ratio` is 0.25–4. Other numbers are limited to an absolute value of 10¹⁵. The `url` of `image` and `link` accepts only `https://` addresses. Elements of list fields must be objects with only the names in the catalog's `fields`. Fields without `fields` (`labels`, `columns`, the table's `rows`) are text, numbers, or arrays of them.
+When a screen spec is uploaded, the server matches names exactly, including case, and rejects unknown names and `null` values. Numbers must be in a range that fits their meaning: a number prop's `min`, `max`, and `integer` in the catalog give it (for example `decimals`, `limit`, `highlight`, `ratio`, `days`). Other numbers are limited to an absolute value of `limits.maxNumber`. Text lengths and list sizes of props are in the catalog too: a prop's `maxLength`, `minItems`, `maxItems`, and `limits.maxTextLength`, `limits.maxItems`. Limits on fields inside items (a period button's `label`, a `pick` choice's `label`) are not in the catalog yet; the description says them, and a rejection `reason` names them. The `url` of `image` and `link` accepts only `https://` addresses. Elements of list fields must be objects with only the names in the catalog's `fields`. Fields without `fields` (`labels`, `columns`, the table's `rows`) are text, numbers, or arrays of them.
 
 Adding `link` to a part opens another deck screen when tapped. It points to a built-in screen (`costs`, `routines`, `rooms`, `approvals`) or a screen id of the same agent, as in `{"to": "costs", "period": "week"}`, and a small chevron appears at the end of the title. When each row must go somewhere different, such as list rows or rank rows, put `link` inside the row. The opening rules live in one place in the app (`app/src/ui/link.tsx`). If the target is in the tab bar, the app switches to that tab. If it is outside the tab bar or hidden, the app opens it as a screen. A built-in screen that does not exist yet opens briefly as a template, and "Add to tab bar" adds it. A missing agent screen shows "Screen not found" with a button that asks the agent to make it again.
 
@@ -97,7 +97,7 @@ A parameter's `kind` must match the kind of the property at its slot. Declared b
 
 Agents get three guidelines. Extract a part only when the same layout repeats in two or more tabs. Put only values that differ per tab in parameters. Tell the user before changing a part, because every screen that uses it changes. In "Composite parts" at the bottom of Edit tabs, the user sees which tabs use each part. The detail screen shows a preview expanded with `sample` (`GET /api/agents/{id}/ui/parts/{pid}/preview`) and the change history. Only parts that no tab uses can be deleted there.
 
-Parts follow the app's theme. Agents do not set colors or font sizes. This way, every tab looks like part of the app no matter who made it, and light and dark mode and Korean and English fit automatically.
+Parts follow the app's theme. Agents do not set fonts or sizes, and colors are theme names (or `#RRGGBB` when needed) set only where a part takes `color`. This way, every tab looks like part of the app no matter who made it, and light and dark mode and Korean and English fit automatically.
 
 ## Screen spec
 
@@ -110,14 +110,15 @@ A screen spec is JSON that describes one tab. It is the only thing the agent mak
   "title": "Revenue",
   "icon": "chart.line.uptrend.xyaxis",
   "blocks": [
-    { "type": "stat", "label": "This month", "value": { "$data": "revenue.month.total" }, "unit": "KRW",
-      "compare": { "$data": "revenue.month.prev" }, "better": "up" },
-    { "type": "bars", "title": "Daily", "items": { "$data": "revenue.daily" } },
-    { "type": "hbars", "title": "Where it came from", "items": { "$data": "revenue.bySource" } },
+    { "type": "bars", "unit": "KRW", "items": { "$data": "revenue.ranges.0.items" },
+      "ranges": { "$data": "revenue.ranges" }, "range": "month" },
+    { "type": "hbars", "title": "Where it came from", "unit": "KRW", "items": { "$data": "revenue.bySource" } },
     { "type": "button", "label": "Recalculate now", "say": "Recalculate the Revenue tab numbers now" }
   ]
 }
 ```
+
+The big number on top is the `head` of the picked period in the `revenue` bundle, whose shape is the Revenue row in "Templates" below.
 
 A value slot can hold a number directly, or point to one field of a data bundle with `{ "$data": "…" }`. Keeping layout and numbers apart means the agent does not resend the screen spec when only the numbers change each morning.
 
@@ -139,11 +140,11 @@ Each data bundle carries its update time. The app shows "Updated 3 hours ago" at
 
 Each agent has its own tabs. When the user switches agents in the sidebar, the tab bar switches to that agent's tabs. An agent for work and an agent for personal tasks get different screens. Tabs are stored on the deck server, so picking the same agent on an iPhone or any other device shows the same tabs. So tabs do not show "who made it". An agent's tabs are made and edited by that agent.
 
-The tab bar at the bottom shows up to five tabs. Home is always first and cannot be hidden. This prevents a badly made tab from making the app unusable. The user picks the other four from that agent's tabs. A newly registered agent starts with Home only and no template tabs. Tabs appear when the agent uploads a screen or the user adds a template.
+The tab bar at the bottom shows Home plus up to `maxVisibleTabs` (4) of the agent's tabs. Home is always first and cannot be hidden. This prevents a badly made tab from making the app unusable. The user picks the other four from that agent's tabs. A newly registered agent starts with Home only and no template tabs. Tabs appear when the agent uploads a screen or the user adds a template.
 
 The user picks them in "Edit tabs" in settings: turn tabs on and off and drag to reorder. Tabs not in the tab bar open from "Other screens" in the All tab or from "Not in tab bar" in Edit tabs. When an agent makes a new tab, it joins the tab bar only if a slot is free. If all slots are full, it goes outside the tab bar, and `ui.ack` reports this in `reason`. The agent passes the reason on to the user in conversation.
 
-Tab icons are given as iOS system icon (SF Symbols) names. For now the app is the reference. If a web client is added later, a mapping table will turn system icon names into web icons, and a default icon will be used when there is no mapping.
+A tab icon is an SF Symbols name from the catalog `icons` list, which the app can draw on every platform; `iconHints` says what each one means. `icon` is optional: when it is empty or not in `icons`, the server picks one from the title and parts, saves it, and says so in `reason` of `ui.ack`.
 
 The iOS system tab bar needs its tab slots declared in code ahead of time. So four slots for agent tabs are created ahead of time, and only the used ones are shown. Hiding or showing a slot redraws the tab bar and resets the state of the current screen (behavior documented in the expo-router type descriptions). This is accepted because tab layout does not change often.
 
@@ -180,7 +181,7 @@ Rooms, Routines, Costs, and Today at a glance use only deck data, so numbers app
 
 ## How agents learn and upload
 
-The deck server exposes the catalog in two ways. It puts the catalog version in the first message sent when an agent connects, and it serves the whole catalog at `GET /ui/catalog`. The catalog contains the part list, screen spec examples, and the rules to follow (size limits, tab count limits).
+The deck server serves the whole catalog at `GET /ui/catalog`, without authentication. It contains the part list with each part's props and limits, the size and count limits (`limits`), theme colors, tab icons, link targets, composite part limits (`parts`), and the deck values (`deckData`). It holds no example screens; the examples are in this document and in `docs/connect-your-agent.md`.
 
 The agent uploads screen specs and data bundles with the protocol messages `ui.put` and `data.put`. The deck server validates each screen spec against the catalog. It rejects unknown parts and oversized screen specs with a reason, and the agent reads the reason, fixes the spec, and uploads it again.
 
@@ -193,29 +194,3 @@ Agents send only screen specs. The app draws only parts in the catalog, so an ag
 The user can move a list row between sibling lists of a bundle, or drop it, without the agent (for example, marking a saved article as read). The server keeps these marks beside the bundle and lays them over it every time it hands the bundle out, to the app and to the agent's `ui.list`. The agent sees the moved row where the user put it, and a later `data.put` keeps the move. A row the user dropped that a later `data.put` brings back counts as saved again and shows; a mark whose row is no longer in the bundle goes. A row is known by the address it opens, or by its title when it opens none.
 
 Every change to a screen spec keeps a version. When the user says "Change it back to how it looked yesterday," the agent uploads the previous version again. The user can also pick a previous version in Edit tabs in settings.
-
-## Custom parts
-
-When the basic parts are not enough, there are two ways to extend them.
-
-First, composite parts. A composite part is a named template that groups several basic parts. For example, a "revenue card" groups a large number, a bar chart, and a button. Once the agent makes a template, several tabs can reuse the same layout. It is still a combination of basic parts, so no code runs and it is safe.
-
-Second, sandboxed parts. A part written by the agent in HTML and JavaScript is drawn in an isolated web view. The web view cannot touch the app's tokens or other screens, and it receives only data bundles through a fixed channel. It is an escape hatch for screens that basic parts cannot express (maps, calendar grids, unusual charts). It has the most freedom, but the part must match the theme and language itself, so the catalog states those rules.
-
-## Stages
-
-| Stage | Done when | Touches |
-|---|---|---|
-| 1 | Rooms, Routines, and Costs are drawn from template screen specs, tabs change per agent, and Edit tabs lets the user pick visible tabs and templates. When the user says "Make a Revenue tab," the agent builds it with basic parts and numbers written directly | App (part registration, drawing, tab slots, Edit tabs, templates), server (storage, validation, versions, catalog), bridge (address inside the Mac), skill |
-| 2 | "Refresh it every morning" works, specs reference deck data directly, and tapping a button opens a message to the agent (a draft the user sends, or a hidden task) | Server (data bundles), app (`$data` resolution, update time) |
-| 3 | Composite parts, then sandboxed parts | App, server, catalog |
-
-The first test screen for stage 1 is a real Revenue tab. Where the revenue data comes from (App Store Connect, an ad dashboard, manual entry) is decided in conversation with the agent. In stage 1, the user can also give the numbers directly in conversation.
-
-## Later additions
-
-Add a tab store: a place where users publish tab screens they made (screen spec and sample data) to share with others, and search tabs others published to add them to their own agent's tabs. If today's template picker is a list built into the app, the store is that list filled by people. A screen spec is already JSON with only part names and values, and the server validates it against the catalog, so drawing a screen spec made by someone else is not dangerous. Data bundles are not shared. A received tab arrives as an empty frame, and the user's own agent fills in the numbers. Still to decide: how to show the publisher, how to handle reports, and how to notify recipients when a screen spec changes version. (Recorded 2026-11-12)
-
-## Open questions
-
-Should sandboxed parts (stage 3) be allowed to access the internet themselves? A sandboxed part is a small web page the agent makes in HTML. Blocking access means it can draw only the data bundles the agent provides, so data does not leak out. But then parts that must keep fetching images from external servers, such as maps, cannot be built. The current plan is to block by default, have each part declare the addresses it will access, and open only addresses the user has approved once.

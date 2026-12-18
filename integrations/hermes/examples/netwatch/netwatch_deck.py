@@ -1,4 +1,4 @@
-"""Uploads the netwatch records as the netwatch data bundle of the kyeot network tab.
+"""Uploads the netwatch records as the netwatch data bundle of the kyeot network tab. Reference only: the kyeot server's sensor now uploads this bundle, so agents must not run it.
 
 ## Target
 Today's records written by netwatch.sh (Mac ~/Library/Logs/netwatch, Linux ~/.local/state/netwatch, overridable with NETWATCH_DIR). The flow periods also read yesterday's file.
