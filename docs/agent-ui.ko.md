@@ -110,9 +110,9 @@
   "title": "수익",
   "icon": "chart.line.uptrend.xyaxis",
   "blocks": [
-    { "type": "bars", "unit": "원", "items": { "$data": "revenue.ranges.0.items" },
+    { "type": "bars", "unit": "KRW", "items": { "$data": "revenue.ranges.0.items" },
       "ranges": { "$data": "revenue.ranges" }, "range": "month" },
-    { "type": "hbars", "title": "어디서 벌었나", "unit": "원", "items": { "$data": "revenue.bySource" } },
+    { "type": "hbars", "title": "어디서 벌었나", "unit": "KRW", "items": { "$data": "revenue.bySource" } },
     { "type": "button", "label": "지금 다시 계산", "say": "수익 탭 숫자 지금 다시 계산해 줘" }
   ]
 }
