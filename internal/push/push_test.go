@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -341,18 +342,24 @@ func TestCollapseIDPerTask(t *testing.T) {
 	_, keyPEM := newKey(t)
 	a := newSender(t, ts, keyPEM)
 	long := strings.Repeat("x", 80)
-	for _, n := range []Notice{{Title: "A", Body: "b", TaskID: "t1"}, {Title: "A", Body: "b", TaskID: "t2"}, {Title: "A", Body: "b", TaskID: long}, {Title: "A", Body: "b", RoomID: "r1"}, {Title: "A", Body: "b", Kind: "join"}} {
+	for _, n := range []Notice{{Title: "A", Body: "b", ServerID: "s1", TaskID: "t1"}, {Title: "A", Body: "b", ServerID: "s1", TaskID: "t2"}, {Title: "A", Body: "b", ServerID: "s2", TaskID: "t1"}, {Title: "A", Body: "b", ServerID: "s1", TaskID: long}, {Title: "A", Body: "b", ServerID: "s1", RoomID: "r1"}, {Title: "A", Body: "b", ServerID: "s1", Kind: "join"}} {
 		if err := a.Send(context.Background(), Device{Token: devToken, Env: EnvSandbox}, n); err != nil {
 			t.Fatal(err)
 		}
 	}
-	c1, c2, c3 := (<-got).collapse, (<-got).collapse, (<-got).collapse
+	c1, c2, other, c3 := (<-got).collapse, (<-got).collapse, (<-got).collapse, (<-got).collapse
 	room, join := <-got, <-got
-	if c1 != "t1" || c2 != "t2" {
-		t.Fatalf("collapse ids %q %q: each task keeps its own", c1, c2)
+	sum := sha256.Sum256([]byte("s1\x00t1"))
+	if c1 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("collapse id is sha256(server, 0, task) in hex: %q", c1)
 	}
-	if len(c3) == 0 || len(c3) > 64 || c3 == long {
-		t.Fatalf("a long task id must be hashed under 64 bytes: %q", c3)
+	if c1 == c2 || c1 == other {
+		t.Fatalf("collapse ids %q %q %q: each task of each server keeps its own", c1, c2, other)
+	}
+	for _, c := range []string{c1, c2, other, c3} {
+		if len(c) != 64 {
+			t.Fatalf("collapse id must be 64 hex characters: %q", c)
+		}
 	}
 	if room.collapse != "" || join.collapse != "" {
 		t.Fatalf("room and join pushes must not collapse: %q %q", room.collapse, join.collapse)

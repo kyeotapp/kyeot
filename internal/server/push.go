@@ -3,6 +3,8 @@ package server
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -17,8 +19,11 @@ import (
 
 const pushBodyRunes = 120
 
-// deviceHeader is how the app tells a screen connection which phone it is on: its APNs token. An app without it is treated as every device of the owner.
+// deviceHeader is how the app tells a screen connection which phone it is on: the deviceId this server issued it at registration. A connection without it is treated as every device of the owner.
 const deviceHeader = "X-Kyeot-Device"
+
+// deviceID is the id this server issued to one phone at registration: 128 random bits, lowercase hex. Unique only within one account.
+var deviceID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 const (
 	answerFallback   = "답이 도착했어요"
@@ -56,7 +61,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			continue
 		}
 		if p.device == "" {
-			return // an older app can't say which phone it is: treat all of them as open
+			return // a web tab, a phone not registered here yet, or an older app can't say which phone it is: treat all of them as open
 		}
 		open[p.device] = true
 	}
@@ -68,7 +73,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 	go func() {
 		defer h.pushes.Done()
 		for _, d := range devices {
-			if d.Platform != "ios" || open[d.Token] {
+			if d.Platform != "ios" || open[d.DeviceID] {
 				continue
 			}
 			ctx, cancel := context.WithTimeout(h.pushCtx, 20*time.Second)
@@ -92,7 +97,7 @@ var deviceToken = regexp.MustCompile(`^[0-9a-fA-F]{32,200}$`)
 
 func (s *Server) deviceRoutes() {
 	s.mux.HandleFunc("POST /api/devices", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
-		var b struct{ Token, Platform, Env string }
+		var b struct{ Token, Platform, Env, DeviceID string }
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<10)).Decode(&b); err != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
@@ -105,14 +110,19 @@ func (s *Server) deviceRoutes() {
 		if b.Env != push.EnvSandbox && b.Env != push.EnvProduction {
 			return reject(http.StatusBadRequest, "env must be sandbox or production")
 		}
-		err := s.store.SaveDevice(owner, store.Device{Token: b.Token, Platform: b.Platform, Env: b.Env})
+		if !deviceID.MatchString(b.DeviceID) { // first registration (or an older app): the server issues this phone's id for this server
+			id := make([]byte, 16)
+			rand.Read(id)
+			b.DeviceID = hex.EncodeToString(id)
+		}
+		err := s.store.SaveDevice(owner, store.Device{Token: b.Token, Platform: b.Platform, Env: b.Env, DeviceID: b.DeviceID})
 		if errors.Is(err, store.ErrDeviceTaken) {
 			return reject(http.StatusConflict, "this device is registered to another account")
 		}
 		if err != nil {
 			return err
 		}
-		w.WriteHeader(http.StatusNoContent)
+		writeJSON(w, http.StatusOK, map[string]string{"deviceId": b.DeviceID})
 		return nil
 	}))
 

@@ -6,25 +6,38 @@ import "errors"
 var ErrDeviceTaken = errors.New("device registered to another user")
 
 // Device is a device that receives push; the token is an APNs device token (hex).
+// DeviceID is the id this server issued the phone at registration, which the app sends back on its socket; empty for rows saved before ids existed.
 type Device struct {
 	Token    string
 	Platform string
 	Env      string
+	DeviceID string
 }
 
 // SaveDevice registers a device. A token registered to another user is left alone and returns ErrDeviceTaken; it moves only after that user unregisters.
+// With a DeviceID, the owner's earlier row for that device (an old, rotated token). Device ids are matched only within the owner, so another account's id never blocks this one is replaced.
 func (s *Store) SaveDevice(ownerID string, d Device) error {
-	res, err := s.db.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if d.DeviceID != "" {
+		if _, err := tx.Exec(`DELETE FROM devices WHERE owner_id = ? AND device_id = ? AND token != ?`, ownerID, d.DeviceID, d.Token); err != nil {
+			return err
+		}
+	}
+	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at, device_id = excluded.device_id
 		WHERE devices.owner_id = excluded.owner_id`,
-		d.Token, ownerID, d.Platform, d.Env, now())
+		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrDeviceTaken
 	}
-	return nil
+	return tx.Commit()
 }
 
 // DeleteDevice deletes only that owner's device.
@@ -34,7 +47,7 @@ func (s *Store) DeleteDevice(ownerID, token string) error {
 }
 
 func (s *Store) Devices(ownerID string) ([]Device, error) {
-	rows, err := s.db.Query(`SELECT token, platform, env FROM devices WHERE owner_id = ? ORDER BY updated_at DESC`, ownerID)
+	rows, err := s.db.Query(`SELECT token, platform, env, device_id FROM devices WHERE owner_id = ? ORDER BY updated_at DESC`, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +55,7 @@ func (s *Store) Devices(ownerID string) ([]Device, error) {
 	var out []Device
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.Token, &d.Platform, &d.Env); err != nil {
+		if err := rows.Scan(&d.Token, &d.Platform, &d.Env, &d.DeviceID); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

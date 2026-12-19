@@ -245,6 +245,7 @@ var addColumns = []struct{ table, column, def string }{
 	{"room_messages", "removed_at", "INTEGER"},
 	{"tasks", "via", "TEXT NOT NULL DEFAULT ''"},
 	{"ui_layouts", "pinned", "TEXT NOT NULL DEFAULT '[]'"},
+	{"devices", "device_id", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // Indexes: pending approvals, room feed, lookups per agent, room, and member
@@ -259,6 +260,7 @@ var indexes = []string{
 	`CREATE INDEX IF NOT EXISTS rooms_by_owner ON rooms(owner_id)`,
 	`CREATE INDEX IF NOT EXISTS rooms_by_agent ON rooms(agent_id)`,
 	`CREATE INDEX IF NOT EXISTS room_members_by_owner ON room_members(owner_id)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS devices_by_install ON devices(owner_id, device_id) WHERE device_id != ''`,
 }
 
 // dbtx is what *sql.DB and *sql.Tx share. Migrations run inside a transaction.

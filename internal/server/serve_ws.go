@@ -67,7 +67,7 @@ func (s *Server) serveClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := newPeer(s.ctx)
-	if d := r.Header.Get(deviceHeader); deviceToken.MatchString(d) {
+	if d := r.Header.Get(deviceHeader); deviceID.MatchString(d) {
 		p.device = d
 	}
 	s.hub.attachClient(p, owner) // before the handshake ends, so nothing sent after the app sees the socket open is missed

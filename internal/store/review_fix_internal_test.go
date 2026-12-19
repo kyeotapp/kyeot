@@ -209,6 +209,38 @@ func TestSaveDeviceKeepsOtherOwnersToken(t *testing.T) {
 	}
 }
 
+func TestSaveDeviceRotatedTokenReplacesDeviceRow(t *testing.T) {
+	s, _ := openFile(t)
+	other, _, _ := s.CreateOwner("Bob")
+	const id = "0123456789abcdef0123456789abcdef"
+	if err := s.SaveDevice(Owner, Device{Token: "aa", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, Device{Token: "cc", Platform: "ios", Env: "sandbox"}); err != nil { // an older app on another phone
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, Device{Token: "bb", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil { // APNs rotated the token
+		t.Fatal(err)
+	}
+	ds, _ := s.Devices(Owner)
+	ids := map[string]string{}
+	for _, d := range ds {
+		ids[d.Token] = d.DeviceID
+	}
+	if len(ids) != 2 || ids["bb"] != id || ids["cc"] != "" {
+		t.Fatalf("the device keeps one row with its new token: %+v", ds)
+	}
+	if err := s.SaveDevice(other, Device{Token: "cc", Platform: "ios", Env: "sandbox", DeviceID: id}); !errors.Is(err, ErrDeviceTaken) {
+		t.Fatalf("err %v", err)
+	}
+	if err := s.SaveDevice(other, Device{Token: "dd", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil { // same device id under another account
+		t.Fatal(err)
+	}
+	if ds, _ := s.Devices(Owner); len(ds) != 2 {
+		t.Fatalf("another account's device id must not touch this owner's rows: %+v", ds)
+	}
+}
+
 func TestUploadsUsedBackfill(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	s, err := Open(path)

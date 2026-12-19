@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -41,11 +42,20 @@ func pushHarness(t *testing.T) (*decktest.Harness, *fakeSender) {
 	return h, f
 }
 
-func registerDevice(t *testing.T, h *decktest.Harness, token, env string) {
+// registerDevice registers without a deviceId (a first registration or an older app) and returns the id the server issued.
+func registerDevice(t *testing.T, h *decktest.Harness, token, env string) string {
 	t.Helper()
-	if s := h.API("POST", "/api/devices", map[string]string{"token": token, "platform": "ios", "env": env}, nil); s != http.StatusNoContent {
+	return registerDeviceID(t, h, token, env, "")
+}
+
+// registerDeviceID registers like a current app sending back the deviceId this server issued it. It returns the id the server kept.
+func registerDeviceID(t *testing.T, h *decktest.Harness, token, env, id string) string {
+	t.Helper()
+	var out struct{ DeviceID string }
+	if s := h.API("POST", "/api/devices", map[string]string{"token": token, "platform": "ios", "env": env, "deviceId": id}, &out); s != http.StatusOK {
 		t.Fatalf("register device: %d", s)
 	}
+	return out.DeviceID
 }
 
 func nextPush(t *testing.T, f *fakeSender) sent {
@@ -245,12 +255,19 @@ func endTask(t *testing.T, h *decktest.Harness, agent *fakeagent.Agent, c *deckt
 	h.WaitFor(c, id, decktest.TaskState(id, "done"))
 }
 
+const rotated = "11112222333344445555666677778888999900001111222233334444555566667"
+
+const (
+	deviceA = "0123456789abcdef0123456789abcdef"
+	deviceB = "fedcba9876543210fedcba9876543210"
+)
+
 func TestPushSkipsOnlyTheOpenDevice(t *testing.T) {
 	h, f := pushHarness(t)
 	a := h.CreateAgent("Agent A")
-	registerDevice(t, h, iosToken, "sandbox")
-	registerDevice(t, h, otherToken, "sandbox")
-	c := h.ConnectClientOn(iosToken)
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDeviceID(t, h, otherToken, "sandbox", deviceB)
+	c := h.ConnectClientOn(deviceA)
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
 
@@ -264,9 +281,22 @@ func TestPushSkipsOnlyTheOpenDevice(t *testing.T) {
 func TestOldAppWithoutDeviceSilencesEveryDevice(t *testing.T) {
 	h, f := pushHarness(t)
 	a := h.CreateAgent("Agent A")
-	registerDevice(t, h, iosToken, "sandbox")
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
 	registerDevice(t, h, otherToken, "sandbox")
 	c := h.ConnectClient()
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	noPush(t, f)
+}
+
+func TestInvalidDeviceHeaderCountsAsNoHeader(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDeviceID(t, h, otherToken, "sandbox", deviceB)
+	c := h.ConnectClientOn(iosToken) // the raw APNs token, as the previous app build sent
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
 
@@ -277,15 +307,42 @@ func TestOldAppWithoutDeviceSilencesEveryDevice(t *testing.T) {
 func TestUnknownDeviceOpenDoesNotSilenceOthers(t *testing.T) {
 	h, f := pushHarness(t)
 	a := h.CreateAgent("Agent A")
-	registerDevice(t, h, iosToken, "sandbox")
-	c := h.ConnectClientOn(otherToken)
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDevice(t, h, otherToken, "sandbox") // an older app: no device id, so never skipped by one
+	c := h.ConnectClientOn(deviceB)
 	agent := h.StartFakeAgent(a.Token)
 	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
 
 	endTask(t, h, agent, c, "t1")
-	if s := nextPush(t, f); s.device.Token != iosToken {
-		t.Fatalf("push: %+v", s.device)
+	got := map[string]bool{nextPush(t, f).device.Token: true, nextPush(t, f).device.Token: true}
+	if !got[iosToken] || !got[otherToken] {
+		t.Fatalf("pushes: %v", got)
 	}
+}
+
+func TestServerIssuesDeviceID(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	issued := registerDevice(t, h, iosToken, "sandbox")
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(issued) {
+		t.Fatalf("issued deviceId %q", issued)
+	}
+	for _, bad := range []string{iosToken, "0123456789ABCDEF0123456789ABCDEF", "xyz"} {
+		if got := registerDeviceID(t, h, otherToken, "sandbox", bad); got == bad || got == issued || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(got) {
+			t.Fatalf("an invalid deviceId %q gets a fresh one, got %q", bad, got)
+		}
+	}
+	if got := registerDeviceID(t, h, rotated, "sandbox", issued); got != issued { // APNs rotated the token: the phone sends back its id
+		t.Fatalf("a valid deviceId is kept: %q", got)
+	}
+	c := h.ConnectClientOn(issued)
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+	endTask(t, h, agent, c, "t1")
+	if s := nextPush(t, f); s.device.Token != otherToken {
+		t.Fatalf("the rotated token's row replaced the old one and is skipped; the other phone gets it: %+v", s.device)
+	}
+	noPush(t, f)
 }
 
 func TestJoinRequestPushCarriesKind(t *testing.T) {

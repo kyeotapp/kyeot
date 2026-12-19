@@ -169,7 +169,7 @@ type payload struct {
 // Send sends to one device. It returns ErrBadToken only when the device token is definitely invalid.
 func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
 	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID, Kind: n.Kind})
-	collapse := collapseID(n.TaskID)
+	collapse := collapseID(n.ServerID, n.TaskID)
 	status, reason, err := a.sendRetry(ctx, a.base(d.Env), d.Token, collapse, body)
 	if err == nil && reason == "BadDeviceToken" {
 		// a dev token sent to the production server (or vice versa) gets the same answer, so try the other environment once more
@@ -198,12 +198,13 @@ func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
 	return errors.New("push: apns " + strconv.Itoa(status) + " " + reason)
 }
 
-// collapseID lets a task's later notification replace its earlier one on the lock screen (an approval, then the end). APNs allows at most 64 bytes, so a longer id is hashed. No task (room report, join request) means no collapsing.
-func collapseID(taskID string) string {
-	if len(taskID) <= 64 {
-		return taskID
+// collapseID lets a task's later notification replace its earlier one on the lock screen (an approval, then the end).
+// Task ids are only unique within a server, so the id is a hash of both: 64 hex characters, APNs' limit. No task (room report, join request) means no collapsing.
+func collapseID(serverID, taskID string) string {
+	if taskID == "" {
+		return ""
 	}
-	sum := sha256.Sum256([]byte(taskID))
+	sum := sha256.Sum256([]byte(serverID + "\x00" + taskID))
 	return hex.EncodeToString(sum[:])
 }
 
