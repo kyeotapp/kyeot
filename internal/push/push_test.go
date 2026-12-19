@@ -27,7 +27,7 @@ type seen struct {
 
 func fakeAPNs(t *testing.T, status int, reason string) (*httptest.Server, chan seen) {
 	t.Helper()
-	got := make(chan seen, 4)
+	got := make(chan seen, 8)
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		got <- seen{r.Proto, r.URL.Path, r.Header.Get("authorization"), r.Header.Get("apns-topic"), r.Header.Get("apns-push-type"), r.Header.Get("apns-priority"), r.Header.Get("apns-collapse-id"), body}
