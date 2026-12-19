@@ -241,6 +241,89 @@ func TestSaveDeviceRotatedTokenReplacesDeviceRow(t *testing.T) {
 	}
 }
 
+// A version-16 DB has devices rows but no device_id column or index: opening it adds both and keeps the rows.
+func TestDeviceIDMigrationFrom16(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{"aa", "bb"} {
+		if err := s.SaveDevice(Owner, Device{Token: tok, Platform: "ios", Env: "sandbox"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{`DROP INDEX devices_by_install`, `ALTER TABLE devices DROP COLUMN device_id`, `PRAGMA user_version = 16`} { // imitate a version-16 DB
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var ver, idx int
+	s.db.QueryRow(`PRAGMA user_version`).Scan(&ver)
+	s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'devices_by_install'`).Scan(&idx)
+	if ver != SchemaVersion || idx != 1 {
+		t.Fatalf("version %d, index %d", ver, idx)
+	}
+	ds, err := s.Devices(Owner)
+	if err != nil || len(ds) != 2 || ds[0].DeviceID != "" || ds[1].DeviceID != "" {
+		t.Fatalf("old rows load with no id: %+v %v", ds, err)
+	}
+	const id = "0123456789abcdef0123456789abcdef"
+	if got, err := s.SaveNewDevice(Owner, Device{Token: "aa", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil || got != id {
+		t.Fatalf("an old row takes the issued id: %q %v", got, err)
+	}
+	if err := s.SaveDevice(Owner, Device{Token: "bb", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil { // the index keeps one row per id
+		t.Fatal(err)
+	}
+	if ds, _ := s.Devices(Owner); len(ds) != 1 || ds[0].Token != "bb" || ds[0].DeviceID != id {
+		t.Fatalf("one row per device id: %+v", ds)
+	}
+}
+
+// Two registrations of one phone racing with different tokens leave one row for that id, holding one of the tokens.
+func TestSaveDeviceConcurrentSameID(t *testing.T) {
+	s, _ := openFile(t)
+	const id = "0123456789abcdef0123456789abcdef"
+	errs := make(chan error, 2)
+	for _, tok := range []string{"aa", "bb"} {
+		go func() { errs <- s.SaveDevice(Owner, Device{Token: tok, Platform: "ios", Env: "sandbox", DeviceID: id}) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ds, _ := s.Devices(Owner)
+	if len(ds) != 1 || ds[0].DeviceID != id || (ds[0].Token != "aa" && ds[0].Token != "bb") {
+		t.Fatalf("one row for the device: %+v", ds)
+	}
+}
+
+// Two first registrations of one token racing (no id sent) converge on one id.
+func TestSaveNewDeviceConcurrentConverges(t *testing.T) {
+	s, _ := openFile(t)
+	got := make(chan string, 2)
+	for _, id := range []string{"11111111111111111111111111111111", "22222222222222222222222222222222"} {
+		go func() {
+			kept, err := s.SaveNewDevice(Owner, Device{Token: "aa", Platform: "ios", Env: "sandbox", DeviceID: id})
+			if err != nil {
+				t.Error(err)
+			}
+			got <- kept
+		}()
+	}
+	a, b := <-got, <-got
+	ds, _ := s.Devices(Owner)
+	if a != b || len(ds) != 1 || ds[0].DeviceID != a {
+		t.Fatalf("both get the id the row keeps: %q %q %+v", a, b, ds)
+	}
+}
+
 func TestUploadsUsedBackfill(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	s, err := Open(path)

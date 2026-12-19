@@ -40,10 +40,11 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback string, members b
 	if ag, err := h.store.Agent(a.ID); err == nil {
 		title = cmp.Or(ag.Name, title)
 	}
+	body = strings.TrimSpace(body) // before the cut, so leading blanks don't eat the 120 runes
 	if r := []rune(body); len(r) > pushBodyRunes {
 		body = string(r[:pushBodyRunes])
 	}
-	n := push.Notice{Title: title, Body: cmp.Or(strings.TrimSpace(body), fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen}
+	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)
@@ -110,12 +111,16 @@ func (s *Server) deviceRoutes() {
 		if b.Env != push.EnvSandbox && b.Env != push.EnvProduction {
 			return reject(http.StatusBadRequest, "env must be sandbox or production")
 		}
-		if !deviceID.MatchString(b.DeviceID) { // first registration (or an older app): the server issues this phone's id for this server
+		d := store.Device{Token: b.Token, Platform: b.Platform, Env: b.Env, DeviceID: b.DeviceID}
+		var err error
+		if deviceID.MatchString(b.DeviceID) {
+			err = s.store.SaveDevice(owner, d)
+		} else { // first registration (or an older app): keep the id this token already has, else issue this phone's id for this server
 			id := make([]byte, 16)
 			rand.Read(id)
-			b.DeviceID = hex.EncodeToString(id)
+			d.DeviceID = hex.EncodeToString(id)
+			b.DeviceID, err = s.store.SaveNewDevice(owner, d)
 		}
-		err := s.store.SaveDevice(owner, store.Device{Token: b.Token, Platform: b.Platform, Env: b.Env, DeviceID: b.DeviceID})
 		if errors.Is(err, store.ErrDeviceTaken) {
 			return reject(http.StatusConflict, "this device is registered to another account")
 		}

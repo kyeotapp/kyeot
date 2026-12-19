@@ -1,6 +1,9 @@
 package store
 
-import "errors"
+import (
+	"database/sql"
+	"errors"
+)
 
 // ErrDeviceTaken means the device token is registered to another user.
 var ErrDeviceTaken = errors.New("device registered to another user")
@@ -17,14 +20,34 @@ type Device struct {
 // SaveDevice registers a device. A token registered to another user is left alone and returns ErrDeviceTaken; it moves only after that user unregisters.
 // With a DeviceID, the owner's earlier row for that device (an old, rotated token). Device ids are matched only within the owner, so another account's id never blocks this one is replaced.
 func (s *Store) SaveDevice(ownerID string, d Device) error {
+	_, err := s.saveDevice(ownerID, d, false)
+	return err
+}
+
+// SaveNewDevice saves a phone that brought no id (first registration or an older app). If the owner already has this token under an id, that id is kept and returned instead of d.DeviceID, so repeated or concurrent registrations converge on one id.
+func (s *Store) SaveNewDevice(ownerID string, d Device) (string, error) {
+	return s.saveDevice(ownerID, d, true)
+}
+
+func (s *Store) saveDevice(ownerID string, d Device, keep bool) (string, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
+	if keep {
+		var cur string
+		err := tx.QueryRow(`SELECT device_id FROM devices WHERE token = ? AND owner_id = ?`, d.Token, ownerID).Scan(&cur)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		if cur != "" {
+			d.DeviceID = cur
+		}
+	}
 	if d.DeviceID != "" {
 		if _, err := tx.Exec(`DELETE FROM devices WHERE owner_id = ? AND device_id = ? AND token != ?`, ownerID, d.DeviceID, d.Token); err != nil {
-			return err
+			return "", err
 		}
 	}
 	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id) VALUES (?, ?, ?, ?, ?, ?)
@@ -32,12 +55,15 @@ func (s *Store) SaveDevice(ownerID string, d Device) error {
 		WHERE devices.owner_id = excluded.owner_id`,
 		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrDeviceTaken
+		return "", ErrDeviceTaken
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return d.DeviceID, nil
 }
 
 // DeleteDevice deletes only that owner's device.

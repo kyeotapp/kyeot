@@ -364,3 +364,34 @@ func TestJoinRequestPushCarriesKind(t *testing.T) {
 		t.Fatalf("join push: %+v", s.notice)
 	}
 }
+
+func TestPushBodyTrimmedBeforeCut(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+	openTask(agent, "t1", "\n\n   "+strings.Repeat("b", 130))
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
+	if s := nextPush(t, f); s.notice.Body != strings.Repeat("b", 120) {
+		t.Fatalf("leading blanks must not count toward the 120 runes: %q", s.notice.Body)
+	}
+}
+
+func TestOldAppKeepsTheIDItsTokenHas(t *testing.T) {
+	h, _ := pushHarness(t)
+	first := registerDevice(t, h, iosToken, "sandbox")
+	for _, id := range []string{"", "xyz"} { // an older app re-registering, or one sending a malformed id
+		if got := registerDeviceID(t, h, iosToken, "sandbox", id); got != first {
+			t.Fatalf("the token already has id %q, got %q", first, got)
+		}
+	}
+	if got := registerDeviceID(t, h, iosToken, "sandbox", deviceA); got != deviceA { // a current app's own id still wins
+		t.Fatalf("a valid deviceId is kept: %q", got)
+	}
+	if got := registerDevice(t, h, iosToken, "sandbox"); got != deviceA {
+		t.Fatalf("then that id is what the token keeps: %q", got)
+	}
+	if got := registerDevice(t, h, otherToken, "sandbox"); got == deviceA || got == first {
+		t.Fatalf("a new token gets a fresh id: %q", got)
+	}
+}
