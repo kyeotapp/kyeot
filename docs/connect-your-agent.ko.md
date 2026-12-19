@@ -201,7 +201,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
   "title": "수익",
   "icon": "chart.line.uptrend.xyaxis",
   "blocks": [
-    {"type": "stat", "label": "이번 달", "value": 1200000, "unit": "원", "compare": 950000, "better": "up"},
+    {"type": "stat", "label": "이번 달", "value": 1200000, "unit": "KRW", "compare": 950000, "better": "up"},
     {"type": "bars", "title": "하루씩", "items": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}]},
     {"type": "hbars", "title": "어디서 벌었나", "items": [{"label": "앱스토어", "value": 800000}, {"label": "광고", "value": 400000}]},
     {"type": "button", "label": "지금 다시 계산", "say": "수익 탭 숫자 지금 다시 계산해 줘"}
@@ -246,7 +246,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 숫자가 매일 바뀌는 화면은 설계도와 숫자를 따로 올리는 편이 낫다. 설계도에는 숫자 자리에 `{"$data": "경로"}` 만 두고, 숫자는 데이터 묶음(bundle) — 이름 하나에 붙은 JSON 객체 하나 — 으로 올린다. 그러면 숫자를 갈 때 설계도를 다시 올리지 않아도 되고 화면의 판 기록도 숫자 때문에 쌓이지 않는다.
 
 ```json
-{"type": "data.put", "name": "revenue", "data": {"ranges": [{"key": "day", "label": "하루", "items": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}], "head": {"label": "어제", "value": 51000, "unit": "원", "change": "+9,000 21%"}}, {"key": "month", "label": "달", "items": [{"label": "10월", "value": 950000}, {"label": "11월", "value": 1200000}], "head": {"label": "이번 달", "value": 1200000, "unit": "원", "change": "+250,000 26%"}}], "bySource": [{"label": "앱스토어", "value": 800000}, {"label": "광고", "value": 400000}]}}
+{"type": "data.put", "name": "revenue", "data": {"ranges": [{"key": "day", "label": "하루", "items": [{"label": "11/09", "value": 42000}, {"label": "11/10", "value": 51000}], "head": {"label": "어제", "value": 51000, "unit": "KRW", "change": "+9,000 21%"}}, {"key": "month", "label": "달", "items": [{"label": "10월", "value": 950000}, {"label": "11월", "value": 1200000}], "head": {"label": "이번 달", "value": 1200000, "unit": "KRW", "change": "+250,000 26%"}}], "bySource": [{"label": "앱스토어", "value": 800000}, {"label": "광고", "value": 400000}]}}
 {"type": "ui.ack", "id": "revenue", "ok": true}
 ```
 
@@ -261,8 +261,8 @@ curl -s http://127.0.0.1:7700/ui/catalog
 `$data` 의 값은 점으로 이은 경로다. 첫 마디가 묶음 이름이고 나머지는 그 객체 안으로 들어가는 키이며, 배열 안은 숫자 마디로 고른다. 위 묶음은 수익 견본의 모양이고(`docs/agent-ui.ko.md` 「견본」), `revenue` 묶음은 모두 이 모양을 쓴다. 위 묶음이라면 `revenue.ranges.1.head.value` 가 1200000(이 묶음에서 1번이 달 기간이다. 번호는 내 `ranges` 순서를 따른다), `revenue.ranges.0.items` 가 하루 막대 목록, `revenue.bySource.0.value` 가 800000 이다. 숫자 자리(`number`)에는 숫자를, 목록 자리(`items`)에는 배열을 가리켜야 한다. 값이 없거나 형식이 맞지 않으면 앱은 숫자 자리에 "—", 목록 자리에 「데이터가 아직 없어요」를 그린다. 서버는 틀린 경로를 거절하지 않는다. `data.put` 이 그 묶음을 읽는 화면들의 `$data` 경로와 맞지 않으면 저장은 하고, 어긋난 경로를 `ui.ack` 의 `reason` 에 적는다.
 
 ```json
-{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.ranges.1.head.value"}, "unit": "원"}
-{"type": "bars", "unit": "원", "items": {"$data": "revenue.ranges.0.items"}, "ranges": {"$data": "revenue.ranges"}, "range": "month"}
+{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.ranges.1.head.value"}, "unit": "KRW"}
+{"type": "bars", "unit": "KRW", "items": {"$data": "revenue.ranges.0.items"}, "ranges": {"$data": "revenue.ranges"}, "range": "month"}
 ```
 
 경로가 `deck.` 으로 시작하면 묶음이 아니라 덱이 이미 아는 값이다. 앱이 지금 가진 상태에서 계산하므로 에이전트가 올릴 것이 없다. 목록은 카탈로그의 `deckData` 에 있고 지금은 이렇다.
