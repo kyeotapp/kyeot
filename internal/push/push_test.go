@@ -21,8 +21,8 @@ import (
 )
 
 type seen struct {
-	proto, path, auth, topic, pushType, priority string
-	body                                         []byte
+	proto, path, auth, topic, pushType, priority, collapse string
+	body                                                   []byte
 }
 
 func fakeAPNs(t *testing.T, status int, reason string) (*httptest.Server, chan seen) {
@@ -30,7 +30,7 @@ func fakeAPNs(t *testing.T, status int, reason string) (*httptest.Server, chan s
 	got := make(chan seen, 4)
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		got <- seen{r.Proto, r.URL.Path, r.Header.Get("authorization"), r.Header.Get("apns-topic"), r.Header.Get("apns-push-type"), r.Header.Get("apns-priority"), body}
+		got <- seen{r.Proto, r.URL.Path, r.Header.Get("authorization"), r.Header.Get("apns-topic"), r.Header.Get("apns-push-type"), r.Header.Get("apns-priority"), r.Header.Get("apns-collapse-id"), body}
 		w.WriteHeader(status)
 		if reason != "" {
 			json.NewEncoder(w).Encode(map[string]string{"reason": reason})
@@ -333,5 +333,33 @@ func TestWallClockGoingBackResigns(t *testing.T) {
 	a.Send(context.Background(), Device{Token: devToken}, Notice{})
 	if (<-got).auth == first {
 		t.Fatal("re-sign when the clock goes backwards")
+	}
+}
+
+func TestCollapseIDPerTask(t *testing.T) {
+	ts, got := fakeAPNs(t, http.StatusOK, "")
+	_, keyPEM := newKey(t)
+	a := newSender(t, ts, keyPEM)
+	long := strings.Repeat("x", 80)
+	for _, n := range []Notice{{Title: "A", Body: "b", TaskID: "t1"}, {Title: "A", Body: "b", TaskID: "t2"}, {Title: "A", Body: "b", TaskID: long}, {Title: "A", Body: "b", RoomID: "r1"}, {Title: "A", Body: "b", Kind: "join"}} {
+		if err := a.Send(context.Background(), Device{Token: devToken, Env: EnvSandbox}, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c1, c2, c3 := (<-got).collapse, (<-got).collapse, (<-got).collapse
+	room, join := <-got, <-got
+	if c1 != "t1" || c2 != "t2" {
+		t.Fatalf("collapse ids %q %q: each task keeps its own", c1, c2)
+	}
+	if len(c3) == 0 || len(c3) > 64 || c3 == long {
+		t.Fatalf("a long task id must be hashed under 64 bytes: %q", c3)
+	}
+	if room.collapse != "" || join.collapse != "" {
+		t.Fatalf("room and join pushes must not collapse: %q %q", room.collapse, join.collapse)
+	}
+	var p map[string]any
+	json.Unmarshal(join.body, &p)
+	if p["kind"] != "join" {
+		t.Fatalf("join payload %v", p)
 	}
 }

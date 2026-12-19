@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -43,6 +44,7 @@ type Notice struct {
 	AgentID  string
 	ServerID string
 	RoomID   string // room report notification; tapping opens that room's report inbox
+	Kind     string // "join": a join request; tapping opens where requests are answered
 	ScreenID string // conversation tied to a screen (ui.chat); tapping opens that screen's chat sheet
 }
 
@@ -161,12 +163,14 @@ type payload struct {
 	Server string `json:"server,omitempty"`
 	Room   string `json:"room,omitempty"`
 	Screen string `json:"screen,omitempty"`
+	Kind   string `json:"kind,omitempty"`
 }
 
 // Send sends to one device. It returns ErrBadToken only when the device token is definitely invalid.
 func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
-	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID})
-	status, reason, err := a.sendRetry(ctx, a.base(d.Env), d.Token, body)
+	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID, Kind: n.Kind})
+	collapse := collapseID(n.TaskID)
+	status, reason, err := a.sendRetry(ctx, a.base(d.Env), d.Token, collapse, body)
 	if err == nil && reason == "BadDeviceToken" {
 		// a dev token sent to the production server (or vice versa) gets the same answer, so try the other environment once more
 		other := EnvProduction
@@ -175,7 +179,7 @@ func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
 		}
 		var s2 int
 		var r2 string
-		s2, r2, err = a.sendRetry(ctx, a.base(other), d.Token, body)
+		s2, r2, err = a.sendRetry(ctx, a.base(other), d.Token, collapse, body)
 		if err == nil && s2 == http.StatusOK {
 			return fmt.Errorf("%w (%s)", ErrWrongEnv, other)
 		}
@@ -194,6 +198,15 @@ func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
 	return errors.New("push: apns " + strconv.Itoa(status) + " " + reason)
 }
 
+// collapseID lets a task's later notification replace its earlier one on the lock screen (an approval, then the end). APNs allows at most 64 bytes, so a longer id is hashed. No task (room report, join request) means no collapsing.
+func collapseID(taskID string) string {
+	if len(taskID) <= 64 {
+		return taskID
+	}
+	sum := sha256.Sum256([]byte(taskID))
+	return hex.EncodeToString(sum[:])
+}
+
 func (a *APNs) base(env string) string {
 	if env == EnvProduction {
 		return a.Production
@@ -202,14 +215,14 @@ func (a *APNs) base(env string) string {
 }
 
 // sendRetry re-signs once if the JWT is rejected, and retries 429, 5xx, and network errors per Backoff.
-func (a *APNs) sendRetry(ctx context.Context, base, token string, body []byte) (status int, reason string, err error) {
+func (a *APNs) sendRetry(ctx context.Context, base, token, collapse string, body []byte) (status int, reason string, err error) {
 	resigned := false
 	for try := 0; ; try++ {
 		var jwt string
 		if jwt, err = a.token(); err != nil {
 			return 0, "", err
 		}
-		status, reason, err = a.post(ctx, base, token, jwt, body)
+		status, reason, err = a.post(ctx, base, token, jwt, collapse, body)
 		if err == nil && status == http.StatusForbidden && (reason == "ExpiredProviderToken" || reason == "InvalidProviderToken") && !resigned {
 			a.dropToken(jwt)
 			resigned = true
@@ -228,7 +241,7 @@ func (a *APNs) sendRetry(ctx context.Context, base, token string, body []byte) (
 	}
 }
 
-func (a *APNs) post(ctx context.Context, base, token, jwt string, body []byte) (int, string, error) {
+func (a *APNs) post(ctx context.Context, base, token, jwt, collapse string, body []byte) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/3/device/"+token, bytes.NewReader(body))
 	if err != nil {
 		return 0, "", err
@@ -237,6 +250,9 @@ func (a *APNs) post(ctx context.Context, base, token, jwt string, body []byte) (
 	req.Header.Set("apns-topic", a.topic)
 	req.Header.Set("apns-push-type", "alert")
 	req.Header.Set("apns-priority", "10")
+	if collapse != "" {
+		req.Header.Set("apns-collapse-id", collapse)
+	}
 	req.Header.Set("content-type", "application/json")
 	res, err := a.Client.Do(req)
 	if err != nil {

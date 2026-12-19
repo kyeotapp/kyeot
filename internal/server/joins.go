@@ -176,7 +176,7 @@ func (s *Server) joinRoutes() {
 		log.Printf("join request: %.8s (room %.8s), %s", req.ID, room.ID, r.RemoteAddr)
 		jr := req.JoinRequest
 		s.hub.toAdmins(protocol.ClientMessage{Type: "join.request", Join: &jr},
-			&push.Notice{Title: "곁", Body: name + " 님이 " + jr.InviterName + " 님의 방 「" + room.Name + "」에 들어오려 해요"})
+			&push.Notice{Kind: "join", Title: "곁", Body: name + " 님이 " + jr.InviterName + " 님의 방 「" + room.Name + "」에 들어오려 해요"})
 		writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending", "requestId": req.ID, "poll": poll})
 	})
 

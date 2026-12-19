@@ -218,3 +218,92 @@ func TestInvalidDeviceTokenIsRemoved(t *testing.T) {
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t2", Result: "done"})
 	noPush(t, f)
 }
+
+func TestApprovalWithoutQuestionHasItsOwnText(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+
+	openTask(agent, "t1")
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "approval", Task: "t1", ID: "a1", Question: "  ", Options: []string{"Yes"}}) // the wire refuses an empty question; a blank one gets through
+	if s := nextPush(t, f); s.notice.Body != "확인이 필요해요" {
+		t.Fatalf("approval fallback: %q", s.notice.Body)
+	}
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
+	if s := nextPush(t, f); s.notice.Body != "답이 도착했어요" || s.notice.TaskID != "t1" {
+		t.Fatalf("end fallback: %+v", s.notice)
+	}
+}
+
+const otherToken = "99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbbaa"
+
+func endTask(t *testing.T, h *decktest.Harness, agent *fakeagent.Agent, c *decktest.Client, id string) {
+	t.Helper()
+	openTask(agent, id, "Reply")
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: id, Result: "done"})
+	h.WaitFor(c, id, decktest.TaskState(id, "done"))
+}
+
+func TestPushSkipsOnlyTheOpenDevice(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	registerDevice(t, h, otherToken, "sandbox")
+	c := h.ConnectClientOn(iosToken)
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	if s := nextPush(t, f); s.device.Token != otherToken {
+		t.Fatalf("the phone with the app open must be skipped: %+v", s.device)
+	}
+	noPush(t, f)
+}
+
+func TestOldAppWithoutDeviceSilencesEveryDevice(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	registerDevice(t, h, otherToken, "sandbox")
+	c := h.ConnectClient()
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	noPush(t, f)
+}
+
+func TestUnknownDeviceOpenDoesNotSilenceOthers(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	c := h.ConnectClientOn(otherToken)
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	if s := nextPush(t, f); s.device.Token != iosToken {
+		t.Fatalf("push: %+v", s.device)
+	}
+}
+
+func TestJoinRequestPushCarriesKind(t *testing.T) {
+	h, f := pushHarness(t)
+	registerDevice(t, h, iosToken, "sandbox")
+	tok2 := invite(t, h, "Bob")
+	var a2 struct {
+		Agent protocol.Agent
+		Token string
+	}
+	h.APIAs(tok2, "POST", "/api/agents", map[string]string{"name": "friendbot"}, &a2)
+	var room protocol.Room
+	h.APIAs(tok2, "POST", "/api/rooms", map[string]any{"name": "friend room", "agentId": a2.Agent.ID}, &room)
+
+	if s, r := pairRoom(t, h, roomCode(t, h, tok2, room.ID), "Carol"); s != http.StatusAccepted {
+		t.Fatalf("pair: %d %+v", s, r)
+	}
+	if s := nextPush(t, f); s.notice.Kind != "join" || s.notice.TaskID != "" {
+		t.Fatalf("join push: %+v", s.notice)
+	}
+}

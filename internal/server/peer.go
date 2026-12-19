@@ -20,6 +20,7 @@ type peer struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	closing atomic.Bool
+	device  string // app screens only: the APNs token the app sent with X-Kyeot-Device. Empty from an older app. Set before attach, never changed
 }
 
 func newPeer(parent context.Context) *peer {

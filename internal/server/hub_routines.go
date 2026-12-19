@@ -42,7 +42,7 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 		e = h.sign(e)
 	}
 	h.toTask(a.OwnerID, t.ID, protocol.ClientMessage{Type: "event", Event: &e})
-	h.notify(a, t.ID, msg.Text, true)
+	h.notify(a, t.ID, msg.Text, answerFallback, true)
 	return nil
 }
 

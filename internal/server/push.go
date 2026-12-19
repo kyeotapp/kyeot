@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/push"
@@ -16,8 +17,16 @@ import (
 
 const pushBodyRunes = 120
 
+// deviceHeader is how the app tells a screen connection which phone it is on: its APNs token. An app without it is treated as every device of the owner.
+const deviceHeader = "X-Kyeot-Device"
+
+const (
+	answerFallback   = "답이 도착했어요"
+	approvalFallback = "확인이 필요해요"
+)
+
 // notify pushes only to people whose app is closed. With members, also to members of shared rooms holding that task as a post (routine results only). Called under the hub lock.
-func (h *hub) notify(a store.AgentAuth, taskID, body string, members bool) {
+func (h *hub) notify(a store.AgentAuth, taskID, body, fallback string, members bool) {
 	screen := h.store.ScreenOfTask(taskID)
 	if h.push == nil || (h.store.TaskHidden(taskID) && screen == "") {
 		return
@@ -29,7 +38,7 @@ func (h *hub) notify(a store.AgentAuth, taskID, body string, members bool) {
 	if r := []rune(body); len(r) > pushBodyRunes {
 		body = string(r[:pushBodyRunes])
 	}
-	n := push.Notice{Title: title, Body: cmp.Or(body, "답이 도착했어요"), TaskID: taskID, AgentID: a.ID, ScreenID: screen}
+	n := push.Notice{Title: title, Body: cmp.Or(strings.TrimSpace(body), fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)
@@ -41,10 +50,15 @@ func (h *hub) notify(a store.AgentAuth, taskID, body string, members bool) {
 
 func (h *hub) pushTo(owner string, n push.Notice) {
 	n.ServerID = h.store.ServerID()
-	for _, o := range h.clients {
-		if o == owner {
-			return // the app is open
+	open := map[string]bool{} // phones whose app is open now
+	for p, o := range h.clients {
+		if o != owner {
+			continue
 		}
+		if p.device == "" {
+			return // an older app can't say which phone it is: treat all of them as open
+		}
+		open[p.device] = true
 	}
 	devices, err := h.store.Devices(owner)
 	if err != nil || len(devices) == 0 {
@@ -54,7 +68,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 	go func() {
 		defer h.pushes.Done()
 		for _, d := range devices {
-			if d.Platform != "ios" {
+			if d.Platform != "ios" || open[d.Token] {
 				continue
 			}
 			ctx, cancel := context.WithTimeout(h.pushCtx, 20*time.Second)

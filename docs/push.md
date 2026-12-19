@@ -2,7 +2,11 @@
 
 **English** · [한국어](push.ko.md)
 
-The kyeot server can send notifications to an iPhone while the app is closed. It sends them when an agent finishes a task (success or failure) and when it asks for an approval or a choice. Routine run results work the same way. While the app is open, the screen shows things right away, so nothing is sent. iOS drops the WebSocket when the app goes to the background, so the server treats "no connected apps at all" as "the app is closed".
+The kyeot server can send notifications to an iPhone while the app is closed. It sends them when an agent finishes a task (success or failure) and when it asks for an approval or a choice. Routine run results work the same way. While the app is open, the screen shows things right away, so nothing is sent. iOS drops the WebSocket when the app goes to the background, so the server treats "no connected app on that phone" as "the app is closed on that phone".
+
+The app tells the server which phone a screen connection is on with the `X-Kyeot-Device` header (its APNs token) when it connects. The server then skips only that phone, and the owner's other phones still get the push. An older app does not send the header, so the server cannot tell which phone it is and skips all of that owner's phones as before.
+
+A task's notifications share an APNs `apns-collapse-id` (the task id, hashed when longer than 64 bytes), so the end notice replaces the approval notice still on the lock screen. Room report and join request notices have no collapse id. A join request carries `kind: "join"` in its data, and tapping it opens the notifications screen where requests are answered. An approval with no question says 「확인이 필요해요」; a finished task with no reply says 「답이 도착했어요」.
 
 Notifications go through APNs (Apple Push Notification service), Apple's push server. To prove it may send to APNs, the server needs a key from the Apple Developer Program. Without key settings, the server keeps notifications off and does everything else as usual. It also keeps accepting `POST /api/devices`, which the app uses to register the device.
 
