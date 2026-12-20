@@ -230,7 +230,7 @@ func main() {
 	if err != nil || totalMB < 0 || totalMB > 1<<23 { // upper bound 8TB
 		log.Fatalf("KYEOT_UPLOAD_TOTAL_MB: must be an integer (MB) from 0 to 8388608: %q", getenv("UPLOAD_TOTAL_MB"))
 	}
-	srv, err := server.New(server.Options{UploadTotalQuota: totalMB << 20, DBPath: dbPath, OwnerToken: token, OwnerTokenFile: tokenFile, UploadKey: upKey, AllowedOrigins: origins, AllowNets: nets, WhisperModel: getenv("WHISPER_MODEL"), Push: apnsSender(), Version: version, PingInterval: ping, SensorDir: sensorDir(filepath.Dir(dbPath)), ProxyMarkFile: proxyMark, AccessLog: accessLogOut(), LatestURL: latestURL(), NotesURL: notesURL(), LatestClient: testLatestClient(), Updater: updater})
+	srv, err := server.New(server.Options{UploadTotalQuota: totalMB << 20, DBPath: dbPath, OwnerToken: token, OwnerTokenFile: tokenFile, UploadKey: upKey, AllowedOrigins: origins, AllowNets: nets, WhisperModel: getenv("WHISPER_MODEL"), Push: pushSender(), Version: version, PingInterval: ping, SensorDir: sensorDir(filepath.Dir(dbPath)), ProxyMarkFile: proxyMark, AccessLog: accessLogOut(), LatestURL: latestURL(), NotesURL: notesURL(), LatestClient: testLatestClient(), Updater: updater})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -354,6 +354,23 @@ func firstRun(token, addr string) {
 	if err != nil {
 		log.Printf("could not draw the connection QR: %v", err)
 	}
+}
+
+func pushSender() push.Sender {
+	if getenv("APNS_KEY") != "" || getenv("APNS_KEY_ID") != "" || getenv("APNS_TEAM_ID") != "" {
+		return apnsSender()
+	}
+	address := getenv("PUSH_RELAY")
+	if address == "" || address == "off" {
+		return nil
+	}
+	relay, err := push.NewRelay(address)
+	if err != nil {
+		log.Printf("push off: %v", err)
+		return nil
+	}
+	log.Printf("push on: relay")
+	return relay
 }
 
 // apnsSender builds the APNs sender only when KYEOT_APNS_KEY, _KEY_ID and _TEAM_ID are all set. Otherwise nil (push off).

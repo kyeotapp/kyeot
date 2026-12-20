@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -41,11 +42,20 @@ func pushHarness(t *testing.T) (*decktest.Harness, *fakeSender) {
 	return h, f
 }
 
-func registerDevice(t *testing.T, h *decktest.Harness, token, env string) {
+// registerDevice registers without a deviceId (a first registration or an older app) and returns the id the server issued.
+func registerDevice(t *testing.T, h *decktest.Harness, token, env string) string {
 	t.Helper()
-	if s := h.API("POST", "/api/devices", map[string]string{"token": token, "platform": "ios", "env": env}, nil); s != http.StatusNoContent {
+	return registerDeviceID(t, h, token, env, "")
+}
+
+// registerDeviceID registers like a current app sending back the deviceId this server issued it. It returns the id the server kept.
+func registerDeviceID(t *testing.T, h *decktest.Harness, token, env, id string) string {
+	t.Helper()
+	var out struct{ DeviceID string }
+	if s := h.API("POST", "/api/devices", map[string]string{"token": token, "platform": "ios", "env": env, "deviceId": id}, &out); s != http.StatusOK {
 		t.Fatalf("register device: %d", s)
 	}
+	return out.DeviceID
 }
 
 func nextPush(t *testing.T, f *fakeSender) sent {
@@ -217,4 +227,171 @@ func TestInvalidDeviceTokenIsRemoved(t *testing.T) {
 	openTask(agent, "t2", "Reply")
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t2", Result: "done"})
 	noPush(t, f)
+}
+
+func TestApprovalWithoutQuestionHasItsOwnText(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+
+	openTask(agent, "t1")
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "approval", Task: "t1", ID: "a1", Question: "  ", Options: []string{"Yes"}}) // the wire refuses an empty question; a blank one gets through
+	if s := nextPush(t, f); s.notice.Body != "확인이 필요해요" {
+		t.Fatalf("approval fallback: %q", s.notice.Body)
+	}
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
+	if s := nextPush(t, f); s.notice.Body != "답이 도착했어요" || s.notice.TaskID != "t1" {
+		t.Fatalf("end fallback: %+v", s.notice)
+	}
+}
+
+const otherToken = "99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbbaa"
+
+func endTask(t *testing.T, h *decktest.Harness, agent *fakeagent.Agent, c *decktest.Client, id string) {
+	t.Helper()
+	openTask(agent, id, "Reply")
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: id, Result: "done"})
+	h.WaitFor(c, id, decktest.TaskState(id, "done"))
+}
+
+const rotated = "11112222333344445555666677778888999900001111222233334444555566667"
+
+const (
+	deviceA = "0123456789abcdef0123456789abcdef"
+	deviceB = "fedcba9876543210fedcba9876543210"
+)
+
+func TestPushSkipsOnlyTheOpenDevice(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDeviceID(t, h, otherToken, "sandbox", deviceB)
+	c := h.ConnectClientOn(deviceA)
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	if s := nextPush(t, f); s.device.Token != otherToken {
+		t.Fatalf("the phone with the app open must be skipped: %+v", s.device)
+	}
+	noPush(t, f)
+}
+
+func TestOldAppWithoutDeviceSilencesEveryDevice(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDevice(t, h, otherToken, "sandbox")
+	c := h.ConnectClient()
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	noPush(t, f)
+}
+
+func TestInvalidDeviceHeaderCountsAsNoHeader(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDeviceID(t, h, otherToken, "sandbox", deviceB)
+	c := h.ConnectClientOn(iosToken) // the raw APNs token, as the previous app build sent
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	noPush(t, f)
+}
+
+func TestUnknownDeviceOpenDoesNotSilenceOthers(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDeviceID(t, h, iosToken, "sandbox", deviceA)
+	registerDevice(t, h, otherToken, "sandbox") // an older app: no device id, so never skipped by one
+	c := h.ConnectClientOn(deviceB)
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+
+	endTask(t, h, agent, c, "t1")
+	got := map[string]bool{nextPush(t, f).device.Token: true, nextPush(t, f).device.Token: true}
+	if !got[iosToken] || !got[otherToken] {
+		t.Fatalf("pushes: %v", got)
+	}
+}
+
+func TestServerIssuesDeviceID(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	issued := registerDevice(t, h, iosToken, "sandbox")
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(issued) {
+		t.Fatalf("issued deviceId %q", issued)
+	}
+	for _, bad := range []string{iosToken, "0123456789ABCDEF0123456789ABCDEF", "xyz"} {
+		if got := registerDeviceID(t, h, otherToken, "sandbox", bad); got == bad || got == issued || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(got) {
+			t.Fatalf("an invalid deviceId %q gets a fresh one, got %q", bad, got)
+		}
+	}
+	if got := registerDeviceID(t, h, rotated, "sandbox", issued); got != issued { // APNs rotated the token: the phone sends back its id
+		t.Fatalf("a valid deviceId is kept: %q", got)
+	}
+	c := h.ConnectClientOn(issued)
+	agent := h.StartFakeAgent(a.Token)
+	h.WaitFor(c, "idle", decktest.AgentState(a.Agent.ID, "idle"))
+	endTask(t, h, agent, c, "t1")
+	if s := nextPush(t, f); s.device.Token != otherToken {
+		t.Fatalf("the rotated token's row replaced the old one and is skipped; the other phone gets it: %+v", s.device)
+	}
+	noPush(t, f)
+}
+
+func TestJoinRequestPushCarriesKind(t *testing.T) {
+	h, f := pushHarness(t)
+	registerDevice(t, h, iosToken, "sandbox")
+	tok2 := invite(t, h, "Bob")
+	var a2 struct {
+		Agent protocol.Agent
+		Token string
+	}
+	h.APIAs(tok2, "POST", "/api/agents", map[string]string{"name": "friendbot"}, &a2)
+	var room protocol.Room
+	h.APIAs(tok2, "POST", "/api/rooms", map[string]any{"name": "friend room", "agentId": a2.Agent.ID}, &room)
+
+	if s, r := pairRoom(t, h, roomCode(t, h, tok2, room.ID), "Carol"); s != http.StatusAccepted {
+		t.Fatalf("pair: %d %+v", s, r)
+	}
+	if s := nextPush(t, f); s.notice.Kind != "join" || s.notice.TaskID != "" {
+		t.Fatalf("join push: %+v", s.notice)
+	}
+}
+
+func TestPushBodyTrimmedBeforeCut(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+	openTask(agent, "t1", "\n\n   "+strings.Repeat("b", 130))
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
+	if s := nextPush(t, f); s.notice.Body != strings.Repeat("b", 120) {
+		t.Fatalf("leading blanks must not count toward the 120 runes: %q", s.notice.Body)
+	}
+}
+
+func TestOldAppKeepsTheIDItsTokenHas(t *testing.T) {
+	h, _ := pushHarness(t)
+	first := registerDevice(t, h, iosToken, "sandbox")
+	for _, id := range []string{"", "xyz"} { // an older app re-registering, or one sending a malformed id
+		if got := registerDeviceID(t, h, iosToken, "sandbox", id); got != first {
+			t.Fatalf("the token already has id %q, got %q", first, got)
+		}
+	}
+	if got := registerDeviceID(t, h, iosToken, "sandbox", deviceA); got != deviceA { // a current app's own id still wins
+		t.Fatalf("a valid deviceId is kept: %q", got)
+	}
+	if got := registerDevice(t, h, iosToken, "sandbox"); got != deviceA {
+		t.Fatalf("then that id is what the token keeps: %q", got)
+	}
+	if got := registerDevice(t, h, otherToken, "sandbox"); got == deviceA || got == first {
+		t.Fatalf("a new token gets a fresh id: %q", got)
+	}
 }

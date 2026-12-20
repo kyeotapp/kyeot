@@ -225,7 +225,7 @@ func TestDeviceStaysWithItsAccount(t *testing.T) {
 	h := decktest.New(t)
 	tok2 := invite(t, h, "Bob")
 	dev := map[string]string{"token": strings.Repeat("ab", 32), "platform": "ios", "env": "sandbox"}
-	if s := h.API("POST", "/api/devices", dev, nil); s != http.StatusNoContent {
+	if s := h.API("POST", "/api/devices", dev, nil); s != http.StatusOK {
 		t.Fatalf("register: %d", s)
 	}
 	if s := h.APIAs(tok2, "POST", "/api/devices", dev, nil); s != http.StatusConflict { // tries to take another's device token
@@ -234,17 +234,17 @@ func TestDeviceStaysWithItsAccount(t *testing.T) {
 	if s := h.API("DELETE", "/api/devices/"+dev["token"], nil, nil); s != http.StatusNoContent {
 		t.Fatalf("forget: %d", s)
 	}
-	if s := h.APIAs(tok2, "POST", "/api/devices", dev, nil); s != http.StatusNoContent { // after removing the server, a different account on the same phone
+	if s := h.APIAs(tok2, "POST", "/api/devices", dev, nil); s != http.StatusOK { // after removing the server, a different account on the same phone
 		t.Fatalf("after forget: %d", s)
 	}
 	if s := h.APIAs(tok2, "DELETE", "/api/devices/"+dev["token"], nil, nil); s != http.StatusNoContent {
 		t.Fatalf("forget 2: %d", s)
 	}
-	if s := h.API("POST", "/api/devices", dev, nil); s != http.StatusNoContent {
+	if s := h.API("POST", "/api/devices", dev, nil); s != http.StatusOK {
 		t.Fatalf("re-register: %d", s)
 	}
 	dev["env"] = "production"
-	if s := h.API("POST", "/api/devices", dev, nil); s != http.StatusNoContent {
+	if s := h.API("POST", "/api/devices", dev, nil); s != http.StatusOK {
 		t.Fatalf("same owner update: %d", s)
 	}
 }

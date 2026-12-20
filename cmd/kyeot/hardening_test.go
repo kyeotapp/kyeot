@@ -263,3 +263,22 @@ func TestAPNsPartialConfigLogs(t *testing.T) {
 		t.Fatalf("if only some are set, it logs why it is off: %q", buf.String())
 	}
 }
+
+func TestRelaySenderSelection(t *testing.T) {
+	for _, k := range []string{"KEY", "KEY_ID", "TEAM_ID"} {
+		t.Setenv("KYEOT_APNS_"+k, "")
+	}
+	t.Setenv("KYEOT_PUSH_RELAY", "https://example.invalid")
+	if pushSender() == nil {
+		t.Fatal("relay sender missing")
+	}
+	t.Setenv("KYEOT_APNS_KEY_ID", "partial")
+	if pushSender() != nil {
+		t.Fatal("partially configured APNs must remain disabled")
+	}
+	t.Setenv("KYEOT_APNS_KEY_ID", "")
+	t.Setenv("KYEOT_PUSH_RELAY", "off")
+	if pushSender() != nil {
+		t.Fatal("explicit relay off enabled push")
+	}
+}

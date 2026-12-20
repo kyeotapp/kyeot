@@ -209,6 +209,121 @@ func TestSaveDeviceKeepsOtherOwnersToken(t *testing.T) {
 	}
 }
 
+func TestSaveDeviceRotatedTokenReplacesDeviceRow(t *testing.T) {
+	s, _ := openFile(t)
+	other, _, _ := s.CreateOwner("Bob")
+	const id = "0123456789abcdef0123456789abcdef"
+	if err := s.SaveDevice(Owner, Device{Token: "aa", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, Device{Token: "cc", Platform: "ios", Env: "sandbox"}); err != nil { // an older app on another phone
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, Device{Token: "bb", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil { // APNs rotated the token
+		t.Fatal(err)
+	}
+	ds, _ := s.Devices(Owner)
+	ids := map[string]string{}
+	for _, d := range ds {
+		ids[d.Token] = d.DeviceID
+	}
+	if len(ids) != 2 || ids["bb"] != id || ids["cc"] != "" {
+		t.Fatalf("the device keeps one row with its new token: %+v", ds)
+	}
+	if err := s.SaveDevice(other, Device{Token: "cc", Platform: "ios", Env: "sandbox", DeviceID: id}); !errors.Is(err, ErrDeviceTaken) {
+		t.Fatalf("err %v", err)
+	}
+	if err := s.SaveDevice(other, Device{Token: "dd", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil { // same device id under another account
+		t.Fatal(err)
+	}
+	if ds, _ := s.Devices(Owner); len(ds) != 2 {
+		t.Fatalf("another account's device id must not touch this owner's rows: %+v", ds)
+	}
+}
+
+// A version-16 DB has devices rows but no device_id column or index: opening it adds both and keeps the rows.
+func TestDeviceIDMigrationFrom16(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{"aa", "bb"} {
+		if err := s.SaveDevice(Owner, Device{Token: tok, Platform: "ios", Env: "sandbox"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{`DROP INDEX devices_by_install`, `ALTER TABLE devices DROP COLUMN device_id`, `PRAGMA user_version = 16`} { // imitate a version-16 DB
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var ver, idx int
+	s.db.QueryRow(`PRAGMA user_version`).Scan(&ver)
+	s.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'devices_by_install'`).Scan(&idx)
+	if ver != SchemaVersion || idx != 1 {
+		t.Fatalf("version %d, index %d", ver, idx)
+	}
+	ds, err := s.Devices(Owner)
+	if err != nil || len(ds) != 2 || ds[0].DeviceID != "" || ds[1].DeviceID != "" {
+		t.Fatalf("old rows load with no id: %+v %v", ds, err)
+	}
+	const id = "0123456789abcdef0123456789abcdef"
+	if got, err := s.SaveNewDevice(Owner, Device{Token: "aa", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil || got != id {
+		t.Fatalf("an old row takes the issued id: %q %v", got, err)
+	}
+	if err := s.SaveDevice(Owner, Device{Token: "bb", Platform: "ios", Env: "sandbox", DeviceID: id}); err != nil { // the index keeps one row per id
+		t.Fatal(err)
+	}
+	if ds, _ := s.Devices(Owner); len(ds) != 1 || ds[0].Token != "bb" || ds[0].DeviceID != id {
+		t.Fatalf("one row per device id: %+v", ds)
+	}
+}
+
+// Two registrations of one phone racing with different tokens leave one row for that id, holding one of the tokens.
+func TestSaveDeviceConcurrentSameID(t *testing.T) {
+	s, _ := openFile(t)
+	const id = "0123456789abcdef0123456789abcdef"
+	errs := make(chan error, 2)
+	for _, tok := range []string{"aa", "bb"} {
+		go func() { errs <- s.SaveDevice(Owner, Device{Token: tok, Platform: "ios", Env: "sandbox", DeviceID: id}) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ds, _ := s.Devices(Owner)
+	if len(ds) != 1 || ds[0].DeviceID != id || (ds[0].Token != "aa" && ds[0].Token != "bb") {
+		t.Fatalf("one row for the device: %+v", ds)
+	}
+}
+
+// Two first registrations of one token racing (no id sent) converge on one id.
+func TestSaveNewDeviceConcurrentConverges(t *testing.T) {
+	s, _ := openFile(t)
+	got := make(chan string, 2)
+	for _, id := range []string{"11111111111111111111111111111111", "22222222222222222222222222222222"} {
+		go func() {
+			kept, err := s.SaveNewDevice(Owner, Device{Token: "aa", Platform: "ios", Env: "sandbox", DeviceID: id})
+			if err != nil {
+				t.Error(err)
+			}
+			got <- kept
+		}()
+	}
+	a, b := <-got, <-got
+	ds, _ := s.Devices(Owner)
+	if a != b || len(ds) != 1 || ds[0].DeviceID != a {
+		t.Fatalf("both get the id the row keeps: %q %q %+v", a, b, ds)
+	}
+}
+
 func TestUploadsUsedBackfill(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	s, err := Open(path)
@@ -410,5 +525,58 @@ func TestMemoryDBSharesOneConnection(t *testing.T) {
 	defer s.Close()
 	if s.rdb != s.db {
 		t.Fatal(":memory: must stay on one connection")
+	}
+}
+
+func TestRelayRevocationQueueFollowsDeviceDeletion(t *testing.T) {
+	s, _ := openFile(t)
+	member, _, err := s.CreateOwner("member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := Device{Token: "g_first", RelayGrant: "grant-first", DeviceID: "device-first", Platform: "ios"}
+	second := Device{Token: "g_second", RelayGrant: "grant-second", DeviceID: "device-second", Platform: "ios"}
+	third := Device{Token: "g_third", RelayGrant: "grant-third", DeviceID: "device-third", Platform: "ios"}
+	if err := s.SaveDevice(Owner, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(member, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, third); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDevice(member, first.Token); err != nil {
+		t.Fatal(err)
+	}
+	if grants, _ := s.RelayRevocations(); len(grants) != 0 {
+		t.Fatal("foreign deletion queued grant")
+	}
+	if err := s.DeleteDevice(Owner, first.Token); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, first); !errors.Is(err, ErrGrantRevoked) {
+		t.Fatal("revoking grant re-registered")
+	}
+	if _, err := s.RevokeOwner(member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.WipeAll(); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := s.RelayRevocations()
+	if err != nil || len(grants) != 3 {
+		t.Fatalf("revocation queue lost after wipe: count=%d err=%v", len(grants), err)
+	}
+	for _, grant := range grants {
+		if err := s.FinishRelayRevocation(grant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if grants, _ := s.RelayRevocations(); len(grants) != 0 {
+		t.Fatal("completed revocations retained")
+	}
+	if err := s.SaveDevice(Owner, first); !errors.Is(err, ErrGrantRevoked) {
+		t.Fatal("revoked grant re-registered after queue drain")
 	}
 }

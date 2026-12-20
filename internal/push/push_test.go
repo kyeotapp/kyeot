@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -21,16 +22,16 @@ import (
 )
 
 type seen struct {
-	proto, path, auth, topic, pushType, priority string
-	body                                         []byte
+	proto, path, auth, topic, pushType, priority, collapse string
+	body                                                   []byte
 }
 
 func fakeAPNs(t *testing.T, status int, reason string) (*httptest.Server, chan seen) {
 	t.Helper()
-	got := make(chan seen, 4)
+	got := make(chan seen, 8)
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		got <- seen{r.Proto, r.URL.Path, r.Header.Get("authorization"), r.Header.Get("apns-topic"), r.Header.Get("apns-push-type"), r.Header.Get("apns-priority"), body}
+		got <- seen{r.Proto, r.URL.Path, r.Header.Get("authorization"), r.Header.Get("apns-topic"), r.Header.Get("apns-push-type"), r.Header.Get("apns-priority"), r.Header.Get("apns-collapse-id"), body}
 		w.WriteHeader(status)
 		if reason != "" {
 			json.NewEncoder(w).Encode(map[string]string{"reason": reason})
@@ -333,5 +334,39 @@ func TestWallClockGoingBackResigns(t *testing.T) {
 	a.Send(context.Background(), Device{Token: devToken}, Notice{})
 	if (<-got).auth == first {
 		t.Fatal("re-sign when the clock goes backwards")
+	}
+}
+
+func TestCollapseIDPerTask(t *testing.T) {
+	ts, got := fakeAPNs(t, http.StatusOK, "")
+	_, keyPEM := newKey(t)
+	a := newSender(t, ts, keyPEM)
+	long := strings.Repeat("x", 80)
+	for _, n := range []Notice{{Title: "A", Body: "b", ServerID: "s1", TaskID: "t1"}, {Title: "A", Body: "b", ServerID: "s1", TaskID: "t2"}, {Title: "A", Body: "b", ServerID: "s2", TaskID: "t1"}, {Title: "A", Body: "b", ServerID: "s1", TaskID: long}, {Title: "A", Body: "b", ServerID: "s1", RoomID: "r1"}, {Title: "A", Body: "b", ServerID: "s1", Kind: "join"}} {
+		if err := a.Send(context.Background(), Device{Token: devToken, Env: EnvSandbox}, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c1, c2, other, c3 := (<-got).collapse, (<-got).collapse, (<-got).collapse, (<-got).collapse
+	room, join := <-got, <-got
+	sum := sha256.Sum256([]byte("s1\x00t1"))
+	if c1 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("collapse id is sha256(server, 0, task) in hex: %q", c1)
+	}
+	if c1 == c2 || c1 == other {
+		t.Fatalf("collapse ids %q %q %q: each task of each server keeps its own", c1, c2, other)
+	}
+	for _, c := range []string{c1, c2, other, c3} {
+		if len(c) != 64 {
+			t.Fatalf("collapse id must be 64 hex characters: %q", c)
+		}
+	}
+	if room.collapse != "" || join.collapse != "" {
+		t.Fatalf("room and join pushes must not collapse: %q %q", room.collapse, join.collapse)
+	}
+	var p map[string]any
+	json.Unmarshal(join.body, &p)
+	if p["kind"] != "join" {
+		t.Fatalf("join payload %v", p)
 	}
 }

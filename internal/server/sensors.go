@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
+	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/sensor/disk"
 	"github.com/kyeotapp/kyeot/internal/sensor/netwatch"
 	"github.com/kyeotapp/kyeot/internal/sensor/system"
@@ -76,6 +77,9 @@ func (s *Server) features() []string {
 	}
 	if s.opts.Updater != nil {
 		out = append(out, FeatureServerUpdate, FeatureServerUpdateInfo)
+	}
+	if _, ok := s.opts.Push.(*push.Relay); ok {
+		out = append(out, "push.relay")
 	}
 	return out
 }

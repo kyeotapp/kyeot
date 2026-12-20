@@ -146,8 +146,19 @@ func (h *Harness) ConnectClient() *Client {
 
 func (h *Harness) ConnectClientAs(token string) *Client {
 	h.t.Helper()
+	return h.connectClient(token, nil)
+}
+
+// ConnectClientOn is a screen of the app on the phone with that device id (the X-Kyeot-Device header).
+func (h *Harness) ConnectClientOn(device string) *Client {
+	h.t.Helper()
+	return h.connectClient(OwnerToken, http.Header{"X-Kyeot-Device": {device}})
+}
+
+func (h *Harness) connectClient(token string, header http.Header) *Client {
+	h.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.URL, "http")+"/client?token="+token, nil)
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.URL, "http")+"/client?token="+token, &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
 		h.t.Fatal(err)
 	}

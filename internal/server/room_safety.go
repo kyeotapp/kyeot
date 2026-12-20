@@ -99,7 +99,7 @@ func (h *hub) FileReport(room protocol.Room, r store.NewReport) (protocol.RoomRe
 	if fresh {
 		h.toClients(r.HandlerID, protocol.ClientMessage{Type: "room.report", RoomReport: &rep})
 		if h.push != nil {
-			h.pushTo(r.HandlerID, push.Notice{Title: room.Name + "에 신고가 들어왔어요", Body: reasonLabel[r.Reason], RoomID: room.ID})
+			h.pushTo(r.HandlerID, push.Notice{Kind: "report", Title: room.Name + "에 신고가 들어왔어요", Body: reasonLabel[r.Reason], RoomID: room.ID})
 		}
 	}
 	if r.MessageID != 0 { // reported is seen only by the reporter, so it is resent to that person only

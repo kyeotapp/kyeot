@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/store"
 )
 
@@ -20,6 +21,9 @@ func (s *Server) versionRoutes() {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		body := map[string]any{"version": s.opts.Version, "protocol": Protocol, "minClientProtocol": MinClientProtocol, "features": s.features(), "avatarPresets": store.MotionPresets, "maxAgents": maxAgents, "closed": s.closed.Load(), "serverId": s.store.ServerID()}
+		if relay, ok := s.opts.Push.(*push.Relay); ok {
+			body["pushRelay"] = relay.Address()
+		}
 		if v := s.latestVersion(); v != "" {
 			body["latest"] = v // newest public release, from the daily update check
 			if n := s.notes.Load(); n != nil && len(*n) > 0 {
