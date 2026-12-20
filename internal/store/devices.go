@@ -3,18 +3,22 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // ErrDeviceTaken means the device token is registered to another user.
 var ErrDeviceTaken = errors.New("device registered to another user")
 
+var ErrGrantRevoked = errors.New("revoked_grant")
+
 // Device is a device that receives push; the token is an APNs device token (hex).
 // DeviceID is the id this server issued the phone at registration, which the app sends back on its socket; empty for rows saved before ids existed.
 type Device struct {
-	Token    string
-	Platform string
-	Env      string
-	DeviceID string
+	Token      string
+	Platform   string
+	Env        string
+	DeviceID   string
+	RelayGrant string
 }
 
 // SaveDevice registers a device. A token registered to another user is left alone and returns ErrDeviceTaken; it moves only after that user unregisters.
@@ -35,6 +39,15 @@ func (s *Store) saveDevice(ownerID string, d Device, keep bool) (string, error) 
 		return "", err
 	}
 	defer tx.Rollback()
+	if d.RelayGrant != "" {
+		var blocked int
+		if err := tx.QueryRow(`SELECT count(*) FROM relay_revoked_grants WHERE token = ?`, d.Token).Scan(&blocked); err != nil {
+			return "", err
+		}
+		if blocked > 0 {
+			return "", ErrGrantRevoked
+		}
+	}
 	if keep {
 		var cur string
 		err := tx.QueryRow(`SELECT device_id FROM devices WHERE token = ? AND owner_id = ?`, d.Token, ownerID).Scan(&cur)
@@ -50,10 +63,10 @@ func (s *Store) saveDevice(ownerID string, d Device, keep bool) (string, error) 
 			return "", err
 		}
 	}
-	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id) VALUES (?, ?, ?, ?, ?, ?)
+	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id, relay_grant) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at, device_id = excluded.device_id
-		WHERE devices.owner_id = excluded.owner_id`,
-		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID)
+		WHERE devices.owner_id = excluded.owner_id AND devices.relay_grant = excluded.relay_grant`,
+		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID, d.RelayGrant)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +86,7 @@ func (s *Store) DeleteDevice(ownerID, token string) error {
 }
 
 func (s *Store) Devices(ownerID string) ([]Device, error) {
-	rows, err := s.db.Query(`SELECT token, platform, env, device_id FROM devices WHERE owner_id = ? ORDER BY updated_at DESC`, ownerID)
+	rows, err := s.db.Query(`SELECT token, platform, env, device_id, relay_grant FROM devices WHERE owner_id = ? ORDER BY updated_at DESC`, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -81,10 +94,59 @@ func (s *Store) Devices(ownerID string) ([]Device, error) {
 	var out []Device
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.Token, &d.Platform, &d.Env, &d.DeviceID); err != nil {
+		if err := rows.Scan(&d.Token, &d.Platform, &d.Env, &d.DeviceID, &d.RelayGrant); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) DeleteInvalidDevice(ownerID string, d Device) error {
+	_, err := s.db.Exec(`DELETE FROM devices WHERE token=? AND owner_id=? AND device_id=? AND relay_grant=?`, d.Token, ownerID, d.DeviceID, d.RelayGrant)
+	return err
+}
+
+func (s *Store) RelayRevocations() ([]string, error) {
+	rows, err := s.db.Query(`SELECT grant FROM relay_revocations WHERE retry_at <= ? ORDER BY rowid LIMIT 100`, now())
+	if err != nil {
+		return nil, err
+	}
+	return scanStrings(rows)
+}
+
+func (s *Store) FinishRelayRevocation(grant string) error {
+	_, err := s.db.Exec(`DELETE FROM relay_revocations WHERE grant=?`, grant)
+	return err
+}
+
+func (s *Store) RetryRelayRevocation(grant string, after time.Duration) error {
+	_, err := s.db.Exec(`UPDATE relay_revocations SET retry_at=? WHERE grant=?`, now()+after.Milliseconds(), grant)
+	return err
+}
+
+// PurgeRelayGrants includes pending revocations even if their normal retry is not due.
+func (s *Store) PurgeRelayGrants(ownerID string, all bool) ([]string, error) {
+	rows, err := s.db.Query(`SELECT relay_grant FROM devices WHERE relay_grant != '' AND (? OR owner_id = ?)
+ UNION SELECT grant FROM relay_revocations WHERE (? OR owner_id = ?)`, all, ownerID, all, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	return scanStrings(rows)
+}
+
+// FinishPurgedRelayGrant forgets a grant only after its remote revocation succeeded.
+func (s *Store) FinishPurgedRelayGrant(ownerID string, all bool, grant string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM devices WHERE relay_grant = ? AND (? OR owner_id = ?)`, grant, all, ownerID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM relay_revocations WHERE grant = ? AND (? OR owner_id = ?)`, grant, all, ownerID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

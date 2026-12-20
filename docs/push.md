@@ -4,15 +4,29 @@
 
 The kyeot server can send notifications to an iPhone while the app is closed. It sends them when an agent finishes a task (success or failure) and when it asks for an approval or a choice. Routine run results work the same way. While the app is open, the screen shows things right away, so nothing is sent. iOS drops the WebSocket when the app goes to the background, so the server treats "no connected app on that phone" as "the app is closed on that phone".
 
-The server issues each phone a device id (128 random bits, 32 lowercase hex characters). `POST /api/devices` without a valid `deviceId` gets the id that token already has for this account, or a new one if it has none, and the response is `200 {"deviceId": "…"}`. Repeated or concurrent registrations of one token therefore converge on one id. The app keeps it on that phone only (not in backups), sends it back as `deviceId` on every later registration, and sends it as the `X-Kyeot-Device` header when it opens a screen connection. Each server issues its own id, so servers cannot match ids to tell that the same phone is linked to all of them. The server then skips only the phone with that id, and the owner's other phones still get the push. A header that is not 32 lowercase hex characters is ignored. Device ids are matched only within one account: the same id under another account is a different device, and it never blocks a registration. When the app registers again with its `deviceId` (APNs rotated the token), the server keeps the id and replaces that device's row instead of keeping the old token.
+The server issues each phone a device id (128 random bits, 32 lowercase hex characters). In direct APNs mode, `POST /api/devices` without a valid `deviceId` gets the id that token already has for this account, or a new one if it has none. In relay mode the server registers a grant instead. Both modes return `200 {"deviceId": "…"}`. Repeated or concurrent registrations of one token or grant converge on one id. The app keeps it on that phone only (not in backups), sends it back as `deviceId` on every later registration, and sends it as the `X-Kyeot-Device` header when it opens a screen connection. Each server issues its own id, so servers cannot match ids to tell that the same phone is linked to all of them. The server then skips only the phone with that id, and the owner's other phones still get the push. A header that is not 32 lowercase hex characters is ignored. Device ids are matched only within one account: the same id under another account is a different device, and it never blocks a registration. When the app registers again with its `deviceId`, the server keeps the id and updates that device's row. A new APNs token is stored in direct mode, and a grant is stored in relay mode.
 
 A connection with no header still silences all of that owner's phones: a web tab, a phone that has not registered with this server yet (no notification permission, or the first registration has not finished), or an older app cannot say which phone it is. An older app never reads the id it was issued, so an open app on another phone never silences it.
 
-A task's notifications share an APNs `apns-collapse-id`, so the end notice replaces the approval notice still on the lock screen. The id is the hex SHA-256 of the server id, a zero byte, and the task id: task ids are unique only within one server, and a phone can be linked to several. A second approval in the same task also replaces the first on the lock screen; the approvals screen in the app still lists both. Room report and join request notices have no collapse id. A join request carries `kind: "join"` in its data, and tapping it opens the notifications screen where requests are answered. An approval with no question says 「확인이 필요해요」; a finished task with no reply says 「답이 도착했어요」.
+A task's notifications share an APNs `apns-collapse-id`, so the end notice replaces the approval notice still on the lock screen. In direct mode the id is the hex SHA-256 of the server id, a zero byte, and the task id. The relay builds its own collapse id using the server and task IDs. Task ids are unique only within one server, and a phone can be linked to several. A second approval in the same task also replaces the first on the lock screen; the approvals screen in the app still lists both. Room report and join request notices have no collapse id. A join request carries `kind: "join"` in its data, and tapping it opens the notifications screen where requests are answered. In direct mode an approval with no question says 「확인이 필요해요」, and a finished task with no reply says 「답이 도착했어요」. The relay prepares fixed text for each notification kind in the app's language.
 
-Notifications go through APNs (Apple Push Notification service), Apple's push server. To prove it may send to APNs, the server needs a key from the Apple Developer Program. Without key settings, the server keeps notifications off and does everything else as usual. It also keeps accepting `POST /api/devices`, which the app uses to register the device.
+Notifications go through Apple's Apple Push Notification service (APNs). A server can request notifications through a relay or use an Apple Developer Program push key directly. A relay-enabled app build registers with its configured relay. A build for direct APNs registers with its own compatible Kyeot server.
 
-## After you join
+## Relay setup
+
+The relay holds an APNs key for the app's bundle ID and delivers notifications on behalf of Kyeot servers. The app must be built with notifications enabled and configured for this same relay address.
+
+Set `KYEOT_PUSH_RELAY` in the server environment to the relay's HTTPS base URL. To keep that setting in a registered service, set it before running `kyeot service install`. Restart the server. A relay-enabled server advertises `push.relay` in the `features` list and its address in the `pushRelay` field of `GET /version`. The app only requests a grant when the advertised and built-in relay addresses match.
+
+Existing APNs key settings take precedence. With no direct APNs settings, an unset relay URL, `KYEOT_PUSH_RELAY=off`, or an invalid relay URL leaves notifications off. The server's other functions continue as usual.
+
+The app asks for notification permission, registers its APNs token with the relay, and confirms receipt of a verification push. It obtains a separate grant (permission to send to this phone) for each Kyeot server. The relay gives the server's grant to the app, which registers it with that server through `POST /api/devices`. The request contains `relay_grant` and can include its previous `deviceId`. The server returns its `deviceId` and uses it for open-phone suppression. The server stores the grant rather than the phone's APNs token.
+
+The server sends only the notification kind and the IDs needed to open the right screen. The relay decides the displayed text and calls Apple. The app can revoke a grant through the relay and asks the Kyeot server to remove it through `DELETE /api/devices/relay/{grantId}`. The grant ID is the 22-character ID within the grant, without its secret. If the relay returns 401 or 410 during a send, the server removes the unusable registration. Rate limiting (429) and temporary relay errors leave the grant registered. Notification delivery failures do not block agent tasks or the phone's live connection.
+
+A self-hosted relay needs an APNs key for the bundle ID of your own signed app build. The address must be the same in both that build and the Kyeot server.
+
+## Direct APNs setup
 
 On the Apple Developer site, go to Certificates, Identifiers & Profiles, then Keys. Create a new key and check Apple Push Notifications service (APNs). The downloaded `AuthKey_<KeyID>.p8` can be downloaded only once, so do not lose it. The key ID is on the key detail screen, and the team ID is on the Membership screen. If the bundle ID is not `app.kyeot`, note that value too.
 
@@ -49,7 +63,7 @@ Restart the server. If the log shows a `push on: APNs (topic …)` line, it work
 launchctl kickstart -k gui/$(id -u)/app.kyeot.server
 ```
 
-## APNs server per device
+## APNs server per device in direct mode
 
 Development builds installed directly from Xcode must receive from the sandbox server, and TestFlight or App Store builds from the production server. The app reports which one with `env` when it registers the device, and the server picks based on the value stored per device. If APNs answers 410 or `Unregistered`, the server deletes that device. When the app opens again, it registers again. `BadDeviceToken` is also returned when the wrong environment was chosen, so the server tries once more with the other environment and deletes the device only if that also returns the same answer. If it goes through there, the notification was delivered, and it reports `ErrWrongEnv`.
 
@@ -67,7 +81,7 @@ After joining, change `ios.appleTeamId` in `app/app.json` to the paid team ID an
 KYEOT_PUSH=1 sh scripts/ios-install.sh
 ```
 
-For builds shipped through TestFlight or the App Store, also set `KYEOT_PUSH_ENV=production`. Each time the app connects, it checks notification permission and hands the device token to `POST /api/devices`. Tapping a notification opens that conversation. This also works when the app was closed and opened from the notification.
+For builds shipped through TestFlight or the App Store, also set `KYEOT_PUSH_ENV=production`. Set `KYEOT_PUSH_RELAY` at app build time to select the relay-enabled mode. A relay-enabled build uses only this address to register its token, and skips servers that advertise no relay or a different address. With no relay address, a direct APNs build checks notification permission and hands the device token to `POST /api/devices` as before. Tapping a notification opens the target screen, including when the app was closed.
 
 Check that the switch works with the prebuild output. When it is off, the command below prints 0.
 

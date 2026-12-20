@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	deckui "github.com/kyeotapp/kyeot/integrations/hermes/deck-ui"
 	"github.com/kyeotapp/kyeot/internal/hermesbridge"
+	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/store"
 )
 
@@ -33,7 +36,9 @@ func realUninstallPlan() uninstallPlan {
 		p.dataDirs = append(p.dataDirs, dir)
 		p.dbPath = filepath.Join(dir, "kyeot.db")
 	}
-	if db := getenv("DB"); db != "" {
+	if db := withSavedEnv(p.server).env["KYEOT_DB"]; db != "" {
+		p.dbPath = db
+	} else if db := getenv("DB"); db != "" {
 		p.dbPath = db
 	}
 	p.tokenFiles, _ = tokenFiles()
@@ -106,6 +111,7 @@ func runUninstall(p uninstallPlan, args []string, in io.Reader, out io.Writer) e
 		}
 	}
 	purgeAll := mode == "all" || mode == "ask"
+	relayAddress := uninstallRelayAddress(p.server)
 
 	var removed, kept []string
 	for _, h := range []host{p.server, p.agent} {
@@ -116,6 +122,11 @@ func runUninstall(p uninstallPlan, args []string, in io.Reader, out io.Writer) e
 		if ok {
 			s, _ := serviceFor(h)
 			removed = append(removed, "서비스 등록 "+s.file)
+		}
+	}
+	if purgeAll || (mode == "mine" && info.handedTo == "") {
+		if err := revokePurgeGrants(p.dbPath, relayAddress, purgeAll); err != nil {
+			return err
 		}
 	}
 	if p.connectFile != "" {
@@ -315,4 +326,56 @@ func purgeMine(p uninstallPlan, info hostInfo) (removed, notes []string, err err
 		notes = append(notes, strings.Join(names, ", ")+"의 기록은 남겨 뒀어요.", "곁을 다시 깔기 전까지 이 사람들은 접속할 수 없어요.", "남긴 기록까지 지우려면: kyeot uninstall --purge=all")
 	}
 	return removed, notes, nil
+}
+
+// uninstallRelayAddress captures the installed relay before its service file is removed.
+func uninstallRelayAddress(h host) string {
+	if svc, ok := serviceFor(h); ok && h.home != "" {
+		if data, err := os.ReadFile(svc.file); err == nil {
+			if address := savedEnv(h.goos, string(data))["KYEOT_PUSH_RELAY"]; address != "" && address != "off" {
+				return address
+			}
+		}
+	}
+	if address := h.env["KYEOT_PUSH_RELAY"]; address != "" {
+		return address
+	}
+	return ""
+}
+
+func revokePurgeGrants(dbPath, address string, all bool) error {
+	if dbPath == "" || len(existing([]string{dbPath})) == 0 {
+		return nil
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	owner := st.HostOwner()
+	if !all && owner == "" {
+		return nil
+	}
+	grants, err := st.PurgeRelayGrants(owner, all)
+	if err != nil {
+		return errors.New("알림 중계 권한을 읽지 못했어요. 기록과 실행 파일은 남겨 뒀어요.")
+	}
+	if len(grants) == 0 {
+		return nil
+	}
+	relay, err := push.NewRelay(address)
+	if err != nil {
+		return errors.New("알림 중계 권한을 아직 취소하지 못했어요. 기록과 실행 파일은 남겨 뒀어요. 기존 중계 주소를 KYEOT_PUSH_RELAY 에 넣고 같은 제거 명령을 다시 실행하세요.")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for _, grant := range grants {
+		if err := relay.Revoke(ctx, grant); err != nil {
+			return fmt.Errorf("알림 중계 권한 취소에 실패했어요. 기록과 실행 파일은 남겨 뒀어요. 중계가 응답하면 KYEOT_PUSH_RELAY (%s) 를 설정하고 같은 제거 명령을 다시 실행하세요: %w", relay.Address(), err)
+		}
+		if err := st.FinishPurgedRelayGrant(owner, all, grant); err != nil {
+			return errors.New("알림 중계 권한 취소를 기록하지 못했어요. 기록과 실행 파일은 남겨 뒀어요. 같은 제거 명령을 다시 실행하세요.")
+		}
+	}
+	return nil
 }

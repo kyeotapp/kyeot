@@ -34,6 +34,7 @@ const (
 
 type Device struct {
 	Token string
+	Grant string
 	Env   string
 }
 
@@ -168,7 +169,11 @@ type payload struct {
 
 // Send sends to one device. It returns ErrBadToken only when the device token is definitely invalid.
 func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
-	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID, Kind: n.Kind})
+	kind := ""
+	if n.Kind == "join" {
+		kind = n.Kind
+	}
+	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID, Kind: kind})
 	collapse := collapseID(n.ServerID, n.TaskID)
 	status, reason, err := a.sendRetry(ctx, a.base(d.Env), d.Token, collapse, body)
 	if err == nil && reason == "BadDeviceToken" {

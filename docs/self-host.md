@@ -15,9 +15,9 @@ kyeot's agent is [Hermes Agent](https://github.com/NousResearch/hermes-agent), a
 
 ## Why this design
 
-Agents handle personal data such as conversations, schedules, costs, and files. When the server runs on the user's computer, those records and the agent keys (language model API keys, messenger bot tokens) never pass through the developer's hands. If the developer's servers are breached, user data is not there, and the developer does not pay for servers.
+Agents handle personal data such as conversations, schedules, costs, and files. When the server runs on the user's computer, those records and the agent keys (language model API keys, messenger bot tokens) never pass through the developer's hands. The developer does not host users' conversation databases or agent keys.
 
-However, when a language model writes a reply, the conversation goes to the model company the user chose. So we do not say "everything stays only on my computer." We say "records and keys stay on my computer, and go to the model company I chose only when a reply is generated."
+When a language model writes a reply, the conversation goes to the model company the user chose. With iOS relay notifications enabled, the Kyeot developer also operates a relay that receives notification registration data, notification kinds and random IDs used to open the right screen. The relay creates fixed notification text. See [Phone notifications](push.md) for its configuration and direct APNs setup.
 
 "It is safe because it is my server" comes with conditions, because security responsibility moves to the user. Opening a port to put the server on the internet, skipping updates, or having no backups makes it more dangerous, not less. The challenge of this design is for the installer and the app to take care of those conditions for the user.
 
@@ -108,11 +108,14 @@ If you run `kyeot` without any environment variables, it runs as below. An envir
 | Public address | None | `KYEOT_PUBLIC_URL=https://kyeot.example.com`. When running behind a proxy or domain, the first-run QR and `kyeot pair` use this address (`-host` takes precedence). When set, the "the phone cannot reach it" warning for `KYEOT_ADDR=127.0.0.1:…` is not shown. Giving `http` for a public address refuses startup |
 | Access log | Off | `KYEOT_ACCESS_LOG=1`. One line per request to the server log: time, first 8 characters of the account id, method, path (no query or body), status, duration, client IP, and a short User-Agent. Websocket open and close get a line each. Tokens are never written. Meant for a demo server you run for others; turning it on keeps visitors' IP addresses in your logs |
 | Update check | On. Reads the newest version number from GitHub once a day | `KYEOT_UPDATE_CHECK=off` (`0`, `false`, `no`). See "Updates" above |
+| Notification relay | Off unless configured. Existing APNs key settings take precedence | `KYEOT_PUSH_RELAY` (same HTTPS address as the app build, or `off`). See [Phone notifications](push.md) |
 | Token in the URL | `?token=` is accepted only for WebSocket connections (`/client`, `/agent`). REST accepts only the `Authorization: Bearer` header. The phone apps (iOS, Android) send the header for WebSockets too; the URL token is used only by browsers (web version) and old apps | None |
 | Conversation language | The app language is passed briefly to each Hermes run as `instructions` in `/v1/runs`. The Hermes config file is not changed | None |
 | Server version | `GET /version` returns `{"version":"x.y.z"}` without authentication, plus `latest` once the update check has read it. Install scripts on other computers fetch this version. If the version is `dev`, it returns 503 | At build time, `-ldflags "-X main.version=<version>"` (`VERSION` file) |
 | Auto start | `kyeot service install` registers with launchd (macOS, label `app.kyeot.server`) or systemd (Linux, `kyeot-server.service`). It uses the same code as the agent connection service (`kyeot connect`) (`cmd/kyeot/service.go`), and the owner token is not put in the service file. | `kyeot service uninstall`, `status` |
 | Uninstall | `kyeot uninstall` removes only the service and executable and keeps records. `--purge` also deletes keys and records. If there are other users, it shows the number of rooms and conversations per person and lets you choose between "Delete everything" and "Delete only mine" (keeps other people's records and removes only the program). In a run that cannot ask (a script), it deletes nothing and stops. | `--purge=all`, `--purge=mine` |
+
+Before purging a server, stop any foreground server as well. The uninstall command revokes the selected users’ active and pending push relay grants before deleting their data. If the relay cannot revoke a grant, uninstall keeps the database, keys, and executable so you can retry. The service registration may have been removed. If so, set `KYEOT_PUSH_RELAY` to the original relay address and run the same purge command again.
 
 ## Binary releases
 

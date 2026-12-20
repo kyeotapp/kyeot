@@ -175,6 +175,15 @@ CREATE TABLE IF NOT EXISTS devices (
   env TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS relay_revoked_grants (
+  token TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS relay_revocations (
+  grant TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  retry_at INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS list_groups (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -246,6 +255,7 @@ var addColumns = []struct{ table, column, def string }{
 	{"tasks", "via", "TEXT NOT NULL DEFAULT ''"},
 	{"ui_layouts", "pinned", "TEXT NOT NULL DEFAULT '[]'"},
 	{"devices", "device_id", "TEXT NOT NULL DEFAULT ''"},
+	{"devices", "relay_grant", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // Indexes: pending approvals, room feed, lookups per agent, room, and member
@@ -261,6 +271,7 @@ var indexes = []string{
 	`CREATE INDEX IF NOT EXISTS rooms_by_agent ON rooms(agent_id)`,
 	`CREATE INDEX IF NOT EXISTS room_members_by_owner ON room_members(owner_id)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS devices_by_install ON devices(owner_id, device_id) WHERE device_id != ''`,
+	`CREATE TRIGGER IF NOT EXISTS revoke_deleted_grant AFTER DELETE ON devices WHEN OLD.relay_grant != '' BEGIN INSERT OR IGNORE INTO relay_revocations(grant, owner_id) VALUES(OLD.relay_grant, OLD.owner_id); INSERT OR IGNORE INTO relay_revoked_grants(token, owner_id) VALUES(OLD.token, OLD.owner_id); END`,
 }
 
 // dbtx is what *sql.DB and *sql.Tx share. Migrations run inside a transaction.

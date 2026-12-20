@@ -3,10 +3,15 @@ package main
 import (
 	"bytes"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kyeotapp/kyeot/internal/store"
 )
@@ -234,4 +239,132 @@ func TestPairNoteAfterHandOver(t *testing.T) {
 	t.Setenv("KYEOT_LANG", "en")
 	handedOverNote(&out, "Jisu")
 	mustContain(t, out.String(), "handed over to Jisu", "kyeot pair --rotate")
+}
+
+func saveRelayDeviceForPurge(t *testing.T, st *store.Store, owner, mark string) string {
+	t.Helper()
+	id := strings.Repeat(mark, 22)
+	grant := "g_" + id + "." + strings.Repeat(mark, 43)
+	if err := st.SaveDevice(owner, store.Device{Token: "g_" + id, RelayGrant: grant, Platform: "ios", DeviceID: strings.Repeat(mark, 32)}); err != nil {
+		t.Fatal(err)
+	}
+	return grant
+}
+
+func TestPurgeMineRevokesOnlyHostRelayGrants(t *testing.T) {
+	p, other := sharedPlan(t, false)
+	st, err := store.Open(p.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := saveRelayDeviceForPurge(t, st, store.Owner, "a")
+	pending := saveRelayDeviceForPurge(t, st, store.Owner, "b")
+	keep := saveRelayDeviceForPurge(t, st, other, "c")
+	if err := st.DeleteDevice(store.Owner, "g_"+strings.Repeat("b", 22)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RetryRelayRevocation(pending, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	got := make(chan string, 4)
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			t.Error("expected revoke request")
+		}
+		got <- strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer relay.Close()
+	p.server.env = map[string]string{"KYEOT_PUSH_RELAY": relay.URL}
+	registration := launchdService(p.server)
+	if err := os.WriteFile(registration.file, []byte(registration.content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p.server.env = nil // installed configuration only
+	if err := runUninstall(p, []string{"--purge=mine"}, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	close(got)
+	var requests []string
+	for grant := range got {
+		requests = append(requests, grant)
+	}
+	if len(requests) != 2 || !slices.Contains(requests, active) || !slices.Contains(requests, pending) || slices.Contains(requests, keep) {
+		t.Fatalf("wrong purge scope: %d requests", len(requests))
+	}
+	st, err = store.Open(p.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	grants, err := st.PurgeRelayGrants("", true)
+	if err != nil || len(grants) != 1 || grants[0] != keep {
+		t.Fatal("other owner's grant not preserved")
+	}
+}
+
+func TestPurgeAllPreservesRecordsAfterRelayFailure(t *testing.T) {
+	p, _ := sharedPlan(t, false)
+	st, err := store.Open(p.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := saveRelayDeviceForPurge(t, st, store.Owner, "d")
+	st.Close()
+	var accepted atomic.Bool
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.Header.Get("Authorization") != "Bearer "+grant {
+			t.Error("unexpected revoke request")
+		}
+		if !accepted.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(grant))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer relay.Close()
+	p.server.env = map[string]string{"KYEOT_PUSH_RELAY": relay.URL}
+	err = runUninstall(p, []string{"--purge=all"}, strings.NewReader(""), io.Discard)
+	if err == nil || strings.Contains(err.Error(), grant) {
+		t.Fatal("expected redacted revocation error")
+	}
+	if !exists(p.server.exe) || !exists(p.dbPath) || !exists(p.tokenFiles[0]) || hostAgents(t, p.dbPath) != 1 {
+		t.Fatal("history or executable lost on failed revoke")
+	}
+	st, err = store.Open(p.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := st.PurgeRelayGrants("", true)
+	st.Close()
+	if err != nil || len(grants) != 1 || grants[0] != grant {
+		t.Fatal("failed grant lost on purge retry")
+	}
+	accepted.Store(true)
+	if err := runUninstall(p, []string{"--purge=all"}, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if exists(p.dataDirs[0]) || exists(p.server.exe) {
+		t.Fatal("purge did not complete after retry")
+	}
+}
+
+func TestPurgeRelayRequiresOriginalAddress(t *testing.T) {
+	p, _ := sharedPlan(t, false)
+	st, err := store.Open(p.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := saveRelayDeviceForPurge(t, st, store.Owner, "e")
+	st.Close()
+	p.server.env = nil
+	err = runUninstall(p, []string{"--purge=all"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "KYEOT_PUSH_RELAY") || strings.Contains(err.Error(), grant) {
+		t.Fatal("missing address must preserve data and give retry guidance")
+	}
+	if !exists(p.dbPath) || !exists(p.server.exe) || !exists(p.tokenFiles[0]) {
+		t.Fatal("deleted data without revoking grants")
+	}
 }

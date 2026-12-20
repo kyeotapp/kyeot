@@ -193,6 +193,10 @@ func New(opts Options) (*Server, error) {
 	s.bg.Add(2)
 	go s.sweepLoop()
 	go s.backupLoop()
+	if relay, ok := opts.Push.(*push.Relay); ok {
+		s.bg.Add(1)
+		go s.relayRevocationLoop(relay)
+	}
 	if opts.LatestURL != "" && releaseVersion.MatchString(opts.Version) && !s.closed.Load() {
 		s.bg.Add(1)
 		go s.latestLoop()

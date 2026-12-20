@@ -527,3 +527,56 @@ func TestMemoryDBSharesOneConnection(t *testing.T) {
 		t.Fatal(":memory: must stay on one connection")
 	}
 }
+
+func TestRelayRevocationQueueFollowsDeviceDeletion(t *testing.T) {
+	s, _ := openFile(t)
+	member, _, err := s.CreateOwner("member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := Device{Token: "g_first", RelayGrant: "grant-first", DeviceID: "device-first", Platform: "ios"}
+	second := Device{Token: "g_second", RelayGrant: "grant-second", DeviceID: "device-second", Platform: "ios"}
+	third := Device{Token: "g_third", RelayGrant: "grant-third", DeviceID: "device-third", Platform: "ios"}
+	if err := s.SaveDevice(Owner, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(member, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, third); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDevice(member, first.Token); err != nil {
+		t.Fatal(err)
+	}
+	if grants, _ := s.RelayRevocations(); len(grants) != 0 {
+		t.Fatal("foreign deletion queued grant")
+	}
+	if err := s.DeleteDevice(Owner, first.Token); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveDevice(Owner, first); !errors.Is(err, ErrGrantRevoked) {
+		t.Fatal("revoking grant re-registered")
+	}
+	if _, err := s.RevokeOwner(member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.WipeAll(); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := s.RelayRevocations()
+	if err != nil || len(grants) != 3 {
+		t.Fatalf("revocation queue lost after wipe: count=%d err=%v", len(grants), err)
+	}
+	for _, grant := range grants {
+		if err := s.FinishRelayRevocation(grant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if grants, _ := s.RelayRevocations(); len(grants) != 0 {
+		t.Fatal("completed revocations retained")
+	}
+	if err := s.SaveDevice(Owner, first); !errors.Is(err, ErrGrantRevoked) {
+		t.Fatal("revoked grant re-registered after queue drain")
+	}
+}
