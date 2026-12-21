@@ -79,7 +79,7 @@ func (s *Server) features() []string {
 		out = append(out, FeatureServerUpdate, FeatureServerUpdateInfo)
 	}
 	if _, ok := s.opts.Push.(*push.Relay); ok {
-		out = append(out, "push.relay")
+		out = append(out, "push.relay", "push.relay.sealed")
 	}
 	return out
 }

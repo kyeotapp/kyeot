@@ -29,6 +29,7 @@ var Features = []string{
 	// "server.update" is added when main supplies an Updater (selfupdate.go): /api/server/update. canUpdate and reason there say whether this computer can update itself
 	// "server.update.info" comes with it: at, endAt, history (newest first, 5), lastDone and latestCheckedAt in /api/server/update
 	// "push.relay" is added only when KYEOT_PUSH_RELAY is set (sensors.go features): /version also carries pushRelay, and POST /api/devices takes relay_grant
+	// "push.relay.sealed" comes with it (plan D): POST /api/devices also takes relay_key, the phone's 32-byte key for that grant (base64url), and sends seal the text with it
 	"server.name",          // GET /api/me serverName (owner sets with PUT /api/server/name, ws "server" on change), suggestedName for the owner on their own computer while unnamed
 	"data.warnings",        // bundle warnings: paths and reasons that disagree with the design's $data slots (data.<name>.warnings in the ui response)
 	"rooms.question",       // task.question in the room post list (original first user message). Routine description tied to the room question background

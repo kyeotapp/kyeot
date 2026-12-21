@@ -36,6 +36,8 @@ type Device struct {
 	Token string
 	Grant string
 	Env   string
+	Key   []byte // plan D: the phone's 32-byte key for this grant; nil sends only the relay's fixed text
+	Ctr   int64  // plan D: this send's counter for the grant, always above the last one
 }
 
 type Notice struct {
@@ -47,6 +49,8 @@ type Notice struct {
 	RoomID   string // room report notification; tapping opens that room's report inbox
 	Kind     string // "join": a join request; tapping opens where requests are answered
 	ScreenID string // conversation tied to a screen (ui.chat); tapping opens that screen's chat sheet
+	From     string // plan D: who it is from (agent or person name); only ever sent encrypted
+	Text     string // plan D: the content (reply, question, room name); only ever sent encrypted
 }
 
 type Sender interface {

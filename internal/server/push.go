@@ -36,15 +36,16 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 	if h.push == nil || (h.store.TaskHidden(taskID) && screen == "") {
 		return
 	}
-	title := a.ID
+	var name string
 	if ag, err := h.store.Agent(a.ID); err == nil {
-		title = cmp.Or(ag.Name, title)
+		name = ag.Name
 	}
+	title := cmp.Or(name, a.ID)
 	body = strings.TrimSpace(body) // before the cut, so leading blanks don't eat the 120 runes
 	if r := []rune(body); len(r) > pushBodyRunes {
 		body = string(r[:pushBodyRunes])
 	}
-	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind}
+	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: body}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)
@@ -78,8 +79,14 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			if d.Platform != "ios" || open[d.DeviceID] || relay != (d.RelayGrant != "") {
 				continue
 			}
+			to := push.Device{Token: d.Token, Env: d.Env, Grant: d.RelayGrant}
+			if key := push.ParseRelayKey(d.RelayKey); relay && key != nil && n.Text != "" {
+				if ctr, err := h.store.NextRelayCtr(owner, d.Token); err == nil {
+					to.Key, to.Ctr = key, ctr
+				}
+			}
 			ctx, cancel := context.WithTimeout(h.pushCtx, 20*time.Second)
-			err := h.push.Send(ctx, push.Device{Token: d.Token, Env: d.Env, Grant: d.RelayGrant}, n)
+			err := h.push.Send(ctx, to, n)
 			cancel()
 			switch {
 			case err == nil:
@@ -109,7 +116,8 @@ func (s *Server) deviceRoutes() {
 	s.mux.HandleFunc("POST /api/devices", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Token, Platform, Env, DeviceID string
-			RelayGrant                     string `json:"relay_grant"`
+			RelayGrant                     string  `json:"relay_grant"`
+			RelayKey                       *string `json:"relay_key"` // plan D: the phone's key for this grant. Absent keeps the stored one, "" clears it
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<10)).Decode(&b); err != nil {
 			return reject(http.StatusBadRequest, "invalid json")
@@ -121,7 +129,13 @@ func (s *Server) deviceRoutes() {
 			if id == "" || b.Token != "" {
 				return reject(http.StatusBadRequest, "valid relay_grant required")
 			}
-			d = store.Device{Token: "g_" + id, Platform: "ios", DeviceID: b.DeviceID, RelayGrant: b.RelayGrant}
+			if b.RelayKey != nil && *b.RelayKey != "" && push.ParseRelayKey(*b.RelayKey) == nil {
+				return reject(http.StatusBadRequest, "relay_key must be 32 bytes, base64url")
+			}
+			d = store.Device{Token: "g_" + id, Platform: "ios", DeviceID: b.DeviceID, RelayGrant: b.RelayGrant, KeepKey: b.RelayKey == nil}
+			if b.RelayKey != nil {
+				d.RelayKey = *b.RelayKey
+			}
 		} else {
 			if b.RelayGrant != "" {
 				return reject(http.StatusBadRequest, "relay unavailable")

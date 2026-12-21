@@ -17,6 +17,7 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | Access log (`KYEOT_ACCESS_LOG`, off by default) | `internal/server/accesslog.go`. Who a request belongs to is set by `noteOwner` in `ownerOf` and `serveAgent`. Paths with a secret segment are masked in `logPath` |
 | Tables | `schema` in `internal/store/schema.go` |
 | Phone notifications (APNs), `/api/devices` | `internal/push/push.go` sends; `notify` in `internal/server/push.go` decides when. Setup in `docs/push.md` |
+| Sealed relay notifications (plan D, `push.relay.sealed`) | `internal/push/e2e.go` (`Seal`, AAD, size cap), key and counter on the device row (`relay_key`, `relay_ctr`), sealing in `pushTo`. Test vector `internal/push/testdata/e2e_vector.json` (`KYEOT_E2E_VECTOR=1`), which the app's extension test also opens |
 | Test agent behavior | `internal/fakeagent/fakeagent.go` |
 | Sensor templates (network, disk, system) | `internal/sensor/*`. The server runs them itself via `Options.SensorDir` (`internal/server/sensors.go`). Turn off with `KYEOT_SENSORS=off`. The source of truth for aggregation rules is `integrations/hermes/examples/netwatch/netwatch_deck.py`; `TestSameAsPythonOriginal` checks they match (excluding the `$text` key table). Display text: Korean fields stay for old apps, and per-path keys ride in `$text` at the top of the bundle (`internal/sensor/text`, Korean baseline `text/testdata/ko.json`) |
 | Hermes event translation | `stream` in `internal/hermesbridge/bridge.go` |
