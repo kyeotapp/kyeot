@@ -256,6 +256,8 @@ var addColumns = []struct{ table, column, def string }{
 	{"ui_layouts", "pinned", "TEXT NOT NULL DEFAULT '[]'"},
 	{"devices", "device_id", "TEXT NOT NULL DEFAULT ''"},
 	{"devices", "relay_grant", "TEXT NOT NULL DEFAULT ''"},
+	{"devices", "relay_key", "TEXT NOT NULL DEFAULT ''"},
+	{"devices", "relay_ctr", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // Indexes: pending approvals, room feed, lookups per agent, room, and member
