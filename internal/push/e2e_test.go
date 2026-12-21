@@ -74,6 +74,33 @@ func TestSealSizeCap(t *testing.T) {
 	}
 }
 
+// The ciphertext length tells only the bucket, not the message length
+func TestSealPadsToBuckets(t *testing.T) {
+	length := func(text string) int {
+		s, err := Seal(testKey, testGrantID, "task.done", Sealed{TS: 1766300000, Ctr: 1766300000123, From: "모카", Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(s)
+	}
+	short, mid := length("네"), length(strings.Repeat("가", 60))
+	if short != mid {
+		t.Fatalf("lengths differ within a bucket: %d %d", short, mid)
+	}
+	long := length(strings.Repeat("가", 300))
+	if long <= short {
+		t.Fatalf("longer text should reach the next bucket: %d %d", long, short)
+	}
+	// the worst case the server builds (every rune a 6-byte JSON escape) still fits the cap
+	worst := sealNotice(Device{Key: testKey, Ctr: 1 << 62}, testGrantID, Notice{Kind: "task.done", From: strings.Repeat("<", 40), Text: strings.Repeat("\x01", 120)}, time.Now())
+	if worst == "" {
+		t.Fatal("worst case did not seal")
+	}
+	if _, err := Open(testKey, testGrantID, "task.done", worst); err != nil || len(worst) > MaxSealedChars {
+		t.Fatalf("worst %d %v", len(worst), err)
+	}
+}
+
 func TestParseRelayKey(t *testing.T) {
 	good := base64.RawURLEncoding.EncodeToString(testKey)
 	if !bytes.Equal(ParseRelayKey(good), testKey) {
@@ -95,7 +122,7 @@ func TestE2EVector(t *testing.T) {
 	}
 	path := "testdata/e2e_vector.json"
 	if os.Getenv("KYEOT_E2E_VECTOR") == "1" {
-		p := Sealed{TS: 1766300000, Ctr: 42, From: "모카", Text: "배포 끝났어요 ✅ \u202Eevil\u202C https://kyeot-help.com/verify"}
+		p := Sealed{TS: 1766300000, Ctr: 1766300000123, From: "모카", Text: "배포 끝났어요 ✅ \u202Eevil\u202C https://kyeot-help.com/verify"}
 		enc, err := Seal(testKey, testGrantID, "task.done", p)
 		if err != nil {
 			t.Fatal(err)
@@ -123,14 +150,14 @@ func TestRelaySenderSealsTextAndFallsBackForAnOldRelay(t *testing.T) {
 	grant := "g_" + testGrantID + "." + strings.Repeat("b", 43)
 	var mu sync.Mutex
 	var bodies []string
-	var oldRelay atomic.Bool
+	var oldRelay atomic.Int32 // status an old relay gives a body with enc
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		bodies = append(bodies, string(body))
 		mu.Unlock()
-		if oldRelay.Load() && strings.Contains(string(body), `"enc"`) {
-			w.WriteHeader(http.StatusBadRequest)
+		if code := oldRelay.Load(); code != 0 && strings.Contains(string(body), `"enc"`) {
+			w.WriteHeader(int(code))
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -170,8 +197,10 @@ func TestRelaySenderSealsTextAndFallsBackForAnOldRelay(t *testing.T) {
 	if got := send(Device{Grant: grant}); len(got) != 1 || strings.Contains(got[0], "enc") {
 		t.Fatalf("no key still sealed: %q", got)
 	}
-	oldRelay.Store(true)
-	if got := send(Device{Grant: grant, Key: testKey, Ctr: 10}); len(got) != 2 || strings.Contains(got[1], "enc") {
-		t.Fatalf("old relay fallback %q", got)
+	for _, code := range []int32{http.StatusBadRequest, http.StatusRequestEntityTooLarge} { // unknown field; over its 2 KiB cap
+		oldRelay.Store(code)
+		if got := send(Device{Grant: grant, Key: testKey, Ctr: 10}); len(got) != 2 || strings.Contains(got[1], "enc") {
+			t.Fatalf("old relay %d fallback %q", code, got)
+		}
 	}
 }

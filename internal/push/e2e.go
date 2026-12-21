@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -43,6 +44,27 @@ type Sealed struct {
 	Ctr  int64  `json:"ctr"`
 	From string `json:"from,omitempty"`
 	Text string `json:"text"`
+	Pad  string `json:"p,omitempty"` // filler so the ciphertext length says only which bucket the text fell in
+}
+
+// padBuckets are the plaintext lengths Seal pads to. The largest still fits MaxSealedChars after sealing.
+var padBuckets = []int{512, 1024, 1536}
+
+// padded marshals p, padded with p.Pad to the smallest bucket it fits. Longer plaintext stays as it is (the cap still applies).
+func padded(p Sealed) ([]byte, error) {
+	p.Pad = ""
+	plain, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	const field = len(`,"p":""`)
+	for _, b := range padBuckets {
+		if len(plain)+field <= b {
+			p.Pad = strings.Repeat("0", b-len(plain)-field)
+			return json.Marshal(p)
+		}
+	}
+	return plain, nil
 }
 
 // sealedAAD binds the ciphertext to one grant and one kind: v1, 0, grant id, 0, kind.
@@ -62,7 +84,7 @@ func Seal(key []byte, grantID, kind string, p Sealed) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	plain, err := json.Marshal(p)
+	plain, err := padded(p)
 	if err != nil {
 		return "", err
 	}
@@ -100,6 +122,7 @@ func Open(key []byte, grantID, kind, sealed string) (Sealed, error) {
 		return p, err
 	}
 	err = json.Unmarshal(plain, &p)
+	p.Pad = ""
 	return p, err
 }
 

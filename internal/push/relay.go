@@ -58,7 +58,8 @@ func (r *Relay) Send(ctx context.Context, d Device, n Notice) error {
 	req := request{Kind: n.Kind, Data: data{Task: n.TaskID, Agent: n.AgentID, Room: n.RoomID, Screen: n.ScreenID}, Enc: sealNotice(d, GrantID(d.Grant), n, time.Now())}
 	body, _ := json.Marshal(req)
 	status, err := r.request(ctx, http.MethodPost, "/v1/send", d.Grant, body)
-	if err == nil && status == http.StatusBadRequest && req.Enc != "" { // a relay from before plan D refuses enc: send the fixed text alone
+	// A relay from before plan D refuses enc (400), or the body with it (413 at its 2 KiB cap): send the fixed text alone
+	if err == nil && (status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge) && req.Enc != "" {
 		req.Enc = ""
 		body, _ = json.Marshal(req)
 		status, err = r.request(ctx, http.MethodPost, "/v1/send", d.Grant, body)
