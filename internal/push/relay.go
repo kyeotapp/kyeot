@@ -50,11 +50,19 @@ func (r *Relay) Send(ctx context.Context, d Device, n Notice) error {
 		Room   string `json:"room,omitempty"`
 		Screen string `json:"screen,omitempty"`
 	}
-	body, _ := json.Marshal(struct {
+	type request struct {
 		Kind string `json:"kind"`
 		Data data   `json:"data"`
-	}{Kind: n.Kind, Data: data{Task: n.TaskID, Agent: n.AgentID, Room: n.RoomID, Screen: n.ScreenID}})
+		Enc  string `json:"enc,omitempty"`
+	}
+	req := request{Kind: n.Kind, Data: data{Task: n.TaskID, Agent: n.AgentID, Room: n.RoomID, Screen: n.ScreenID}, Enc: sealNotice(d, GrantID(d.Grant), n, time.Now())}
+	body, _ := json.Marshal(req)
 	status, err := r.request(ctx, http.MethodPost, "/v1/send", d.Grant, body)
+	if err == nil && status == http.StatusBadRequest && req.Enc != "" { // a relay from before plan D refuses enc: send the fixed text alone
+		req.Enc = ""
+		body, _ = json.Marshal(req)
+		status, err = r.request(ctx, http.MethodPost, "/v1/send", d.Grant, body)
+	}
 	if err != nil {
 		return err
 	}

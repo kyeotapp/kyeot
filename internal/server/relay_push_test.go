@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -129,5 +130,84 @@ func testRelayPushIntegration(t *testing.T, terminalStatus int) {
 	var rejected struct{ Error string }
 	if status := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant}, &rejected); status != 409 || rejected.Error != "revoked_grant" {
 		t.Fatalf("revoked grant registration status %d error %q", status, rejected.Error)
+	}
+}
+
+// Plan D: a phone that sent relay_key gets the text sealed under it, with a counter that only goes up. The relay sees ciphertext only.
+func TestRelayPushSealsWithThePhoneKey(t *testing.T) {
+	grantID := strings.Repeat("c", 22)
+	grant := "g_" + grantID + "." + strings.Repeat("d", 43)
+	key := strings.Repeat("A", 42) + "E" // 32 bytes, base64url
+	sent := make(chan string, 8)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/send" {
+			body, _ := io.ReadAll(r.Body)
+			sent <- string(body)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+	relay, err := push.NewRelay(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := decktest.NewWith(t, func(o *server.Options) { o.Push = relay; o.Version = "0.1.22" })
+	var v struct{ Features []string }
+	if s := h.API("GET", "/version", nil, &v); s != 200 || !slices.Contains(v.Features, "push.relay.sealed") {
+		t.Fatalf("version %d %v", s, v.Features)
+	}
+	for _, bad := range []string{"short", key + "A", strings.Repeat("+", 43)} {
+		if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "relay_key": bad}, nil); s != 400 {
+			t.Fatalf("bad relay_key %q: %d", bad, s)
+		}
+	}
+	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "relay_key": key}, nil); s != 200 {
+		t.Fatalf("registration %d", s)
+	}
+	a := h.CreateAgent("모카")
+	agent := h.StartFakeAgent(a.Token)
+	next := func(task string) push.Sealed {
+		openTask(agent, task, "private reply "+task)
+		agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: task, Result: "done"})
+		select {
+		case body := <-sent:
+			var req struct{ Kind, Enc string }
+			if err := json.Unmarshal([]byte(body), &req); err != nil || strings.Contains(body, "private") || strings.Contains(body, key) {
+				t.Fatalf("relay body %s", body)
+			}
+			p, err := push.Open(push.ParseRelayKey(key), grantID, req.Kind, req.Enc)
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			return p
+		case <-time.After(testlimit.Wait):
+			t.Fatal("relay send missing")
+		}
+		return push.Sealed{}
+	}
+	p1 := next("task-1")
+	if p1.Text != "private reply task-1" || p1.From != "모카" || p1.Ctr != 1 {
+		t.Fatalf("first %+v", p1)
+	}
+	// re-registering (every foreground) keeps the counter going
+	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "relay_key": key}, nil); s != 200 {
+		t.Fatalf("re-registration %d", s)
+	}
+	if p2 := next("task-2"); p2.Ctr != 2 {
+		t.Fatalf("second %+v", p2)
+	}
+	// an app that stops sending the key gets the fixed text again
+	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant}, nil); s != 200 {
+		t.Fatalf("registration without key %d", s)
+	}
+	openTask(agent, "task-3", "private reply")
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "task-3", Result: "done"})
+	select {
+	case body := <-sent:
+		if strings.Contains(body, "enc") {
+			t.Fatalf("sealed without a key: %s", body)
+		}
+	case <-time.After(testlimit.Wait):
+		t.Fatal("relay send missing")
 	}
 }

@@ -1,0 +1,12 @@
+{
+  "Key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "Grant": "AAAAAAAAAAAAAAAAAAAAAA",
+  "Kind": "task.done",
+  "Enc": "lTZZZf-PNMRSmX8zGrGUUB2JE1wFlSO2AOIyDlaH4kVIEzjcwx8W21gzPkxeZcNui4HgbcOuhFO5Sq_nc6_xAsXCqpmvcDlGx9G0r7nSmbH9wNQDmHdrkQ90ULAJu4d_GxCryYOrjDx7myGXlRnJqlAFgDUY9ugjjj_wcbBuKJ1aWtrQCL4imYfVN8nTUtgJ",
+  "Plain": {
+    "ts": 1766300000,
+    "ctr": 42,
+    "from": "모카",
+    "text": "배포 끝났어요 ✅ ‮evil‬ https://kyeot-help.com/verify"
+  }
+}
