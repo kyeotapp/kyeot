@@ -151,7 +151,8 @@ func TestRelayPushSealsWithThePhoneKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := decktest.NewWith(t, func(o *server.Options) { o.Push = relay; o.Version = "0.1.22" })
+	path := filepath.Join(t.TempDir(), "sealed.db")
+	h := decktest.NewWith(t, func(o *server.Options) { o.Push = relay; o.Version = "0.1.22"; o.DBPath = path })
 	var v struct{ Features []string }
 	if s := h.API("GET", "/version", nil, &v); s != 200 || !slices.Contains(v.Features, "push.relay.sealed") {
 		t.Fatalf("version %d %v", s, v.Features)
@@ -185,20 +186,41 @@ func TestRelayPushSealsWithThePhoneKey(t *testing.T) {
 		}
 		return push.Sealed{}
 	}
+	before := time.Now().UnixMilli()
 	p1 := next("task-1")
-	if p1.Text != "private reply task-1" || p1.From != "모카" || p1.Ctr != 1 {
-		t.Fatalf("first %+v", p1)
+	if p1.Text != "private reply task-1" || p1.From != "모카" || p1.Ctr < before {
+		t.Fatalf("first %+v (counter starts at the clock in ms, %d)", p1, before)
 	}
 	// re-registering (every foreground) keeps the counter going
 	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "relay_key": key}, nil); s != 200 {
 		t.Fatalf("re-registration %d", s)
 	}
-	if p2 := next("task-2"); p2.Ctr != 2 {
-		t.Fatalf("second %+v", p2)
+	p2 := next("task-2")
+	if p2.Ctr <= p1.Ctr {
+		t.Fatalf("second %+v after %d", p2, p1.Ctr)
 	}
-	// an app that stops sending the key gets the fixed text again
+	// a DB restored from an older backup holds a lower counter; the next one still passes what the phone has seen
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE devices SET relay_ctr = 5 WHERE relay_grant = ?`, grant); err != nil {
+		t.Fatal(err)
+	}
+	if p3 := next("task-r"); p3.Ctr <= p2.Ctr {
+		t.Fatalf("after restore %d, phone saw %d", p3.Ctr, p2.Ctr)
+	}
+	// a registration without relay_key (the phone could not read its keychain) keeps the stored key
 	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant}, nil); s != 200 {
 		t.Fatalf("registration without key %d", s)
+	}
+	if p := next("task-k"); p.Text != "private reply task-k" {
+		t.Fatalf("kept key %+v", p)
+	}
+	// an explicit empty key clears it: the fixed text again
+	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "relay_key": ""}, nil); s != 200 {
+		t.Fatalf("registration clearing the key %d", s)
 	}
 	openTask(agent, "task-3", "private reply")
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "task-3", Result: "done"})

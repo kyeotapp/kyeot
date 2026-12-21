@@ -116,8 +116,8 @@ func (s *Server) deviceRoutes() {
 	s.mux.HandleFunc("POST /api/devices", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Token, Platform, Env, DeviceID string
-			RelayGrant                     string `json:"relay_grant"`
-			RelayKey                       string `json:"relay_key"` // plan D, optional: the phone's key for this grant
+			RelayGrant                     string  `json:"relay_grant"`
+			RelayKey                       *string `json:"relay_key"` // plan D: the phone's key for this grant. Absent keeps the stored one, "" clears it
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<10)).Decode(&b); err != nil {
 			return reject(http.StatusBadRequest, "invalid json")
@@ -129,10 +129,13 @@ func (s *Server) deviceRoutes() {
 			if id == "" || b.Token != "" {
 				return reject(http.StatusBadRequest, "valid relay_grant required")
 			}
-			if b.RelayKey != "" && push.ParseRelayKey(b.RelayKey) == nil {
+			if b.RelayKey != nil && *b.RelayKey != "" && push.ParseRelayKey(*b.RelayKey) == nil {
 				return reject(http.StatusBadRequest, "relay_key must be 32 bytes, base64url")
 			}
-			d = store.Device{Token: "g_" + id, Platform: "ios", DeviceID: b.DeviceID, RelayGrant: b.RelayGrant, RelayKey: b.RelayKey}
+			d = store.Device{Token: "g_" + id, Platform: "ios", DeviceID: b.DeviceID, RelayGrant: b.RelayGrant, KeepKey: b.RelayKey == nil}
+			if b.RelayKey != nil {
+				d.RelayKey = *b.RelayKey
+			}
 		} else {
 			if b.RelayGrant != "" {
 				return reject(http.StatusBadRequest, "relay unavailable")

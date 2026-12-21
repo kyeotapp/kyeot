@@ -20,6 +20,7 @@ type Device struct {
 	DeviceID   string
 	RelayGrant string
 	RelayKey   string // plan D: the phone's key for this grant (base64url, 32 bytes). Secret: never logged, never sent back
+	KeepKey    bool   // plan D: the phone sent no key this time; keep the one stored for this grant (an explicit "" clears it)
 }
 
 // SaveDevice registers a device. A token registered to another user is left alone and returns ErrDeviceTaken; it moves only after that user unregisters.
@@ -64,11 +65,13 @@ func (s *Store) saveDevice(ownerID string, d Device, keep bool) (string, error) 
 			return "", err
 		}
 	}
-	// relay_ctr survives a new key for the same grant: the phone keeps the last counter per grant, not per key
+	// relay_ctr survives a new key for the same grant: the phone keeps the last counters per grant, not per key.
+	// A registration without a key (a keychain read that failed on the phone) keeps the stored one.
 	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id, relay_grant, relay_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at, device_id = excluded.device_id, relay_key = excluded.relay_key
+		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at, device_id = excluded.device_id,
+		relay_key = CASE WHEN ? THEN devices.relay_key ELSE excluded.relay_key END
 		WHERE devices.owner_id = excluded.owner_id AND devices.relay_grant = excluded.relay_grant`,
-		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID, d.RelayGrant, d.RelayKey)
+		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID, d.RelayGrant, d.RelayKey, d.KeepKey)
 	if err != nil {
 		return "", err
 	}
@@ -104,10 +107,11 @@ func (s *Store) Devices(ownerID string) ([]Device, error) {
 	return out, rows.Err()
 }
 
-// NextRelayCtr raises and returns the plan D counter of one relay row. It only goes up, across restarts.
+// NextRelayCtr raises and returns the plan D counter of one relay row: at least the clock in milliseconds, and always
+// above the last one. Time-based so a DB restored from a backup still counts above what the phone has seen.
 func (s *Store) NextRelayCtr(ownerID, token string) (int64, error) {
 	var n int64
-	err := s.db.QueryRow(`UPDATE devices SET relay_ctr = relay_ctr + 1 WHERE token = ? AND owner_id = ? RETURNING relay_ctr`, token, ownerID).Scan(&n)
+	err := s.db.QueryRow(`UPDATE devices SET relay_ctr = MAX(relay_ctr + 1, ?) WHERE token = ? AND owner_id = ? RETURNING relay_ctr`, time.Now().UnixMilli(), token, ownerID).Scan(&n)
 	return n, err
 }
 
