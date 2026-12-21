@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description and cost rules."
-version: 1.2.44
+version: 1.2.45
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -46,9 +46,9 @@ DECK=http://127.0.0.1:7701
 |---|---|
 | `GET $DECK/ui/catalog` | Components, properties, limits |
 | `GET $DECK/ui` | Current screens, tab layout, bundles `{ "screens": [{ "id", "version", "spec" }], "tabs": [...], "data": { "name": { "value", "updatedAt" } }, "parts": [...] }`. The other keys are what the user set in the app; read them, do not try to set them: `hidden` (screens hidden everywhere), `locked` (screens the user locked against deletion; do not remove them), `order` (order of screens outside the tabs), `pinned` (screens outside the tabs drawn first), `pickHidden` (`pick` choices the user hid) |
-| `POST $DECK/ui/put` | Body is the spec. If the same id exists, it becomes a new version |
+| `POST $DECK/ui/put` | Body is the spec. If the same id exists, it becomes a new version. `?place=tab\|off\|hidden` picks the place; with `place=tab`, `&replace=<tab id>` swaps that tab out when the tab bar is full |
 | `POST $DECK/ui/remove` | Body `{ "id": "..." }` |
-| `POST $DECK/ui/layout` | Body `{ "tabs": ["id", ...] }`, the tab bar order |
+| `POST $DECK/ui/layout` | Body `{ "tabs": ["id", ...] }`, the tab bar order. It must keep every current tab; a list that drops one is rejected |
 | `GET $DECK/ui/screens/<id>/versions` | Saved versions of one screen, newest first: `{ "versions": [{ "version", "createdAt", "current", "summary" }] }` |
 | `POST $DECK/ui/screens/<id>/revert` | Body `{ "version": 3 }`. Uploads that version again as a new version |
 | `POST $DECK/ui/part/put` | Body is a composite part (see "Composite parts"). If the same id exists, it becomes a new version |
@@ -80,7 +80,7 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    curl -s -X POST $DECK/ui/put -H 'Content-Type: application/json' --data @/tmp/revenue.json
    ```
 6. If rejected, read `reason`, fix, and upload again. It tells you which block is wrong, as in `blocks[2]: ...`. If the same reason rejects it three times, stop and show the user the reason. The bundle from step 5 is already saved; tell the user that no screen uses it yet, and remove it (`data/remove`) only if they agree.
-7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar ("Other screens" in the All tab, "Outside tabs" in tab editing) and the reply's `reason` says so. Tell the user as is and reorder if they want. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none. `tabs` needs at least one id; an empty list is rejected.
+7. Decide the tab layout. A new screen joins the end of the tab bar if a slot is free. If the slots are full, it goes outside the tab bar ("Other screens" in the All tab, "Outside tabs" in tab editing) and the reply's `reason` says so and lists the current tabs. Tell the user as is. If the user asked for this screen in the tab bar, upload it again with `?place=tab&replace=<tab id>`: pick the tab the user named, or ask which one. The replaced screen is not deleted; it moves outside the tab bar. Tell the user which tab moved and that they can put it back in tab editing. `ui/layout` only reorders tabs or fills free slots; it cannot drop a current tab, so never use it to make room. `tabs` takes only screen ids that exist now: use the ids from step 2, not template ids such as `rooms`, which exist only if the user added that template. A new agent has none. `tabs` needs at least one id; an empty list is rejected.
    ```bash
    curl -s -X POST $DECK/ui/layout -H 'Content-Type: application/json' -d '{"tabs":["revenue","workout"]}'
    ```
@@ -385,7 +385,7 @@ A screen sits in one of three places: the tab bar (`place=tab`), outside the tab
 curl -s -X POST "$DECK/ui/put?place=hidden" -H 'Content-Type: application/json' --data @/tmp/cost-detail.json
 ```
 
-Make a detail screen reached from a summary screen with `place=hidden`, and add `"link": {"to": "cost-detail"}` to a component on the summary screen. If the user wants the detail screen in the tab bar too, upload it again with `place=tab` (same content is fine). If the tabs are full, it goes outside the tabs and `reason` says so; pass that to the user. Re-uploading without `place` keeps the current place.
+Make a detail screen reached from a summary screen with `place=hidden`, and add `"link": {"to": "cost-detail"}` to a component on the summary screen. If the user wants the detail screen in the tab bar too, upload it again with `place=tab` (same content is fine). If the tabs are full, it goes outside the tabs and `reason` says so; pass that to the user, or swap a tab out with `place=tab&replace=<tab id>` as in step 7 of "Steps". Re-uploading without `place` keeps the current place.
 
 ```json
 { "type": "bars", "title": "Costs, last 7 days", "items": { "$data": "deck.costs.daily" },

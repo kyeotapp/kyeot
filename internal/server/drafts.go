@@ -115,7 +115,7 @@ func (h *hub) fenced(agentID, task, screenID, bundle string) error {
 }
 
 // agentPutScreen is an agent's ui.put: into the draft while the screen's edit is open, otherwise saved.
-func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place string) (string, string, error) {
+func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, replace string) (string, string, error) {
 	var head struct {
 		ID string `json:"id"`
 	}
@@ -127,7 +127,7 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place st
 		note, err := h.draftPutScreen(ownerID, agentID, d, raw, place)
 		return head.ID, note, err
 	}
-	return h.putScreen(ownerID, agentID, raw, place)
+	return h.putScreen(ownerID, agentID, raw, place, replace)
 }
 
 func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {

@@ -130,9 +130,12 @@ func hasScreen(rows []store.ScreenRow, id string) bool {
 
 // putScreen validates and stacks a new revision. A newly created screen goes at the end of the layout if a tab slot is free.
 // putScreen stores the spec and positions it by place. note is not a rejection but something to report (tabs full, placed off-tab).
-func (h *hub) putScreen(ownerID, agentID string, raw []byte, place string) (id, note string, err error) {
+func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace string) (id, note string, err error) {
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
 		return "", "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+	}
+	if replace != "" && place != "tab" {
+		return "", "", reject(http.StatusBadRequest, "replace 는 place=tab 과 같이 쓴다")
 	}
 	parts, err := h.parts(agentID)
 	if err != nil {
@@ -158,7 +161,14 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place string) (id, 
 	if _, err := h.store.PutScreen(agentID, s.ID, spec.Bytes()); err != nil {
 		return s.ID, "", err
 	}
-	if note, err = h.placeScreen(agentID, s.ID, place, existed); err != nil {
+	if replace != "" && replace != s.ID {
+		if tabs, _, err := h.store.Tabs(agentID); err != nil {
+			return s.ID, "", err
+		} else if !slices.Contains(tabs, replace) {
+			return s.ID, "", reject(http.StatusBadRequest, "replace 의 "+replace+" 는 지금 탭이 아니다. "+h.tabsNow(agentID))
+		}
+	}
+	if note, err = h.placeScreen(agentID, s.ID, place, replace, existed); err != nil {
 		return s.ID, "", err
 	}
 	// Saved. Report changed icons and values that will look different in the app along with ok
@@ -170,11 +180,32 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place string) (id, 
 	return s.ID, note, nil
 }
 
-const tabsFull = "탭이 다 차서 탭 밖에 두었다"
+// tabsFull tells the agent what is in the tabs and how to swap one out.
+func (h *hub) tabsFull(agentID string) string {
+	return "탭이 다 차서 탭 밖에 두었다. " + h.tabsNow(agentID) + ". 하나를 빼고 넣으려면 place=tab&replace=<뺄 id> 로 다시 올린다(뺀 화면은 지우지 않고 탭 밖으로 간다)"
+}
+
+// tabsNow lists the current tabs as id(title).
+func (h *hub) tabsNow(agentID string) string {
+	tabs, _, _ := h.store.Tabs(agentID)
+	screens, _ := h.store.Screens(agentID)
+	names := make([]string, len(tabs))
+	for i, id := range tabs {
+		names[i] = id
+		var head struct {
+			Title string `json:"title"`
+		}
+		if json.Unmarshal(savedSpec(screens, id), &head) == nil && head.Title != "" && head.Title != id {
+			names[i] += "(" + head.Title + ")"
+		}
+	}
+	return "지금 탭: " + strings.Join(names, ", ")
+}
 
 // placeScreen puts a screen in one of: tab bar, off-tab, hidden.
 // If place is empty, only a new screen goes at the end of the tabs when a slot is free. An existing screen keeps its place (so a rename alone doesn't make it jump).
-func (h *hub) placeScreen(agentID, id, place string, existed bool) (string, error) {
+// With place tab and full tabs, replace (a current tab) moves off the tabs and the screen takes its slot.
+func (h *hub) placeScreen(agentID, id, place, replace string, existed bool) (string, error) {
 	tabs, _, err := h.store.Tabs(agentID)
 	if err != nil {
 		return "", err
@@ -188,15 +219,24 @@ func (h *hub) placeScreen(agentID, id, place string, existed bool) (string, erro
 			return "", nil
 		}
 		if !room {
-			return tabsFull, nil
+			return h.tabsFull(agentID), nil
 		}
 		return "", h.store.SetTabs(agentID, append(tabs, id))
 	case "tab":
 		if err := h.unhide(agentID, id); err != nil || inTabs {
 			return "", err
 		}
+		if !room && replace != "" {
+			at := slices.Index(tabs, replace)
+			next := slices.Clone(tabs)
+			next[at] = id
+			if err := h.store.SetTabs(agentID, next); err != nil {
+				return "", err
+			}
+			return replace + " 를 탭 밖으로 옮기고 그 자리에 넣었다. 사용자에게 그대로 알린다", nil
+		}
 		if !room {
-			return tabsFull, nil
+			return h.tabsFull(agentID), nil
 		}
 		return "", h.store.SetTabs(agentID, append(tabs, id))
 	case "off":
@@ -217,6 +257,24 @@ func (h *hub) placeScreen(agentID, id, place string, existed bool) (string, erro
 		}
 	}
 	return "", nil
+}
+
+// agentSetTabs is an agent's ui.layout: reorder or fill free slots, never drop a current tab.
+func (h *hub) agentSetTabs(ownerID, agentID string, tabs []string) error {
+	now, _, err := h.store.Tabs(agentID)
+	if err != nil {
+		return err
+	}
+	var dropped []string
+	for _, id := range now {
+		if !slices.Contains(tabs, id) {
+			dropped = append(dropped, id)
+		}
+	}
+	if len(dropped) > 0 {
+		return reject(http.StatusBadRequest, "탭 목록에서 "+strings.Join(dropped, ", ")+" 가 빠진다. 에이전트는 ui.layout 으로 탭을 뺄 수 없다. 순서만 바꾸거나 빈칸에 더하고, 바꿔 넣으려면 ui.put 을 place=tab&replace=<뺄 id> 로 올린다. "+h.tabsNow(agentID))
+	}
+	return h.setTabs(ownerID, agentID, tabs)
 }
 
 func (h *hub) setTabs(ownerID, agentID string, tabs []string) error {
@@ -615,11 +673,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		id = msg.ID
 		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To, true, msg.Task)
 	case "ui.put":
-		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place)
+		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place, msg.Replace)
 	case "ui.remove":
 		id, err = msg.ID, h.agentRemoveScreen(a.OwnerID, a.ID, msg.Task, msg.ID)
 	case "ui.layout":
-		err = h.setTabs(a.OwnerID, a.ID, msg.Tabs)
+		err = h.agentSetTabs(a.OwnerID, a.ID, msg.Tabs)
 	case "ui.part.put":
 		id, err = h.putPart(a.OwnerID, a.ID, msg.Part)
 	case "ui.part.remove":
@@ -744,7 +802,7 @@ func (h *hub) PartPreview(ownerID, agentID, partID string) (blocks []json.RawMes
 
 func (h *hub) PutScreen(ownerID, agentID string, raw []byte, place string) (note string, err error) {
 	err = h.ownedUI(ownerID, agentID, func() error {
-		_, note, err = h.putScreen(ownerID, agentID, raw, place)
+		_, note, err = h.putScreen(ownerID, agentID, raw, place, "")
 		return err
 	})
 	return note, err
@@ -813,9 +871,9 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 			var note string
 			var err error
 			if agent {
-				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "")
+				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "", "")
 			} else {
-				_, note, err = h.putScreen(ownerID, agentID, r.Spec, "")
+				_, note, err = h.putScreen(ownerID, agentID, r.Spec, "", "")
 			}
 			if err != nil {
 				return "", err

@@ -63,6 +63,8 @@ type AgentMessage struct {
 	Screen json.RawMessage `json:"screen,omitempty"`
 	// ui.put — screen slot: tab, off, hidden. If empty, the existing placement rule applies (a new screen goes at the end of the tabs if there is room)
 	Place string `json:"place,omitempty"`
+	// ui.put with place tab — a tab id to move off the tabs when they are full
+	Replace string `json:"replace,omitempty"`
 	// ui.part.put — composed part blueprint
 	Part json.RawMessage `json:"part,omitempty"`
 	// ui.layout — order of screen ids shown in the tab bar

@@ -72,9 +72,9 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `report` | `report` 객체 | 루틴 목록과 비용을 알릴 때. 덱 서버가 정규화해 저장하고 앱에 넘긴다(아래 「보고서」). 객체가 아니면 `error` |
 | `room.create` | `name`, (`routines`, `routine`) | 대화를 묶어 둘 방을 만들 때. 이름은 40자에서 자른다. `routines` 는 이 방에 결과를 보낼 루틴 id 배열(최대 20개), `routine` 은 옛 한 개짜리 — 둘 다 오면 합친다. 만든 뒤 루틴을 더하고 빼는 것은 사용자가 앱에서 한다 |
 | `room.rename` | `id`, `name` | 이 에이전트의 방 이름을 바꿀 때. 다른 에이전트의 방이면 `error` |
-| `ui.put` | `screen` 객체, (`place`) | 화면 설계도를 올리거나 고칠 때. 결과는 `ui.ack` 로 온다. `place` 는 화면 자리로 `tab`(탭 끝, 차 있으면 탭 밖에 두고 `reason` 에 알림), `off`(탭 밖), `hidden`(숨김, 링크로만 열림) 중 하나다. 비우면 새 화면만 칸이 남을 때 탭 끝에 두고(차 있으면 탭 밖에 두고 `reason` 에 알림), 이미 있던 화면은 자리를 바꾸지 않는다 |
+| `ui.put` | `screen` 객체, (`place`, `replace`) | 화면 설계도를 올리거나 고칠 때. 결과는 `ui.ack` 로 온다. `place` 는 화면 자리로 `tab`(탭 끝, 차 있으면 탭 밖에 두고 `reason` 에 지금 탭 목록과 함께 알림. `replace` 에 지금 탭 id 를 주면 그 탭을 지우지 않고 탭 밖으로 옮긴 뒤 그 자리에 넣는다), `off`(탭 밖), `hidden`(숨김, 링크로만 열림) 중 하나다. 비우면 새 화면만 칸이 남을 때 탭 끝에 두고(차 있으면 탭 밖에 두고 `reason` 에 알림), 이미 있던 화면은 자리를 바꾸지 않는다 |
 | `ui.remove` | `id` | 화면을 지울 때. 결과는 `ui.ack` |
-| `ui.layout` | `tabs` 문자열 배열 | 탭 막대에 보일 화면 id 와 순서를 정할 때. 결과는 `ui.ack` |
+| `ui.layout` | `tabs` 문자열 배열 | 탭 순서를 바꾸거나 빈 칸에 화면을 더할 때. 지금 탭을 하나라도 빠뜨린 목록은 거절한다. 탭을 바꿔 넣으려면 `ui.put` 의 `place` `tab` 과 `replace` 를 쓴다. 결과는 `ui.ack` |
 | `ui.list` | 없음 | 지금 화면과 탭, 데이터 묶음, 조립 부품을 읽을 때. 답은 `ui.state` |
 | `ui.versions` | `id` | 화면의 저장된 판을 볼 때(최근 20개). 답은 `ui.ack` 이고 `ui` 가 `{versions: [{version, createdAt, current, summary}]}`, 최신부터. `summary` 는 한 줄(제목, 블록 수, 블록 종류) |
 | `ui.revert` | `id`, `to` 숫자 | 앞선 판으로 되돌릴 때. 덱이 그 판 설계도를 새 판으로 다시 올린다. 결과는 `ui.ack`, 새 판 번호는 `reason` 에 |
@@ -217,7 +217,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 
 거절하면 `ok` 가 거짓이고 `reason` 에 무엇이 틀렸는지 적혀 있다. 예를 들어 모르는 부품을 쓰면 `blocks[2]: 모르는 부품 "map"`, 필수 속성이 빠지면 `blocks[0]: stat 에 value 가 필요하다` 같은 문장이 온다. 에이전트는 이 문장을 읽고 설계도를 고쳐 다시 올리면 된다. 언어 모델 에이전트라면 `reason` 을 그대로 모델에게 돌려주는 것만으로 대개 스스로 고친다.
 
-같은 `id` 로 다시 올리면 그 화면의 새 판이 된다. 이전 판은 지워지지 않고, 소유자는 `POST /api/agents/{id}/ui/screens/{sid}/revert` 로 예전 판을 다시 올릴 수 있다. 화면을 지울 때는 `ui.remove`, 탭 순서를 바꿀 때는 `ui.layout` 을 보낸다. `ui.layout` 의 `tabs` 에는 이미 있는 화면 id 만, 겹치지 않게, `maxVisibleTabs` 개까지 넣을 수 있다.
+같은 `id` 로 다시 올리면 그 화면의 새 판이 된다. 이전 판은 지워지지 않고, 소유자는 `POST /api/agents/{id}/ui/screens/{sid}/revert` 로 예전 판을 다시 올릴 수 있다. 화면을 지울 때는 `ui.remove`, 탭 순서를 바꿀 때는 `ui.layout` 을 보낸다. `ui.layout` 의 `tabs` 에는 이미 있는 화면 id 만, 겹치지 않게, `maxVisibleTabs` 개까지 넣을 수 있고, 지금 탭은 모두 남아 있어야 한다. 에이전트는 이 길로 사용자 탭을 뺄 수 없다. 꽉 찬 탭 막대에 화면을 넣으려면 `ui.put` 에 `"place": "tab", "replace": "<탭 id>"` 를 준다. 빠진 화면은 지워지지 않고 탭 밖으로 간다. 어느 탭이 옮겨졌는지 사용자에게 알린다.
 
 ```json
 {"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
@@ -297,7 +297,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 |---|---|---|
 | `GET /ui/catalog` | 없음. 덱의 `GET /ui/catalog` 를 그대로 전달 | 카탈로그 원문 |
 | `GET /ui` | `ui.list` | `ui.state` 의 `ui` |
-| `POST /ui/put` | 본문 설계도가 `ui.put` 의 `screen`. 자리는 `?place=tab\|off\|hidden` | `{"ok", "id", "reason"}` |
+| `POST /ui/put` | 본문 설계도가 `ui.put` 의 `screen`. 자리는 `?place=tab\|off\|hidden`, 바꿔 넣을 탭은 `&replace=<id>` | `{"ok", "id", "reason"}` |
 | `POST /ui/remove` | 본문 `{"id"}` 가 `ui.remove` | 같은 모양 |
 | `POST /ui/layout` | 본문 `{"tabs"}` 가 `ui.layout` | 같은 모양 |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 그 에이전트에게 없는 화면이면 404 |

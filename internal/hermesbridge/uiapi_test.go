@@ -126,6 +126,9 @@ func TestBridgeUIPutReachesOwner(t *testing.T) {
 	if strings.Join(now.Tabs, ",") != "revenue,week" {
 		t.Fatalf("tabs: %v", now.Tabs)
 	}
+	if s := call(t, "POST", ui+"/ui/put?place=off&replace=week", revenue("revenue"), &res); s != http.StatusBadRequest || !strings.Contains(res.Reason, "replace") {
+		t.Fatalf("replace reaches the deck: %d %+v", s, res)
+	}
 
 	if s := call(t, "POST", ui+"/ui/remove", `{"id":"revenue"}`, &res); s != http.StatusOK || !res.OK || res.ID != "revenue" {
 		t.Fatalf("remove: %d %+v", s, res)
