@@ -134,8 +134,8 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
 		return "", "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
 	}
-	if replace != "" && place != "tab" {
-		return "", "", reject(http.StatusBadRequest, "replace 는 place=tab 과 같이 쓴다")
+	if err := checkReplaceCombo(place, replace); err != nil {
+		return "", "", err
 	}
 	parts, err := h.parts(agentID)
 	if err != nil {
@@ -158,15 +158,11 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	if !existed && len(screens) >= uicatalog.MaxScreens() {
 		return s.ID, "", reject(http.StatusBadRequest, "화면은 "+strconv.Itoa(uicatalog.MaxScreens())+"개까지")
 	}
-	if _, err := h.store.PutScreen(agentID, s.ID, spec.Bytes()); err != nil {
+	if err := h.checkReplace(agentID, s.ID, replace); err != nil {
 		return s.ID, "", err
 	}
-	if replace != "" && replace != s.ID {
-		if tabs, _, err := h.store.Tabs(agentID); err != nil {
-			return s.ID, "", err
-		} else if !slices.Contains(tabs, replace) {
-			return s.ID, "", reject(http.StatusBadRequest, "replace 의 "+replace+" 는 지금 탭이 아니다. "+h.tabsNow(agentID))
-		}
+	if _, err := h.store.PutScreen(agentID, s.ID, spec.Bytes()); err != nil {
+		return s.ID, "", err
 	}
 	if note, err = h.placeScreen(agentID, s.ID, place, replace, existed); err != nil {
 		return s.ID, "", err
@@ -178,6 +174,28 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	note = strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / ")
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return s.ID, note, nil
+}
+
+func checkReplaceCombo(place, replace string) error {
+	if replace != "" && place != "tab" {
+		return reject(http.StatusBadRequest, "replace 는 place=tab 과 같이 쓴다")
+	}
+	return nil
+}
+
+// checkReplace refuses, before anything is saved, a replace that would have to swap a tab that isn't there.
+func (h *hub) checkReplace(agentID, id, replace string) error {
+	if replace == "" {
+		return nil
+	}
+	tabs, _, err := h.store.Tabs(agentID)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(tabs, id) || len(tabs) < uicatalog.MaxVisibleTabs() || slices.Contains(tabs, replace) {
+		return nil
+	}
+	return reject(http.StatusBadRequest, "replace 의 "+replace+" 는 지금 탭이 아니다. "+h.tabsNow(agentID))
 }
 
 // tabsFull tells the agent what is in the tabs and how to swap one out.
@@ -228,6 +246,9 @@ func (h *hub) placeScreen(agentID, id, place, replace string, existed bool) (str
 		}
 		if !room && replace != "" {
 			at := slices.Index(tabs, replace)
+			if at < 0 {
+				return h.tabsFull(agentID), nil
+			}
 			next := slices.Clone(tabs)
 			next[at] = id
 			if err := h.store.SetTabs(agentID, next); err != nil {

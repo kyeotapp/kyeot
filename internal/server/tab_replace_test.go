@@ -70,6 +70,16 @@ func TestAgentTabPlacementCannotDropUserTabs(t *testing.T) {
 	if ack := send(map[string]any{"type": "ui.put", "screen": screen("tokens", "Tokens"), "place": "tab", "replace": "nope"}); ack.OK == nil || *ack.OK {
 		t.Fatalf("replace must name a current tab: %+v", ack)
 	}
+	if ack := send(map[string]any{"type": "ui.put", "screen": screen("ghost", "Ghost"), "place": "tab", "replace": "ghost"}); ack.OK == nil || *ack.OK {
+		t.Fatalf("a screen cannot replace itself into a full tab bar: %+v", ack)
+	}
+	var mid uiState
+	h.API("GET", base, nil, &mid)
+	for _, s := range mid.Screens {
+		if s.ID == "ghost" {
+			t.Fatal("a refused replace saves nothing")
+		}
+	}
 	if ack := send(map[string]any{"type": "ui.put", "screen": screen("tokens", "Tokens"), "place": "off", "replace": "revenue"}); ack.OK == nil || *ack.OK {
 		t.Fatalf("replace goes only with place tab: %+v", ack)
 	}
@@ -92,5 +102,9 @@ func TestAgentTabPlacementCannotDropUserTabs(t *testing.T) {
 
 	if st := h.API("PUT", base+"/tabs", map[string]any{"tabs": []string{"tokens"}}, nil); st != http.StatusNoContent || !slices.Equal(tabs(), []string{"tokens"}) {
 		t.Fatalf("the owner still replaces the whole list: %d %v", st, tabs())
+	}
+
+	if ack := send(map[string]any{"type": "ui.put", "screen": screen("ghost", "Ghost"), "place": "tab", "replace": "nope"}); !okAck(ack) || !slices.Equal(tabs(), []string{"tokens", "ghost"}) {
+		t.Fatalf("with a free slot replace is ignored: %+v %v", ack, tabs())
 	}
 }

@@ -124,6 +124,9 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 		return head.ID, "", err
 	}
 	if d, ok := h.openDraft(ownerID, agentID, head.ID); ok {
+		if err := checkReplaceCombo(place, replace); err != nil {
+			return head.ID, "", err
+		}
 		note, err := h.draftPutScreen(ownerID, agentID, d, raw, place)
 		return head.ID, note, err
 	}
