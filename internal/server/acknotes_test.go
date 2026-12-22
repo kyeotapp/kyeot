@@ -3,6 +3,7 @@ package server_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -52,16 +53,25 @@ func TestAckTellsBlankValues(t *testing.T) {
 
 func TestAckTellsBundleNames(t *testing.T) {
 	r := newDraftRig(t)
-	says(t, r, putBundle("weather", `{"n":1}`), "") // a new tab's bundle comes before its spec
-	says(t, r, putBundle("habitz", `{"streak":4}`), "one reads `habits`")
-	says(t, r, putBlocks("rain", `{"type":"stat","label":"a","value":{"$data":"weathr.n"}}`), "there is a bundle `weather`; is `weathr` a typo?")
-	says(t, r, putBundle("other", `{"n":1}`), "screens still wait for `weathr`")
+	says(t, r, putBundle("weather", `{"n":1}`), "")     // a new tab's bundle comes before its spec
+	says(t, r, putBundle("habitz", `{"streak":4}`), "") // habits exists: pointing there would have it replaced
+	says(t, r, putBlocks("kr", `{"type":"stat","label":"a","value":{"$data":"sales-kr.n"}}`), "no bundle yet for `sales-kr`")
+	says(t, r, putBundle("sale-kr", `{"n":1}`), "one waits for `sales-kr`")
+	says(t, r, putBundle("other", `{"n":1}`), "") // nothing links it to the waiting screen
+	says(t, r, putBundle("sales-kr", `{"n":1}`), "")
+	says(t, r, putBundle("sales-us", `{"n":1}`), "")
+	says(t, r, putBlocks("rain", `{"type":"stat","label":"a","value":{"$data":"weathr.n"}}`), "there is a bundle `weather` no screen reads; is `weathr` a typo?")
 	says(t, r, putBlocks("rain", `{"type":"stat","label":"a","value":{"$data":"weather.n"}}`), "")
-	says(t, r, putBundle("other", `{"n":1}`), "")
+	if ack := says(t, r, putBlocks("rain2", `{"type":"stat","label":"a","value":{"$data":"weathers.n"}}`), "no bundle yet"); strings.Contains(ack.Reason, "typo") {
+		t.Fatalf("a bundle another screen reads is no typo target: %q", ack.Reason)
+	}
+	says(t, r, putBlocks("rain2", `{"type":"text","text":"a"}`), "")
 	says(t, r, putBlocks("opt", `{"type":"stat","label":"a","value":{"$data":"errors.n"},"hideWhenEmpty":true}`), "") // hides on purpose until it comes
-	says(t, r, putBlocks("opt", `{"type":"stat","label":"a","value":{"$data":"weathr.n"},"hideWhenEmpty":true}`), "is `weathr` a typo?")
+	says(t, r, putBundle("faults", `{"n":1}`), "")
+	says(t, r, putBlocks("opt", `{"type":"stat","label":"a","value":{"$data":"fault.n"},"hideWhenEmpty":true}`), "is `fault` a typo?")
 	says(t, r, putBlocks("opt", `{"type":"text","text":"a"}`), "")
 	says(t, r, putBlocks("mac", `{"type":"stat","label":"a","value":{"$data":"disk.free_gb"}}`), "") // sensors fill it
+	says(t, r, putBundle("risk", `{"n":1}`), "")
 	says(t, r, putBlocks("news", `{"type":"refresh","data":"feeds","say":"x"},{"type":"text","text":"a"}`), "")
 	says(t, r, putBundle("feeds", `{"n":1}`), "")
 	says(t, r, putBundle("feeds", `{"n":2}`), "") // named by refresh only, near nothing
@@ -98,4 +108,39 @@ func TestAckTellsLockedScreen(t *testing.T) {
 		t.Fatalf("lock: %d", s)
 	}
 	refused(t, r, protocol.AgentMessage{Type: "ui.remove", ID: "habits"}, "Trying again does not help")
+	task := draftSend(t, r.h, r.id, "add reading", true)
+	readTaskStart(t, r.conn, task.ID)
+	refused(t, r, protocol.AgentMessage{Type: "ui.remove", ID: "habits"}, "Trying again does not help") // locked and being edited
+}
+
+// Every template goes through quietly in the order the skill gives: bundle first, then its screens.
+func TestAckSilentForTemplates(t *testing.T) {
+	raw, err := os.ReadFile("../uicatalog/testdata/template_contracts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cs []struct {
+		ID, Bundle string
+		Spec       json.RawMessage
+		Screens    []json.RawMessage
+		Value      json.RawMessage
+	}
+	if json.Unmarshal(raw, &cs) != nil || len(cs) < 7 {
+		t.Fatalf("templates: %d", len(cs))
+	}
+	r := newDraftRig(t)
+	for _, c := range cs {
+		says(t, r, putBundle(c.Bundle, string(c.Value)), "")
+		all := append(c.Screens, c.Spec)
+		for _, sp := range all { // the pick check may speak until every screen sharing the list is in place
+			ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", ID: c.ID, Place: "off", Screen: sp})
+			if acked(t, ack, true); strings.Contains(ack.Reason, "bundle") || strings.Contains(ack.Reason, "not ") {
+				t.Fatalf("%s: %q", c.ID, ack.Reason)
+			}
+		}
+		for _, sp := range all {
+			says(t, r, protocol.AgentMessage{Type: "ui.put", ID: c.ID, Place: "off", Screen: sp}, "")
+		}
+		says(t, r, putBundle(c.Bundle, string(c.Value)), "")
+	}
 }

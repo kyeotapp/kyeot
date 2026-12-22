@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kyeotapp/kyeot/internal/store"
 	"github.com/kyeotapp/kyeot/internal/uicatalog"
 )
 
@@ -49,13 +50,19 @@ func (h *hub) screenBlankNotes(ownerID, agentID string, raw []byte) []string {
 	if err != nil {
 		return notes
 	}
-	names := slices.Collect(maps.Keys(have))
+	named, _ := h.bundleNames(agentID)
+	var unread []string // a misspelt path leaves the real bundle unread
+	for name := range have {
+		if !named[name] {
+			unread = append(unread, name)
+		}
+	}
 	drawn := uicatalog.BundlesDrawn(exp)
 	var missing, typos []string
-	for _, name := range waiting(drawn, names) {
-		near := uicatalog.NearName(name, names)
+	for _, name := range waiting(drawn, have) {
+		near := uicatalog.NearName(name, unread)
 		if near != "" {
-			typos = append(typos, "there is a bundle `"+near+"`; is `"+name+"` a typo?")
+			typos = append(typos, "there is a bundle `"+near+"` no screen reads; is `"+name+"` a typo?")
 		}
 		if near != "" || drawn[name] {
 			missing = append(missing, name)
@@ -68,27 +75,38 @@ func (h *hub) screenBlankNotes(ownerID, agentID string, raw []byte) []string {
 	return append(notes, typos...)
 }
 
-// bundleNameNote: a saved bundle no screen names, when that leaves a screen empty or looks like a typo.
-// Otherwise it is quiet: agents upload a new tab's bundle before its spec.
+// bundleNameNote: a saved bundle no screen names, while a screen waits for one spelt almost the same.
+// Never points at a bundle that exists: a put there would replace it whole. Any other unread bundle is quiet, since
+// agents upload a new tab's bundle before its spec.
 func (h *hub) bundleNameNote(agentID, name string) string {
-	screens, err := h.store.Screens(agentID)
+	named, drawn := h.bundleNames(agentID)
+	if named[name] {
+		return ""
+	}
+	have, err := h.store.Data(agentID)
 	if err != nil {
 		return ""
 	}
+	near := uicatalog.NearName(name, waiting(drawn, have))
+	if near == "" {
+		return ""
+	}
+	return "no screen reads the bundle `" + name + "`, but one waits for `" + near + "`, which does not exist yet. If that was meant, upload it under that name"
+}
+
+// bundleNames is every bundle the agent's screens and drafts name, and those they draw.
+func (h *hub) bundleNames(agentID string) (named, drawn map[string]bool) {
+	named, drawn = map[string]bool{}, map[string]bool{}
 	parts, err := h.parts(agentID)
 	if err != nil {
-		return ""
+		return named, drawn
 	}
-	named, drawn := map[string]bool{}, map[string]bool{}
 	read := func(raw []byte) {
 		exp := uicatalog.ExpandStored(raw, parts)
 		maps.Copy(named, uicatalog.BundlesNamed(exp))
-		for n, shown := range uicatalog.BundlesDrawn(exp) {
-			if shown {
-				drawn[n] = true
-			}
-		}
+		maps.Copy(drawn, uicatalog.BundlesDrawn(exp))
 	}
+	screens, _ := h.store.Screens(agentID)
 	for _, s := range screens {
 		read(s.Spec)
 	}
@@ -98,27 +116,15 @@ func (h *hub) bundleNameNote(agentID, name string) string {
 			read(d.Spec)
 		}
 	}
-	if named[name] {
-		return ""
-	}
-	have, err := h.store.Data(agentID)
-	if err != nil {
-		return ""
-	}
-	if near := uicatalog.NearName(name, slices.Collect(maps.Keys(named))); near != "" {
-		return "no screen reads the bundle `" + name + "`, but one reads `" + near + "`. If that was meant, upload it under that name"
-	}
-	if missing := waiting(drawn, slices.Collect(maps.Keys(have))); len(missing) > 0 {
-		return "no screen reads the bundle `" + name + "` yet, and screens still wait for " + listed(missing) + ". If it was meant for one of them, upload it under that name"
-	}
-	return ""
+	return named, drawn
 }
 
 // waiting is the drawn bundles not in have. Sensor bundles come from the server or a bridge, not from the agent's own puts.
-func waiting(drawn map[string]bool, have []string) []string {
+func waiting(drawn map[string]bool, have map[string]store.DataRow) []string {
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(drawn)) {
-		if _, sensor := sensorFeature[name]; !sensor && !slices.Contains(have, name) {
+		_, sensor := sensorFeature[name]
+		if _, ok := have[name]; !ok && !sensor {
 			out = append(out, name)
 		}
 	}

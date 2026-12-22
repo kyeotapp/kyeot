@@ -36,7 +36,8 @@ var boolCells = map[string][]string{
 
 // textCells are the row fields the app leaves blank unless they are text.
 var textCells = map[string][]string{
-	"stats":       {"unit"},
+	"stats":       {"label", "unit"},
+	"guides":      {"label"},
 	"connections": {"name", "state", "account", "note"},
 	"status":      {"state"},
 	"marks":       {"series"},
@@ -71,7 +72,7 @@ func badCell(kind, field string, v any) string {
 	switch {
 	case slices.Contains(numberCells[kind], field):
 		if !isNumber {
-			return fmt.Sprintf("%s is not a JSON number, so it is drawn as 0 or left out", show(v))
+			return fmt.Sprintf("%s is not a JSON number, so the app does not use it", show(v))
 		}
 	case slices.Contains(boolCells[kind], field):
 		if !isBool {
@@ -118,8 +119,18 @@ type cellNote struct{ path, msg string }
 // blankRows reports the first bad cell of each field in the list at path, with how many more rows have it.
 func blankRows(typ, key, path string, got any) []cellNote {
 	list, ok := got.([]any)
-	if !ok || typ == "pick" || key == "sheet" || key == "rowLinks" { // choices carry any values, sheets and links are checked as blocks
+	if !ok || typ == "pick" { // choices carry any values
 		return nil
+	}
+	switch key {
+	case "sheet":
+		return blankSheet(path, got)
+	case "rowLinks":
+		var out []cellNote
+		for i, l := range list {
+			out = append(out, blankLink(fmt.Sprintf("%s.%d", path, i), l)...)
+		}
+		return out
 	}
 	if key == "ranges" {
 		var out []cellNote
@@ -141,8 +152,12 @@ func blankRows(typ, key, path string, got any) []cellNote {
 	}
 	kind := rowKind(typ, key)
 	first, count, fields := map[string]cellNote{}, map[string]int{}, []string{}
+	var sheets []cellNote
 	for i, r := range list {
 		o, _ := r.(map[string]any)
+		if len(sheets) < maxWarnings {
+			sheets = append(sheets, blankLink(fmt.Sprintf("%s.%d.link", path, i), o["link"])...)
+		}
 		for _, f := range sortedKeys(o) {
 			if raw, _ := json.Marshal(o[f]); isDataRef(raw) {
 				continue
@@ -166,6 +181,24 @@ func blankRows(typ, key, path string, got any) []cellNote {
 		}
 		out = append(out, n)
 	}
+	return append(out, sheets...)
+}
+
+// blankLink checks the blocks of a row link that opens an inline sheet.
+func blankLink(path string, link any) []cellNote {
+	l, _ := link.(map[string]any)
+	return blankSheet(path+".sheet", l["sheet"])
+}
+
+func blankSheet(path string, sheet any) []cellNote {
+	raw, _ := json.Marshal(sheet)
+	var blocks []map[string]json.RawMessage
+	json.Unmarshal(raw, &blocks)
+	var out []cellNote
+	for i, b := range blocks {
+		at := fmt.Sprintf("%s.%d", path, i)
+		blankBlock(b, false, func(msg string) { out = append(out, cellNote{at, "in `" + at + "`, " + msg}) })
+	}
 	return out
 }
 
@@ -183,7 +216,7 @@ func BlankNotes(raw []byte) []string {
 	}
 	for i, b := range s.Blocks {
 		at := fmt.Sprintf("blocks[%d]", i)
-		blankBlock(b, func(msg string) { add(at, msg) })
+		blankBlock(b, true, func(msg string) { add(at, msg) })
 		whole, _ := json.Marshal(b)
 		for _, path := range dataRefs(whole) {
 			if msg := badDeckPath(path); msg != "" {
@@ -194,7 +227,8 @@ func BlankNotes(raw []byte) []string {
 	return out
 }
 
-func blankBlock(b map[string]json.RawMessage, add func(string)) {
+// blankBlock checks one block and the sheets it opens. top: Warnings has already named its dates in another form.
+func blankBlock(b map[string]json.RawMessage, top bool, add func(string)) {
 	var typ string
 	json.Unmarshal(b["type"], &typ)
 	for _, key := range sortedKeys(b) {
@@ -205,12 +239,12 @@ func blankBlock(b map[string]json.RawMessage, add func(string)) {
 		}
 		if inner, ok := sheetBlocks(typ, key, v); ok {
 			for _, sb := range inner {
-				blankBlock(sb, add)
+				blankBlock(sb, false, add)
 			}
 			continue
 		}
 		if path, ok := refIn(v, "deck"); ok {
-			if msg := wrongDeckKind(path, p.Kind); msg != "" {
+			if msg := wrongDeckKind(path, p.Kind, p.Fields); msg != "" {
 				add(msg)
 			}
 			continue
@@ -221,7 +255,7 @@ func blankBlock(b map[string]json.RawMessage, add func(string)) {
 		var rows any
 		json.Unmarshal(v, &rows)
 		for _, n := range blankRows(typ, key, typ+"."+key, rows) {
-			if strings.HasSuffix(n.path, ".date") && !writtenAsDay(rows, n.path) {
+			if top && strings.HasSuffix(n.path, ".date") && !strings.Contains(n.path, ".sheet.") && !writtenAsDay(rows, n.path) {
 				continue // Warnings already names a date in another form
 			}
 			add(n.msg)
@@ -232,7 +266,11 @@ func blankBlock(b map[string]json.RawMessage, add func(string)) {
 			for _, f := range sortedKeys(o) {
 				fv, _ := json.Marshal(o[f])
 				if path, ok := refIn(fv, "deck"); ok {
-					if msg := wrongDeckKind(path, "scalar"); msg != "" {
+					slot := "scalar"
+					if slices.Contains(numberCells[rowKind(typ, key)], f) {
+						slot = "number"
+					}
+					if msg := wrongDeckKind(path, slot, nil); msg != "" {
 						add(msg)
 					}
 				}
@@ -249,7 +287,10 @@ func writtenAsDay(rows any, path string) bool {
 	return dayPattern.MatchString(s)
 }
 
-// deckKind is the kind of a deck value path: number, items, or cell for a field of one row. "" if the app has no such value.
+// deckNumberFields are the row fields of deck lists that hold numbers; the others hold text.
+var deckNumberFields = []string{"deck.costs.daily.value"}
+
+// deckKind is the kind of a deck value path: number, items, or text (a field of a row can be number or text). "" if the app has no such value.
 func deckKind(path string) string {
 	if d, ok := cat.DeckData[path]; ok {
 		return d.Kind
@@ -261,7 +302,10 @@ func deckKind(path string) string {
 		}
 		seg := strings.Split(rest, ".")
 		if n, err := strconv.Atoi(seg[0]); err == nil && n >= 0 && len(seg) == 2 && slices.Contains(d.Fields, seg[1]) {
-			return "cell"
+			if slices.Contains(deckNumberFields, key+"."+seg[1]) {
+				return "number"
+			}
+			return "text"
 		}
 	}
 	return ""
@@ -274,22 +318,49 @@ func badDeckPath(path string) string {
 	return fmt.Sprintf("the deck has no value `%s`, so that place stays empty. Deck values: %s", path, strings.Join(sortedKeys(cat.DeckData), ", "))
 }
 
-func wrongDeckKind(path, slot string) string {
+// wrongDeckKind: slot is the kind a place takes, fields its row fields when it is a list.
+func wrongDeckKind(path, slot string, fields []string) string {
 	kind := deckKind(path)
-	if kind == "" || kind == slot || kind == "cell" && slot != "items" || kind == "number" && slot == "scalar" {
+	if kind == "items" && slot == "items" {
+		rows := cat.DeckData[path].Fields
+		if len(fields) > 0 && slices.Contains(rows, fields[0]) {
+			return ""
+		}
+		want := "plain values"
+		if len(fields) > 0 {
+			want = "rows with " + fields[0]
+		}
+		return fmt.Sprintf("`%s` has rows of {%s}, but that place takes %s, so it stays empty", path, strings.Join(rows, ", "), want)
+	}
+	if kind == "" || kind == slot || slot == "scalar" && kind != "items" {
 		return ""
 	}
-	want := map[string]string{"items": "a list", "number": "a number", "text": "text", "scalar": "a number or text"}[slot]
-	is := map[string]string{"items": "a list", "number": "a number", "cell": "one cell"}[kind]
-	return fmt.Sprintf("`%s` is %s, but that place takes %s, so it stays empty", path, is, want)
+	say := map[string]string{"items": "a list", "number": "a number", "text": "text", "scalar": "a number or text"}
+	return fmt.Sprintf("`%s` is %s, but that place takes %s, so it stays empty", path, say[kind], say[slot])
 }
 
 // BundlesDrawn names the bundles whose values a spec draws: its {"$data"} paths without deck.
-// false means only blocks with hideWhenEmpty read it, so its absence leaves no empty place.
+// false means only blocks that hide without it read it (hideWhenEmpty, or showWhenFilled while another block holds the place), so its absence leaves no empty place.
 func BundlesDrawn(raw []byte) map[string]bool {
 	var v any
 	json.Unmarshal(raw, &v)
 	out := map[string]bool{}
+	var s struct {
+		Blocks []struct {
+			Until string `json:"hideWhenFilled"`
+		} `json:"blocks"`
+	}
+	json.Unmarshal(raw, &s)
+	entry := map[any]bool{}
+	for _, b := range s.Blocks {
+		if b.Until != "" {
+			entry[b.Until] = true
+		}
+	}
+	hides := func(t map[string]any) bool {
+		until, _ := t["showWhenFilled"].(string)
+		return t["hideWhenEmpty"] == true || entry[until]
+	}
 	var walk func(x any, shown bool)
 	walk = func(x any, shown bool) {
 		switch t := x.(type) {
@@ -301,7 +372,7 @@ func BundlesDrawn(raw []byte) map[string]bool {
 				return
 			}
 			for _, y := range t {
-				walk(y, shown && t["hideWhenEmpty"] != true)
+				walk(y, shown && !hides(t))
 			}
 		case []any:
 			for _, y := range t {

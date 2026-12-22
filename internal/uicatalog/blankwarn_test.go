@@ -97,7 +97,13 @@ func TestDeckPaths(t *testing.T) {
 		`{"type":"heading","text":"a","link":{"sheet":[{"type":"stat","label":"a","value":{"$data":"deck.costs.moth"}}]}}`: "no value `deck.costs.moth`",
 		`{"type":"stat","label":"a","value":{"$data":"deck.costs.daily"}}`:                                                 "is a list, but that place takes a number",
 		`{"type":"bars","items":{"$data":"deck.costs.today"}}`:                                                             "is a number, but that place takes a list",
-		`{"type":"stats","items":[{"label":"a","value":{"$data":"deck.costs.daily"}}]}`:                                    "is a list, but that place takes a number or text",
+		`{"type":"list","items":{"$data":"deck.routines.upcoming"}}`:                                                       "",
+		`{"type":"stat","label":"a","value":{"$data":"deck.costs.daily.0.value"}}`:                                         "",
+		`{"type":"stat","label":"a","value":{"$data":"deck.routines.upcoming.0.value"}}`:                                   "is text, but that place takes a number",
+		`{"type":"bars","items":{"$data":"deck.routines.upcoming"}}`:                                                       "that place takes rows with label",
+		`{"type":"calendar","items":{"$data":"deck.costs.daily"}}`:                                                         "that place takes rows with date",
+		`{"type":"line","labels":{"$data":"deck.costs.daily"},"series":[]}`:                                                "that place takes plain values",
+		`{"type":"stats","items":[{"label":"a","value":{"$data":"deck.costs.daily"}}]}`:                                    "is a list, but that place takes a number",
 	} {
 		sp := blankSpec(block)
 		if _, err := Validate(sp); err != nil {
@@ -107,6 +113,37 @@ func TestDeckPaths(t *testing.T) {
 		if (want == "") != (n == "") || !strings.Contains(n, want) {
 			t.Errorf("%s: want %q, got %q", block, want, n)
 		}
+	}
+}
+
+// Sheets are checked as well, whether a block, a row or a table row opens them, and in rows that come from a bundle.
+func TestBlankInSheets(t *testing.T) {
+	const cal, bars = `[{"type":"calendar","items":[{"date":"11/24","value":1}]}]`, `[{"type":"bars","items":[{"label":"a","value":"1,200"}]}]`
+	for name, tc := range map[string]struct{ block, want string }{
+		"date in a block's sheet": {`{"type":"heading","text":"a","link":{"sheet":` + cal + `}}`, "`calendar.items.0.date`"},
+		"row link":                {`{"type":"list","items":[{"title":"a","link":{"sheet":` + bars + `}}]}`, "in `list.items.0.link.sheet.0`, `bars.items.0.value`"},
+		"date in a row link":      {`{"type":"list","items":[{"title":"a","link":{"sheet":` + cal + `}}]}`, "`calendar.items.0.date`"},
+		"table row link":          {`{"type":"table","columns":["a"],"rows":[["x"]],"rowLinks":[{"sheet":` + bars + `}]}`, "`bars.items.0.value`"},
+	} {
+		sp := blankSpec(tc.block)
+		if _, err := Validate(sp); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if n := BlankNotes(sp); len(n) != 1 || !strings.Contains(n[0], tc.want) {
+			t.Errorf("%s: want %q, got %v", name, tc.want, n)
+		}
+	}
+	w := DataWarnings([]json.RawMessage{blankSpec(`{"type":"list","items":{"$data":"b.rows"}}`)}, "b", json.RawMessage(`{"rows":[{"title":"a","link":{"sheet":`+bars+`}}]}`))
+	if len(w) != 1 || !strings.Contains(w[0].Reason, "in `b.rows.0.link.sheet.0`") || !w[0].AgentOnly {
+		t.Errorf("row link in a bundle: %+v", w)
+	}
+}
+
+func TestBundlesDrawnBehindEntry(t *testing.T) {
+	entry := `{"type":"text","text":"a","hideWhenFilled":"b.rules"}`
+	block := `{"type":"stat","label":"a","value":{"$data":"b.n"},"showWhenFilled":"b.rules"}`
+	if BundlesDrawn(blankSpec(entry + "," + block))["b"] || !BundlesDrawn(blankSpec(block))["b"] {
+		t.Error("showWhenFilled hides only while an entry block holds the place")
 	}
 }
 

@@ -291,11 +291,11 @@ func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
 	if err := h.fenced(agentID, task, screenID, ""); err != nil {
 		return err
 	}
-	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
-		return reject(http.StatusConflict, "the person is editing the screen "+screenID+"; it cannot be removed now. Try again after they save or discard the edit")
-	}
 	if slices.Contains(h.store.Locked(agentID), screenID) {
 		return reject(http.StatusConflict, "the person locked the screen "+screenID+" against removal. Trying again does not help; only they can unlock it in the app")
+	}
+	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
+		return reject(http.StatusConflict, "the person is editing the screen "+screenID+"; it cannot be removed now. Try again after they save or discard the edit")
 	}
 	return h.removeScreen(ownerID, agentID, screenID)
 }
