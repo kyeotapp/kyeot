@@ -53,6 +53,18 @@ func TestRunBodyDropsHeader(t *testing.T) {
 	if got := runBody(silent); got != "" {
 		t.Fatalf("silent run should be dropped: %q", got)
 	}
+	if got := runBody("# Cron Job: x\n\n**Mode:** monitor\n**Status:** no_change (agent run suppressed)\n"); got != "" {
+		t.Fatalf("no_change run should be dropped: %q", got)
+	}
+	if got := runBody("# Cron Job: x\n\n**Job ID:** j\n**Run Time:** 2026-12-22 09:00:00\n\nScript gate returned `wakeAgent=false` — agent skipped.\n"); got != "" {
+		t.Fatalf("a wake gate skip should be dropped: %q", got)
+	}
+	if got := runBody("# Cron Job: x\n\n**Mode:** no_agent\n\n---"); got != "" {
+		t.Fatalf("a --- at the very end leaves no body: %q", got)
+	}
+	if got := runBody("# Cron Job: x\n\n---\n\n**Status:** no_change is a word the job printed"); got != "**Status:** no_change is a word the job printed" {
+		t.Fatalf("status words in the body are not the header's: %q", got)
+	}
 }
 
 // fakeHome builds a Hermes folder with jobs.json, two result files (one recent, one old) and state.db.

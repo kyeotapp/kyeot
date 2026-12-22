@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -85,16 +86,24 @@ func readHead(path string, n int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, n))
 }
 
-// runBody strips the "# Cron Job: …" header up to the first --- line.
+var (
+	headerRule  = regexp.MustCompile(`(?m)^---[ \t]*\r?$`)
+	quietStatus = regexp.MustCompile(`(?m)^\*\*Status:\*\* (silent|no_change)\b`) // Hermes delivers neither (cron/scheduler.py SILENT_MARKER)
+)
+
+const wakeGateSkipped = "Script gate returned `wakeAgent=false`" // a silent run with no Status line (cron/scheduler.py)
+
+// runBody strips the "# Cron Job: …" header up to the first --- line. "" when Hermes kept the run silent.
 func runBody(md string) string {
 	if !strings.HasPrefix(md, "# Cron Job") {
 		return strings.TrimSpace(md)
 	}
-	if strings.Contains(md, "**Status:** silent") {
-		return "" // a run that ended without output
+	head, body := md, md
+	if loc := headerRule.FindStringIndex(md); loc != nil {
+		head, body = md[:loc[0]], md[loc[1]:]
 	}
-	if _, body, ok := strings.Cut(md, "\n---\n"); ok {
-		return strings.TrimSpace(body)
+	if quietStatus.MatchString(head) || strings.Contains(head, wakeGateSkipped) {
+		return ""
 	}
-	return strings.TrimSpace(md)
+	return strings.TrimSpace(body)
 }
