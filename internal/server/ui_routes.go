@@ -7,13 +7,12 @@ import (
 	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/store"
-	"github.com/kyeotapp/kyeot/internal/uicatalog"
 )
 
 func (s *Server) uiRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /ui/catalog", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(uicatalog.Raw)
+		w.Write(servedCatalog)
 	})
 
 	m.HandleFunc("GET /api/agents/{id}/ui", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {

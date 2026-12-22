@@ -65,6 +65,7 @@ type AgentMessage struct {
 	Place string `json:"place,omitempty"`
 	// ui.put with place tab — a tab id to move off the tabs when they are full
 	Replace string `json:"replace,omitempty"`
+	Lang    string `json:"lang,omitempty"` // ui.template: en saves the English template
 	// ui.part.put — composed part blueprint
 	Part json.RawMessage `json:"part,omitempty"`
 	// ui.layout — order of screen ids shown in the tab bar
@@ -361,6 +362,7 @@ var required = map[string][]string{
 	"ui.part.remove":  {"id"},
 	"ui.versions":     {"id"},
 	"ui.revert":       {"id"},
+	"ui.template":     {"id"},
 	"data.put":        {"name"},
 	"data.remove":     {"name"},
 }
@@ -468,6 +470,11 @@ func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 		}
 		if p, has := fields["place"]; has && !slices.Contains(Places, p) {
 			return msg, nil, "ui.put \"place\" must be one of " + placeList
+		}
+	}
+	if msg.Type == "ui.template" {
+		if p, has := fields["place"]; has && !slices.Contains(Places, p) {
+			return msg, nil, "ui.template \"place\" must be one of " + placeList
 		}
 	}
 	if msg.Type == "ui.part.put" {

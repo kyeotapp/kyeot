@@ -46,6 +46,7 @@ var Features = []string{
 	"lists.groupOrder",     // PUT /api/lists/{tasks|rooms}/groups/{gid}/items {ids}: put items in that group in that order, groupPos in items
 	"owner.handover",       // GET /api/owner/leave, POST /api/owner/handover {heirId, confirm}, handoverFrom and host in /api/me, POST /api/me/handover-seen
 	"ui.parts",             // composed parts: ui.part.put and remove, use in a screen (the server expands it, the app gets only base parts), /api/agents/{id}/ui/parts
+	"ui.templatePlace",     // GET /ui/catalog templates [{id, title, about, bundle, sensor}]; agent ui.template {id, place, replace} adds a template as the app does (linked screens hidden, a copy id when the id is taken)
 	"ui.tabReplace",        // ui.put replace (with place tab): a full tab bar swaps that tab off the tabs (not deleted); an agent ui.layout that drops a current tab is refused
 	"ui.order",             // PUT /api/agents/{id}/ui/order {order}, order in the ui response (screen order outside tabs, deleted screens drop out)
 	"ui.pin",               // PUT /api/agents/{id}/ui/pinned {pinned}, pinned in the ui response (any existing screen id, kept while it sits in the tabs or hidden; the app draws only the off-tab ones first, in pin order; order is kept, deleted screens drop out)

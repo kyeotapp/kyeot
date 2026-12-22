@@ -130,7 +130,7 @@ func TestManyAgentsStayIsolated(t *testing.T) {
 	for _, o := range owners {
 		for _, a := range o.agents {
 			for _, req := range []string{"s", "d"} {
-				if m := waitAck(t, a, req); m.Reason != "" {
+				if m := waitAck(t, a, req); m.OK == nil || !*m.OK { // an accepted put may carry a warning in reason
 					t.Errorf("agent %s %s rejected: %s", a.id, req, m.Reason)
 				}
 			}

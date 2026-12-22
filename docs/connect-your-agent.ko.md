@@ -78,6 +78,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `ui.list` | 없음 | 지금 화면과 탭, 데이터 묶음, 조립 부품을 읽을 때. 답은 `ui.state` |
 | `ui.versions` | `id` | 화면의 저장된 판을 볼 때(최근 20개). 답은 `ui.ack` 이고 `ui` 가 `{versions: [{version, createdAt, current, summary}]}`, 최신부터. `summary` 는 한 줄(제목, 블록 수, 블록 종류) |
 | `ui.revert` | `id`, `to` 숫자 | 앞선 판으로 되돌릴 때. 덱이 그 판 설계도를 새 판으로 다시 올린다. 결과는 `ui.ack`, 새 판 번호는 `reason` 에 |
+| `ui.template` | `id`, (`place`, `replace`) | 카탈로그 `templates` 의 견본(예: `computer`)을 놓을 때. 덱이 앱의 견본 목록과 같은 꼴로 저장한다: 딸린 화면은 숨김으로, 본 화면은 그 id 에 다른 화면이 있으면 `computer-2` 같은 사본 id 로. `place` 기본은 `tab`, `replace` 는 `ui.put` 과 같다. 곁 센서가 채우지 못하는 곳에서는 센서 견본을 거절한다. 결과는 화면 id 를 담은 `ui.ack` |
 | `ui.part.put` | `part` 객체 | 조립 부품(기본 부품 여러 개를 묶은 틀)을 올리거나 고칠 때. 화면은 `{"type": "use", "part": id, "with": {...}}` 로 부른다. 결과는 `ui.ack`, `id` 는 부품 id. 고치면 쓰는 화면이 다 바뀐다 |
 | `ui.part.remove` | `id` | 조립 부품을 지울 때. 쓰는 화면이 있으면 거절하고 `reason` 에 화면 id 를 적는다 |
 | `data.put` | `name`, `data` 객체 | 데이터 묶음을 통째로 올리거나 바꿀 때. 결과는 `ui.ack` |
@@ -125,7 +126,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `routine.remove` | `routine` | 사용자가 루틴을 지웠을 때 |
 | `routine.trigger` | `routine` | 사용자가 화면의 갱신 버튼으로 루틴을 지금 한 번 돌리라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `routines.run` 을 넣은 에이전트에게만 온다. 돌린 결과는 평소처럼 `routine.run` 으로 보낸다 |
 | `data.refresh` | `name` | 사용자가 화면의 갱신 버튼으로 그 묶음을 지금 다시 구하라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `data.refresh` 를 넣은 에이전트에게만 온다. 곁 브리지의 센서가 쓴다. 다시 구한 묶음은 `data.put` 으로 보낸다 |
-| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했다는 알림이다(탭이 차서 탭 밖에 둠). `req` 는 요청에 붙인 값 그대로 |
+| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했다는 알림이다(탭이 차서 탭 밖에 둠). `req` 는 요청에 붙인 값 그대로 |
 | `ui.state` | `ui` 객체 `{screens, tabs, data, parts}` | `ui.list` 의 답. `screens` 와 `parts` 는 올린 원문 그대로(`use` 포함) |
 | `error` | `reason` | 형식이 틀렸거나 남의 대화, 없는 방을 가리켰을 때 |
 
@@ -302,6 +303,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `POST /ui/layout` | 본문 `{"tabs"}` 가 `ui.layout` | 같은 모양 |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 그 에이전트에게 없는 화면이면 404 |
 | `POST /ui/screens/<id>/revert` | 본문 `{"version"}` 이 `ui.revert` 의 `to` | `{"ok", "id", "reason"}` |
+| `POST /ui/template` | 본문 `{"id"}` 가 `ui.template` 의 `id`, `?place=`·`&replace=` 는 `/ui/put` 과 같다 | `{"ok", "id", "reason"}` |
 | `POST /ui/part/put` | 본문 조립 부품이 `ui.part.put` 의 `part` | 같은 모양 |
 | `POST /ui/part/remove` | 본문 `{"id"}` 가 `ui.part.remove` | 같은 모양 |
 | `POST /data/put` | 본문 `{"name", "data"}` 가 `data.put` | 같은 모양 |

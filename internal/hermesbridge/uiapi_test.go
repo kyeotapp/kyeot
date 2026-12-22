@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -130,6 +131,23 @@ func TestBridgeUIPutReachesOwner(t *testing.T) {
 		t.Fatalf("replace reaches the deck: %d %+v", s, res)
 	}
 
+	res = uiReply{}
+	if s := call(t, "POST", ui+"/ui/template?place=off", `{"id":"today"}`, &res); s != http.StatusOK || !res.OK || res.ID != "today" {
+		t.Fatalf("template: %d %+v", s, res)
+	}
+	call(t, "GET", ui+"/ui", "", &now)
+	if !now.has("today") || slices.Contains(now.Tabs, "today") {
+		t.Fatalf("the template is placed off the tabs: %+v", now)
+	}
+	res = uiReply{}
+	if s := call(t, "POST", ui+"/ui/template", `{}`, &res); s != http.StatusBadRequest || !strings.Contains(res.Reason, "templates") {
+		t.Fatalf("a template call needs an id: %d %+v", s, res)
+	}
+	if cat["templates"] == nil {
+		t.Fatalf("the catalog through the bridge lists templates: %v", cat["templates"])
+	}
+
+	res = uiReply{}
 	if s := call(t, "POST", ui+"/ui/remove", `{"id":"revenue"}`, &res); s != http.StatusOK || !res.OK || res.ID != "revenue" {
 		t.Fatalf("remove: %d %+v", s, res)
 	}
