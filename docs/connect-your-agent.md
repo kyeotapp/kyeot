@@ -78,6 +78,7 @@ Fields with no type noted are strings. Fields in parentheses are optional. `task
 | `ui.list` | none | When reading the current screens, tabs, data bundles, and composite parts. The answer is `ui.state` |
 | `ui.versions` | `id` | When listing a screen's saved versions (latest 20). The answer is `ui.ack` whose `ui` is `{versions: [{version, createdAt, current, summary}]}`, newest first. `summary` is one line (title, block count, block types) |
 | `ui.revert` | `id`, `to` number | When going back to an earlier version. The deck uploads that version's spec again as a new version. Result is `ui.ack`, with the new version number in `reason` |
+| `ui.template` | `id`, (`place`, `replace`) | When adding a ready-made template from the catalog's `templates` (for example `computer`). The deck saves it the way the app's template list does: linked screens hidden, the main screen under a copy id such as `computer-2` when its id holds another screen. `place` defaults to `tab`; `replace` works as in `ui.put`. A sensor template is refused where Kyeot's sensors do not fill it. Result is `ui.ack` with the screen id |
 | `ui.part.put` | `part` object | When uploading or updating a composite part (a template that groups several basic components). A screen calls it with `{"type": "use", "part": id, "with": {...}}`. Result is `ui.ack`, with `id` as the part ID. Updating it changes every screen that uses it |
 | `ui.part.remove` | `id` | When deleting a composite part. Rejected if a screen uses it, with the screen ID in `reason` |
 | `data.put` | `name`, `data` object | When uploading or replacing a whole data bundle. Result is `ui.ack` |
@@ -125,7 +126,7 @@ If the report has `routines`, the deck server marks the agent with the `routines
 | `routine.remove` | `routine` | When the user deletes a routine |
 | `routine.trigger` | `routine` | When the user asks, via a screen's refresh button, to run a routine once now. **Optional feature** — sent only to agents that put `routines.run` in `hello` `features`. Send the result as usual with `routine.run` |
 | `data.refresh` | `name` | When the user asks, via a screen's refresh button, to fetch that bundle again now. **Optional feature** — sent only to agents that put `data.refresh` in `hello` `features`. Used by the kyeot bridge's sensors. Send the refreshed bundle with `data.put` |
-| `ui.ack` | `id`, `ok` boolean, (`reason`, `req`) | Result of `ui.put`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`. For `data.*`, `id` is the bundle name. On rejection, `reason` says what to fix. If `ok` and `reason` is present, the request was accepted but handled differently (placed off the tab bar because it was full). `req` is the value attached to the request, unchanged |
+| `ui.ack` | `id`, `ok` boolean, (`reason`, `req`) | Result of `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`. For `data.*`, `id` is the bundle name. On rejection, `reason` says what to fix. If `ok` and `reason` is present, the request was accepted but handled differently (placed off the tab bar because it was full). `req` is the value attached to the request, unchanged |
 | `ui.state` | `ui` object `{screens, tabs, data, parts}` | Answer to `ui.list`. `screens` and `parts` are the uploaded originals as is (including `use`) |
 | `error` | `reason` | When a message is malformed, or points to someone else's conversation or a nonexistent room |
 
@@ -302,6 +303,7 @@ A bridge can also open screen features to an agent that cannot speak the deck pr
 | `POST /ui/layout` | Body `{"tabs"}` becomes `ui.layout` | Same shape |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 404 if the agent has no such screen |
 | `POST /ui/screens/<id>/revert` | Body `{"version"}` becomes `to` of `ui.revert` | `{"ok", "id", "reason"}` |
+| `POST /ui/template` | Body `{"id"}` becomes `id` of `ui.template`; `?place=` and `&replace=` as in `/ui/put` | `{"ok", "id", "reason"}` |
 | `POST /ui/part/put` | Body composite part becomes `part` of `ui.part.put` | Same shape |
 | `POST /ui/part/remove` | Body `{"id"}` becomes `ui.part.remove` | Same shape |
 | `POST /data/put` | Body `{"name", "data"}` becomes `data.put` | Same shape |

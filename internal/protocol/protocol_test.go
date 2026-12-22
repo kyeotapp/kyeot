@@ -53,6 +53,8 @@ func TestCheckAgentMessageNamesTheField(t *testing.T) {
 		`{"type":"message","task":"t1","text":"hi","scopes":[1]}`:                   `"scopes" must be object, not array`,
 		`{"type":"approval","task":"t1","id":"a1","question":"q","options":{}}`:     `"options" must be array, not object`,
 		`{"type":"ui.put","name":"s","screen":{},"place":"bar"}`:                    `"place" must be one of tab, off, hidden`,
+		`{"type":"ui.template","id":"computer","place":"bar"}`:                      `ui.template "place" must be one of tab, off, hidden`,
+		`{"type":"ui.template"}`:                                                    `"id"`,
 	} {
 		_, _, problem := CheckAgentMessage([]byte(raw))
 		if !strings.Contains(problem, want) {

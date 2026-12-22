@@ -31,7 +31,7 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | Screen storage, tab layout, `ui.*` handling, `/ui/catalog` and `/api/agents/{id}/ui*` | `internal/server/ui.go`, routes in `ui_routes.go`. Ownership check lives only in `ownedUI` |
 | Data bundle checks (name, blocking `deck`, size, count) | `putData` in `internal/server/ui.go`. Limits are catalog `limits.maxDataBytes`, `maxDataBundles` |
 | Bundle shape warnings | `DataWarnings` in `internal/uicatalog/data.go` |
-| Template bundle shape tables (`docs/agent-ui.md`, `SKILL.md`) and `internal/uicatalog/testdata/template_contracts.json` | Generated. Do not edit by hand |
+| Template bundle shape tables (`docs/agent-ui.md`, `SKILL.md`), `internal/uicatalog/testdata/template_contracts.json`, and `internal/uicatalog/templates.json` (the templates an agent places with `ui.template`, saved as the app's template list saves them) | Generated. Do not edit by hand |
 | App JS update routes (`/updates/manifest`, `/updates/files/*`) | `internal/server/updates.go` |
 | Routine run history (runs with nothing to post) | `quiet` on `routine.run` → `routineRun` in `internal/server/hub_routines.go`. Hermes side: `internal/hermesbridge/routines.go` |
 | Quotes, edits, reactions, attachments on people's room messages | `internal/server/room_talk.go`, storage in `internal/store/room_messages.go` |

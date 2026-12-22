@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description, output and cost rules."
-version: 1.2.46
+version: 1.2.47
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -44,9 +44,10 @@ DECK=http://127.0.0.1:7701
 
 | Path | What it does |
 |---|---|
-| `GET $DECK/ui/catalog` | Components, properties, limits |
+| `GET $DECK/ui/catalog` | Components, properties, limits, and `templates` (ready-made screens: `id`, `title`, `about`, `bundle` you fill, `sensor` Kyeot fills) |
 | `GET $DECK/ui` | Current screens, tab layout, bundles `{ "screens": [{ "id", "version", "spec" }], "tabs": [...], "data": { "name": { "value", "updatedAt" } }, "parts": [...] }`. The other keys are what the user set in the app; read them, do not try to set them: `hidden` (screens hidden everywhere), `locked` (screens the user locked against deletion; do not remove them), `order` (order of screens outside the tabs), `pinned` (screens outside the tabs drawn first), `pickHidden` (`pick` choices the user hid) |
 | `POST $DECK/ui/put` | Body is the spec. If the same id exists, it becomes a new version. `?place=tab\|off\|hidden` picks the place; with `place=tab`, `&replace=<tab id>` swaps that tab out when the tab bar is full |
+| `POST $DECK/ui/template` | Body `{ "id": "computer" }`, a template id from the catalog. Adds it the way the app's template list does. `?place=tab` (default) `\|off\|hidden` and `&replace=<tab id>` work as in `ui/put`. The reply `id` is the screen id (a copy such as `computer-2` when that id already holds another screen) |
 | `POST $DECK/ui/remove` | Body `{ "id": "..." }` |
 | `POST $DECK/ui/layout` | Body `{ "tabs": ["id", ...] }`, the tab bar order. It must keep every current tab; a list that drops one is rejected |
 | `GET $DECK/ui/screens/<id>/versions` | Saved versions of one screen, newest first: `{ "versions": [{ "version", "createdAt", "current", "summary" }] }` |
@@ -71,8 +72,9 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    ```bash
    curl -s $DECK/ui
    ```
-3. Ask the user what they want to see: one big number, bars by date, or a comparison by source. Also decide where the numbers come from. Skip asking if they already said.
-4. Write the spec. Put changing numbers as `{ "$data": "bundle.path" }` placeholders. For values the deck already knows (see "Deck values"), point to a `deck.` path. Writing the spec to a file avoids quoting mistakes.
+3. If a catalog `templates` entry already covers the request (for example `computer` for disk, CPU, and memory), place it yourself instead of building one or sending the user to settings: `curl -s -X POST "$DECK/ui/template?place=tab" -H 'Content-Type: application/json' -d '{"id":"computer"}'`. Step 7 applies to a full tab bar. A template with `bundle` then needs that bundle: see "Bundle shapes for template tabs". A template with `sensor` fills itself; if it is rejected, tell the user the `reason`. Otherwise go on.
+   Ask the user what they want to see: one big number, bars by date, or a comparison by source. Also decide where the numbers come from. Skip asking if they already said.
+4. Write the spec. Put changing numbers in a bundle and point to them as `{ "$data": "bundle.path" }`; a number written into the spec never changes. For values the deck already knows (see "Deck values"), point to a `deck.` path. Give every screen that reads a bundle one way to refresh it: a `refresh` block (`routine` if a routine uploads the bundle, else `say`; see "Refresh button"). If the `reason` of an accepted `ui/put` says values are fixed in the spec or a bundle has no refresh, fix that unless the user asked for a fixed snapshot. Writing the spec to a file avoids quoting mistakes.
 5. Compute the numbers, upload the bundle first, then the spec. In the other order, the screen briefly shows "—".
    If the command that computes the numbers may take long (scanning logs, many lookups), do not rely on the default 60-second `terminal` limit: raise `timeout` from the start (up to 600) or run it with `background=true`. Run Python and shell commands with `terminal`, not `browser_exec`.
    ```bash
@@ -177,7 +179,7 @@ The `reading` template starts with auto picks off, so its example has empty `pic
 
 ## Example: My Computer tab
 
-Kyeot measures the My Computer tab (network, disk, CPU, memory, battery) itself (sensor template). Agents do not build it. Kyeot's sensors upload the `netwatch`, `disk`, and `system` bundles, so do not `data.put` under those names, and do not create monitoring scripts or routines for them.
+Kyeot measures the My Computer tab (network, disk, CPU, memory, battery) itself (sensor template). Agents do not build it; place it with `ui/template` and id `computer` (step 3 of "Steps"). Kyeot's sensors upload the `netwatch`, `disk`, and `system` bundles, so do not `data.put` under those names, and do not create monitoring scripts or routines for them.
 
 ## Component options
 
@@ -301,7 +303,7 @@ To change one date, read the current bundle, change only that date's keys, and s
 
 ## Refresh button
 
-A button that reloads numbers inside a screen is `refresh`, not `button`. A `button` opens a conversation draft, but `refresh` stays on the screen, switches to a "refreshing…" state, and finishes when the `data` bundle is uploaded again.
+A button that reloads numbers inside a screen is `refresh`, not `button`, even when it is labeled "Refresh" (갱신, 새로고침). A `button` opens a conversation draft, but `refresh` stays on the screen, switches to a "refreshing…" state, and finishes when the `data` bundle is uploaded again.
 
 | Who computes the screen's numbers | Fields to use |
 |---|---|

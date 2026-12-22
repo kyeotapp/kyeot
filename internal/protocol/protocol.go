@@ -361,6 +361,7 @@ var required = map[string][]string{
 	"ui.part.remove":  {"id"},
 	"ui.versions":     {"id"},
 	"ui.revert":       {"id"},
+	"ui.template":     {"id"},
 	"data.put":        {"name"},
 	"data.remove":     {"name"},
 }
@@ -468,6 +469,11 @@ func CheckAgentMessage(raw []byte) (AgentMessage, json.RawMessage, string) {
 		}
 		if p, has := fields["place"]; has && !slices.Contains(Places, p) {
 			return msg, nil, "ui.put \"place\" must be one of " + placeList
+		}
+	}
+	if msg.Type == "ui.template" {
+		if p, has := fields["place"]; has && !slices.Contains(Places, p) {
+			return msg, nil, "ui.template \"place\" must be one of " + placeList
 		}
 	}
 	if msg.Type == "ui.part.put" {

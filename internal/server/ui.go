@@ -695,6 +695,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To, true, msg.Task)
 	case "ui.put":
 		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place, msg.Replace)
+		if err == nil {
+			note = joinNotes(append([]string{note}, h.refreshNotes(a.ID, msg.Screen)...))
+		}
+	case "ui.template":
+		id, note, err = h.agentPlaceTemplate(a.OwnerID, a.ID, msg.Task, msg.ID, msg.Place, msg.Replace)
 	case "ui.remove":
 		id, err = msg.ID, h.agentRemoveScreen(a.OwnerID, a.ID, msg.Task, msg.ID)
 	case "ui.layout":

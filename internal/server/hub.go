@@ -333,8 +333,8 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		return h.routineRun(a, msg)
 	case "room.create", "room.rename":
 		return h.agentRoom(a, msg)
-	case "ui.put", "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.revert", "ui.part.put", "ui.part.remove", "data.put", "data.remove":
-		if msg.Type == "ui.put" || msg.Type == "ui.part.put" || msg.Type == "data.put" {
+	case "ui.put", "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.revert", "ui.part.put", "ui.part.remove", "ui.template", "data.put", "data.remove":
+		if msg.Type == "ui.put" || msg.Type == "ui.template" || msg.Type == "ui.part.put" || msg.Type == "data.put" {
 			if err := h.learnFeatures(a, protocol.FeatureUI); err != nil {
 				return err
 			}

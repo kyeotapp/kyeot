@@ -1,0 +1,133 @@
+package uicatalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// measured are the props that hold measured values, by part type.
+var measured = map[string][]string{
+	"stat": {"value", "compare"}, "progress": {"value"}, "gauge": {"value"}, "compare": {"aValue", "bValue"},
+	"spark": {"value", "values"}, "stats": {"items"}, "bars": {"items"}, "hbars": {"items"}, "donut": {"items"},
+	"scatter": {"items"}, "funnel": {"items"}, "treemap": {"items"}, "rank": {"items"}, "keyvalue": {"items"},
+	"line": {"series"}, "area": {"series"}, "stackbars": {"series"}, "groupbars": {"series"},
+	"table": {"rows"}, "heatmap": {"rows"},
+}
+
+var refreshWords = regexp.MustCompile(`(?i)새로\s*고침|갱신|다시\s*(받|불러|확인|가져)|refresh|reload|update now`)
+
+// RefreshWarnings reports a screen whose numbers will not change: values written into the spec, bundles read with no refresh,
+// and a refresh-like button that opens a chat. live names bundles that refresh on their own (sensors). Warnings only, never a rejection.
+func RefreshWarnings(raw []byte, live func(bundle string) bool) []string {
+	var s struct {
+		Blocks []map[string]json.RawMessage `json:"blocks"`
+	}
+	if json.Unmarshal(raw, &s) != nil {
+		return nil
+	}
+	hasRefresh := hasType(raw, "refresh")
+	var fixed []string
+	var out []string
+	for i, b := range s.Blocks {
+		var typ string
+		json.Unmarshal(b["type"], &typ)
+		for _, p := range measured[typ] {
+			if v, ok := b[p]; ok && literalValue(v) {
+				fixed = append(fixed, fmt.Sprintf("%d(%s.%s)", i, typ, p))
+				break
+			}
+		}
+		if typ == "button" && !hasRefresh {
+			var x struct {
+				Label string `json:"label"`
+				Say   string `json:"say"`
+			}
+			json.Unmarshal(mustJSON(b), &x)
+			if x.Say != "" && refreshWords.MatchString(x.Label) {
+				out = append(out, fmt.Sprintf("blocks[%d]: button %q 는 대화 입력창으로 넘어간다. 화면에 남아 숫자를 다시 받으려면 type refresh 를 쓴다(say 나 routine)", i, x.Label))
+			}
+		}
+	}
+	if len(fixed) > 0 {
+		out = append([]string{"blocks[" + strings.Join(fixed, ", ") + "]: 값이 설계도에 박혀 있어 화면을 다시 올리기 전에는 바뀌지 않는다. 바뀌는 숫자면 data.put 묶음에 넣고 {\"$data\": \"묶음.경로\"} 로 가리킨다. 일부러 고정한 기록이면 그대로 둔다"}, out...)
+	}
+	if !hasRefresh {
+		var stale []string
+		for name := range BundlesRead(raw) {
+			if !live(name) {
+				stale = append(stale, name)
+			}
+		}
+		if len(stale) > 0 {
+			slices.Sort(stale)
+			out = append(out, "묶음 "+strings.Join(stale, ", ")+" 을 읽지만 갱신 수단이 없다. type refresh 를 하나 둔다(루틴이 묶음을 다시 올리면 routine 에 그 id, 아니면 say 에 다시 구해 올릴 말)")
+		}
+	}
+	return out
+}
+
+// literalValue: a value written into the spec rather than read from a bundle. {"$data": …} has no value key, so it never counts.
+func literalValue(v json.RawMessage) bool {
+	var x any
+	if json.Unmarshal(v, &x) != nil {
+		return false
+	}
+	return hasLiteral(x, false)
+}
+
+func hasLiteral(x any, inValue bool) bool {
+	switch t := x.(type) {
+	case float64:
+		return true
+	case string:
+		return inValue && t != ""
+	case []any:
+		for _, y := range t {
+			if hasLiteral(y, inValue) {
+				return true
+			}
+		}
+	case map[string]any:
+		for k, y := range t {
+			if (k == "value" || k == "values") && hasLiteral(y, true) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasType(raw []byte, typ string) bool {
+	var v any
+	json.Unmarshal(raw, &v)
+	var walk func(any) bool
+	walk = func(x any) bool {
+		switch t := x.(type) {
+		case map[string]any:
+			if t["type"] == typ {
+				return true
+			}
+			for _, y := range t {
+				if walk(y) {
+					return true
+				}
+			}
+		case []any:
+			for _, y := range t {
+				if walk(y) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(v)
+}
+
+func mustJSON(m map[string]json.RawMessage) []byte {
+	b, _ := json.Marshal(m)
+	return b
+}

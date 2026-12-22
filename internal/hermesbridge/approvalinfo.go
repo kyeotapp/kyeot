@@ -38,6 +38,7 @@ var kindKo = map[string]string{
 var deckCalls = []struct{ path, text string }{
 	{"/ui/put", "곁 앱 화면을 만들거나 고쳐요"},
 	{"/ui/remove", "곁 앱 화면을 지워요"},
+	{"/ui/template", "곁 앱에 견본 화면을 놓아요"},
 	{"/ui/layout", "곁 앱 탭 순서를 바꿔요"},
 	{"/data/put", "곁 앱 화면 데이터를 바꿔요"},
 	{"/data/remove", "곁 앱 화면 데이터를 지워요"},

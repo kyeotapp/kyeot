@@ -1,0 +1,1492 @@
+[
+ {
+  "id": "rooms",
+  "title": "방",
+  "about": "내 방 목록",
+  "spec": {
+   "version": 1,
+   "id": "rooms",
+   "title": "방",
+   "icon": "number",
+   "blocks": [
+    {
+     "type": "rooms"
+    }
+   ]
+  }
+ },
+ {
+  "id": "routines",
+  "title": "루틴",
+  "about": "이 에이전트의 루틴",
+  "spec": {
+   "version": 1,
+   "id": "routines",
+   "title": "루틴",
+   "icon": "repeat",
+   "blocks": [
+    {
+     "type": "routines"
+    }
+   ]
+  }
+ },
+ {
+  "id": "costs",
+  "title": "비용",
+  "about": "에이전트 비용",
+  "spec": {
+   "version": 1,
+   "id": "costs",
+   "title": "비용",
+   "icon": "chart.bar",
+   "blocks": [
+    {
+     "type": "costs"
+    }
+   ]
+  }
+ },
+ {
+  "id": "today",
+  "title": "오늘 한눈에",
+  "about": "확인 요청, 다음 루틴, 최근 7일 비용",
+  "spec": {
+   "version": 1,
+   "id": "today",
+   "title": "오늘 한눈에",
+   "icon": "sun.max",
+   "blocks": [
+    {
+     "type": "stats",
+     "style": "tiles",
+     "items": [
+      {
+       "label": "확인 요청",
+       "value": {
+        "$data": "deck.approvals.count"
+       }
+      },
+      {
+       "label": "오늘 대화",
+       "value": {
+        "$data": "deck.tasks.today"
+       }
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "다음 루틴",
+     "items": {
+      "$data": "deck.routines.upcoming"
+     },
+     "link": {
+      "to": "routines"
+     },
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "bars",
+     "title": "최근 7일 비용",
+     "unit": "USD",
+     "items": {
+      "$data": "deck.costs.daily"
+     },
+     "link": {
+      "to": "costs",
+      "period": "week"
+     },
+     "hideWhenEmpty": true,
+     "showHead": false
+    },
+    {
+     "type": "button",
+     "label": "보고 싶은 것 더하기",
+     "kind": "tonal",
+     "size": "small",
+     "chat": true,
+     "say": "오늘 한눈에 탭에 더 보고 싶은 게 있어."
+    }
+   ]
+  }
+ },
+ {
+  "id": "computer",
+  "title": "내 컴퓨터",
+  "about": "네트워크, 디스크, CPU와 메모리",
+  "sensor": [
+   "sensor.network",
+   "sensor.disk",
+   "sensor.system"
+  ],
+  "bundles": [
+   "netwatch",
+   "disk",
+   "system"
+  ],
+  "spec": {
+   "version": 1,
+   "id": "computer",
+   "title": "내 컴퓨터",
+   "icon": "internaldrive",
+   "blocks": [
+    {
+     "type": "refresh",
+     "bundles": [
+      "netwatch",
+      "disk",
+      "system"
+     ],
+     "style": "icon"
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "items": [
+      {
+       "label": "공유기",
+       "value": {
+        "$data": "netwatch.now.gw_ms"
+       },
+       "unit": "ms",
+       "color": "blue",
+       "decimals": 1
+      },
+      {
+       "label": "외부",
+       "value": {
+        "$data": "netwatch.now.wan_ms"
+       },
+       "unit": "ms",
+       "color": "purple",
+       "decimals": 1
+      },
+      {
+       "label": "남은 용량",
+       "value": {
+        "$data": "disk.free_gb"
+       },
+       "unit": "GB",
+       "decimals": 0
+      }
+     ]
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "items": [
+      {
+       "label": "CPU",
+       "value": {
+        "$data": "system.cpu_pct"
+       },
+       "unit": "%",
+       "decimals": 0
+      },
+      {
+       "label": "메모리",
+       "value": {
+        "$data": "system.mem_used_gb"
+       },
+       "unit": "GB",
+       "decimals": 1
+      },
+      {
+       "label": "배터리",
+       "value": {
+        "$data": "system.battery_pct"
+       },
+       "unit": "%",
+       "decimals": 0
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "네트워크"
+    },
+    {
+     "type": "status",
+     "showNote": true,
+     "items": {
+      "$data": "netwatch.status"
+     }
+    },
+    {
+     "type": "line",
+     "title": "응답 시간",
+     "unit": "ms",
+     "decimals": 1,
+     "showLegend": true,
+     "showDots": false,
+     "labels": {
+      "$data": "netwatch.flow.labels"
+     },
+     "series": {
+      "$data": "netwatch.flow.series"
+     },
+     "ranges": {
+      "$data": "netwatch.flow.ranges"
+     },
+     "range": "20m"
+    },
+    {
+     "type": "timeline",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "netwatch.incidents"
+     }
+    },
+    {
+     "type": "heading",
+     "text": "디스크"
+    },
+    {
+     "type": "keyvalue",
+     "decimals": 1,
+     "items": [
+      {
+       "label": "쓴 용량 / 전체",
+       "value": {
+        "$data": "disk.usage"
+       }
+      },
+      {
+       "label": "사용률(%)",
+       "value": {
+        "$data": "disk.used_pct"
+       }
+      },
+      {
+       "label": "상태",
+       "value": {
+        "$data": "disk.status"
+       }
+      },
+      {
+       "label": "잰 시각",
+       "value": {
+        "$data": "disk.checked"
+       }
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "text": "시스템"
+    },
+    {
+     "type": "status",
+     "showNote": true,
+     "items": {
+      "$data": "system.status"
+     }
+    },
+    {
+     "type": "keyvalue",
+     "decimals": 1,
+     "items": [
+      {
+       "label": "스왑(GB)",
+       "value": {
+        "$data": "system.swap_gb"
+       }
+      },
+      {
+       "label": "잰 시각",
+       "value": {
+        "$data": "system.checked"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "revenue",
+  "title": "수익",
+  "about": "기간별 수익, 어디서 벌었나",
+  "bundle": "revenue",
+  "spec": {
+   "version": 1,
+   "id": "revenue",
+   "title": "수익",
+   "icon": "chart.line.uptrend.xyaxis",
+   "blocks": [
+    {
+     "type": "bars",
+     "unit": "원",
+     "items": {
+      "$data": "revenue.ranges.0.items"
+     },
+     "ranges": {
+      "$data": "revenue.ranges"
+     },
+     "range": "month"
+    },
+    {
+     "type": "hbars",
+     "title": "어디서 벌었나",
+     "unit": "원",
+     "items": {
+      "$data": "revenue.bySource"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "수익 탭에 내 수익 데이터를 채워 줘. 어디서 가져올지 먼저 물어봐 줘. ranges 는 하루(최근 7일), 주(최근 7주), 달(최근 7달) 셋이고 금액은 원으로. 묶음 이름은 `revenue`, 모양은 다음과 같아: {\"ranges\":[{\"key\":\"day\",\"label\":\"하루\",\"items\":[{\"label\":\"11/25\",\"value\":42000},{\"label\":\"11/26\",\"value\":61000}],\"head\":{\"label\":\"어제 수익\",\"value\":81000,\"unit\":\"원\",\"change\":\"+26,000 47%\"}}],\"bySource\":[{\"label\":\"앱스토어\",\"value\":980000},{\"label\":\"광고\",\"value\":410000}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "revenue"
+    }
+   ]
+  }
+ },
+ {
+  "id": "habits",
+  "title": "습관",
+  "about": "연속 일수, 오늘 체크, 최근 14일",
+  "bundle": "habits",
+  "spec": {
+   "version": 1,
+   "id": "habits",
+   "title": "습관",
+   "icon": "checkmark.seal",
+   "blocks": [
+    {
+     "type": "stat",
+     "label": "연속 일수",
+     "value": {
+      "$data": "habits.streak"
+     },
+     "unit": "일째",
+     "better": "up"
+    },
+    {
+     "type": "heading",
+     "text": "이번 주"
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.0.label"
+     },
+     "value": {
+      "$data": "habits.goals.0.value"
+     },
+     "goal": {
+      "$data": "habits.goals.0.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.1.label"
+     },
+     "value": {
+      "$data": "habits.goals.1.value"
+     },
+     "goal": {
+      "$data": "habits.goals.1.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.2.label"
+     },
+     "value": {
+      "$data": "habits.goals.2.value"
+     },
+     "goal": {
+      "$data": "habits.goals.2.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.3.label"
+     },
+     "value": {
+      "$data": "habits.goals.3.value"
+     },
+     "goal": {
+      "$data": "habits.goals.3.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "habits.goals.4.label"
+     },
+     "value": {
+      "$data": "habits.goals.4.value"
+     },
+     "goal": {
+      "$data": "habits.goals.4.goal"
+     },
+     "unit": "일",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "list",
+     "title": "오늘 체크",
+     "items": {
+      "$data": "habits.today"
+     }
+    },
+    {
+     "type": "calendar",
+     "title": "최근 14일",
+     "days": 14,
+     "unit": "개",
+     "items": {
+      "$data": "habits.days"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "내 습관 목록과 이번 주 기록을 먼저 물어보고 습관 탭을 채워 줘. goals 에는 습관마다 이름, 이번 주에 한 날, 목표 날을 최대 5개. 묶음 이름은 `habits`, 모양은 다음과 같아: {\"streak\":12,\"goals\":[{\"label\":\"물 2L\",\"value\":5,\"goal\":7},{\"label\":\"스트레칭 10분\",\"value\":4,\"goal\":7}],\"today\":[{\"title\":\"물 2L\",\"value\":\"완료\",\"link\":{\"title\":\"물 2L\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"한 시각\",\"value\":\"21:10\"}]}]}},{\"title\":\"스트레칭 10분\",\"value\":\"완료\"}],\"days\":[{\"date\":\"2026-11-24\",\"value\":2,\"entries\":[{\"title\":\"물 2L\",\"time\":\"21:10\"},{\"title\":\"스트레칭 10분\",\"time\":\"07:30\",\"note\":\"아침에\"}]},{\"date\":\"2026-11-25\",\"value\":1,\"entries\":[{\"title\":\"책 20쪽\",\"time\":\"23:05\"}]}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "habits"
+    }
+   ]
+  }
+ },
+ {
+  "id": "todos",
+  "title": "할 일",
+  "about": "남은 할 일, 오늘 마감",
+  "bundle": "todos",
+  "spec": {
+   "version": 1,
+   "id": "todos",
+   "title": "할 일",
+   "icon": "checklist",
+   "blocks": [
+    {
+     "type": "stats",
+     "items": [
+      {
+       "label": "남은 할 일",
+       "value": {
+        "$data": "todos.open"
+       }
+      },
+      {
+       "label": "오늘 마감",
+       "value": {
+        "$data": "todos.dueToday"
+       }
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "할 일",
+     "items": {
+      "$data": "todos.items"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "할 일을 어디서 가져올지 먼저 물어보고 할 일 탭을 채워 줘. 묶음 이름은 `todos`, 모양은 다음과 같아: {\"open\":7,\"dueToday\":2,\"items\":[{\"title\":\"분기 보고서 초안\",\"subtitle\":\"오늘 18:00\",\"value\":\"마감\",\"link\":{\"title\":\"분기 보고서 초안\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"마감\",\"value\":\"오늘 18:00\"}]}]}}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "todos"
+    }
+   ]
+  }
+ },
+ {
+  "id": "workout",
+  "title": "운동",
+  "about": "이번 주 횟수와 시간, 최근 기록",
+  "bundle": "workout",
+  "spec": {
+   "version": 1,
+   "id": "workout",
+   "title": "운동",
+   "icon": "figure.run",
+   "blocks": [
+    {
+     "type": "stats",
+     "items": [
+      {
+       "label": "이번 주 횟수",
+       "value": {
+        "$data": "workout.week.count"
+       },
+       "unit": "회"
+      },
+      {
+       "label": "이번 주 시간",
+       "value": {
+        "$data": "workout.week.minutes"
+       },
+       "unit": "분"
+      }
+     ]
+    },
+    {
+     "type": "bars",
+     "title": "하루씩",
+     "unit": "분",
+     "showHead": false,
+     "items": {
+      "$data": "workout.daily"
+     }
+    },
+    {
+     "type": "list",
+     "title": "최근 기록",
+     "items": {
+      "$data": "workout.recent"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "운동 기록을 어디서 가져올지 물어보고 운동 탭을 채워 줘. 묶음 이름은 `workout`, 모양은 다음과 같아: {\"week\":{\"count\":3,\"minutes\":140},\"daily\":[{\"label\":\"11/5\",\"value\":30},{\"label\":\"11/6\",\"value\":0}],\"recent\":[{\"title\":\"달리기 5km\",\"subtitle\":\"11/9\",\"value\":\"32분\",\"link\":{\"title\":\"달리기 5km\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"시작\",\"value\":\"11/9 07:10\"}]}]}}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "workout"
+    }
+   ]
+  }
+ },
+ {
+  "id": "assets",
+  "title": "자산",
+  "about": "총자산 흐름, 자산별 금액",
+  "bundle": "assets",
+  "spec": {
+   "version": 1,
+   "id": "assets",
+   "title": "자산",
+   "icon": "banknote",
+   "blocks": [
+    {
+     "type": "area",
+     "unit": "원",
+     "floor": "auto",
+     "showLegend": false,
+     "showDots": false,
+     "labels": {
+      "$data": "assets.ranges.0.labels"
+     },
+     "series": {
+      "$data": "assets.ranges.0.series"
+     },
+     "ranges": {
+      "$data": "assets.ranges"
+     },
+     "range": "year"
+    },
+    {
+     "type": "hbars",
+     "title": "자산별",
+     "unit": "원",
+     "items": {
+      "$data": "assets.byKind"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "자산 항목을 물어보고 자산 탭을 채워 줘. 계좌 비밀번호나 인증 정보는 받지 말고 숫자만 받아. ranges 는 3달, 1년, 전체 셋이고 금액은 원으로. 묶음 이름은 `assets`, 모양은 다음과 같아: {\"ranges\":[{\"key\":\"quarter\",\"label\":\"3달\",\"labels\":[\"9/1\",\"9/15\"],\"series\":[{\"name\":\"총자산\",\"values\":[45300000,45900000],\"color\":\"accent\"}],\"head\":{\"label\":\"총자산\",\"value\":48200000,\"unit\":\"원\",\"change\":\"+2,900,000 6.4%\"}}],\"byKind\":[{\"label\":\"예금\",\"value\":21000000},{\"label\":\"주식\",\"value\":17000000}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "assets"
+    }
+   ]
+  }
+ },
+ {
+  "id": "stock-bot",
+  "title": "주식 자동 매매",
+  "about": "평가 금액, 수익률, 오늘 체결",
+  "bundle": "stock",
+  "spec": {
+   "version": 1,
+   "id": "stock-bot",
+   "title": "주식 자동 매매",
+   "icon": "chart.line.uptrend.xyaxis",
+   "blocks": [
+    {
+     "type": "area",
+     "unit": "%",
+     "decimals": 1,
+     "showLegend": true,
+     "labels": {
+      "$data": "stock.ranges.0.labels"
+     },
+     "series": {
+      "$data": "stock.ranges.0.series"
+     },
+     "ranges": {
+      "$data": "stock.ranges"
+     },
+     "range": "month"
+    },
+    {
+     "type": "status",
+     "title": "확인할 것",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "stock.alerts"
+     }
+    },
+    {
+     "type": "table",
+     "title": "전략",
+     "columns": [
+      "전략",
+      "오늘",
+      "누적"
+     ],
+     "toneBySign": true,
+     "toneColumns": [
+      "누적"
+     ],
+     "hideWhenEmpty": true,
+     "rows": {
+      "$data": "stock.strategies"
+     },
+     "rowLinks": {
+      "$data": "stock.strategyDetails"
+     }
+    },
+    {
+     "type": "hbars",
+     "title": "보유 비중",
+     "unit": "원",
+     "style": "stack",
+     "items": {
+      "$data": "stock.holdings"
+     }
+    },
+    {
+     "type": "list",
+     "title": "오늘 체결",
+     "items": {
+      "$data": "stock.fills"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "자동 매매 결과를 어디서 가져올지 물어보고 주식 자동 매매 탭을 채워 줘. 증권사 비밀번호나 인증 정보는 받지 말고 숫자만 받아. 전략 표는 전략이 2개 이상일 때만, 확인할 것은 문제 있는 전략만 넣고 아니면 빈 목록. 체결은 실패를 빼고 최근 5건, 체결될 때마다 갱신해 줘. 묶음 이름은 `stock`, 모양은 다음과 같아: {\"ranges\":[{\"key\":\"day\",\"label\":\"하루\",\"labels\":[\"09:00\",\"11:00\"],\"series\":[{\"name\":\"내 계좌\",\"values\":[8.1,8],\"color\":\"accent\"},{\"name\":\"비교 지수\",\"values\":[2.9,3],\"color\":\"neutral\"}],\"head\":{\"label\":\"평가 금액\",\"value\":12520000,\"unit\":\"원\",\"change\":\"+97,400 0.8%\"},\"stats\":[{\"label\":\"실현 손익\",\"value\":62000,\"unit\":\"원\"},{\"label\":\"평가 손익\",\"value\":122000,\"unit\":\"원\"}]}],\"alerts\":[{\"label\":\"장 시작 정리\",\"state\":\"danger\",\"note\":\"주문 실패 1건, 잔고 부족\",\"link\":{\"title\":\"장 시작 정리\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"시각\",\"value\":\"09:00:04\"}]}]}}],\"strategies\":[[\"이동평균 돌파\",\"+0.4%\",\"+12.1%\"],[\"낙폭 매수\",\"-0.2%\",\"+3.6%\"]],\"strategyDetails\":[{\"title\":\"이동평균 돌파\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"상태\",\"value\":\"실행 중\"}]}]}],\"holdings\":[{\"label\":\"가온전자\",\"value\":4258000,\"note\":\"수익률 +12.4%\",\"link\":{\"title\":\"가온전자\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"보유\",\"value\":\"60주\"}]}]}}],\"fills\":[{\"title\":\"하늘자동차 매수 5주\",\"subtitle\":\"13:41, 주당 212,000원, 20일선 돌파\",\"value\":\"1,060,000원\",\"link\":{\"title\":\"하늘자동차 매수 5주\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"체결 시각\",\"value\":\"13:41:08\"}]}]}}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "stock"
+    }
+   ]
+  }
+ },
+ {
+  "id": "crypto-bot",
+  "title": "코인 자동 매매",
+  "about": "평가 금액, 수익률, 최근 24시간 체결",
+  "bundle": "crypto",
+  "spec": {
+   "version": 1,
+   "id": "crypto-bot",
+   "title": "코인 자동 매매",
+   "icon": "dollarsign.circle",
+   "blocks": [
+    {
+     "type": "area",
+     "unit": "%",
+     "decimals": 1,
+     "showLegend": true,
+     "labels": {
+      "$data": "crypto.ranges.0.labels"
+     },
+     "series": {
+      "$data": "crypto.ranges.0.series"
+     },
+     "ranges": {
+      "$data": "crypto.ranges"
+     },
+     "range": "month"
+    },
+    {
+     "type": "status",
+     "title": "확인할 것",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "crypto.alerts"
+     }
+    },
+    {
+     "type": "list",
+     "title": "지금 시세",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "crypto.prices"
+     }
+    },
+    {
+     "type": "line",
+     "title": "Z 흐름, 최근 7일 4시간 봉",
+     "hideWhenEmpty": true,
+     "decimals": 1,
+     "showLegend": true,
+     "showDots": false,
+     "labels": {
+      "$data": "crypto.zflow.labels"
+     },
+     "series": {
+      "$data": "crypto.zflow.series"
+     },
+     "guides": {
+      "$data": "crypto.zflow.guides"
+     },
+     "marks": {
+      "$data": "crypto.zflow.marks"
+     },
+     "markLegend": {
+      "filled": "체결",
+      "hollow": "기준 넘었지만 추세 필터로 건너뜀"
+     }
+    },
+    {
+     "type": "table",
+     "title": "전략",
+     "columns": [
+      "전략",
+      "오늘",
+      "누적"
+     ],
+     "toneBySign": true,
+     "toneColumns": [
+      "누적"
+     ],
+     "hideWhenEmpty": true,
+     "rows": {
+      "$data": "crypto.strategies"
+     },
+     "rowLinks": {
+      "$data": "crypto.strategyDetails"
+     }
+    },
+    {
+     "type": "hbars",
+     "title": "보유 비중",
+     "unit": "원",
+     "style": "stack",
+     "items": {
+      "$data": "crypto.holdings"
+     }
+    },
+    {
+     "type": "list",
+     "title": "최근 24시간 체결",
+     "items": {
+      "$data": "crypto.fills"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "자동 매매 결과를 어디서 가져올지 물어보고 코인 자동 매매 탭을 채워 줘. 거래소 API 키나 비밀번호는 받지 말고 숫자만 받아. 오늘은 최근 24시간, USDT 거래소면 단위를 USDT 로. 전략 표는 전략이 2개 이상일 때만, 확인할 것은 문제 있는 전략만 넣고 아니면 빈 목록. 체결은 실패를 빼고 최근 5건, 체결될 때마다 갱신해 줘. 지금 시세와 Z 흐름은 전략이 쓰는 지표가 있을 때만. 묶음 이름은 `crypto`, 모양은 다음과 같아: {\"ranges\":[{\"key\":\"day\",\"label\":\"하루\",\"labels\":[\"15:00\",\"21:00\"],\"series\":[{\"name\":\"내 계좌\",\"values\":[14.2,13.6],\"color\":\"accent\"},{\"name\":\"비교 지수\",\"values\":[6.1,5.8],\"color\":\"neutral\"}],\"head\":{\"label\":\"평가 금액\",\"value\":8040000,\"unit\":\"원\",\"change\":\"+145,200 1.8%\"},\"stats\":[{\"label\":\"실현 손익\",\"value\":38000,\"unit\":\"원\"},{\"label\":\"평가 손익\",\"value\":91000,\"unit\":\"원\"}]}],\"alerts\":[{\"label\":\"그리드 가온\",\"state\":\"danger\",\"note\":\"가격이 그리드 범위를 벗어나 멈춤\",\"link\":{\"title\":\"그리드 가온\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"멈춘 시각\",\"value\":\"14:20\"}]}]}}],\"strategies\":[[\"그리드 가온\",\"+0.3%\",\"+9.8%\"],[\"분할 매수 누리\",\"-1.2%\",\"+21.4%\"]],\"strategyDetails\":[{\"title\":\"그리드 가온\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"상태\",\"value\":\"멈춤, 범위 벗어남\"}]}]}],\"prices\":[{\"title\":\"가온코인 41,250,000원\",\"subtitle\":\"Z -0.4, 롱 기준까지 1.4\",\"value\":\"-2.9%\",\"valueTone\":\"sign\"},{\"title\":\"누리코인 2,860,000원\",\"subtitle\":\"Z -0.9, 롱 기준까지 0.9\",\"value\":\"-4.1%\",\"valueTone\":\"sign\"}],\"zflow\":{\"labels\":[\"11/30 17:00\",\"11/30 21:00\"],\"series\":[{\"name\":\"가온코인\",\"color\":\"blue\",\"values\":[-0.55,-1.38]},{\"name\":\"누리코인\",\"color\":\"purple\",\"values\":[-0.6,-1.54]}],\"guides\":[{\"value\":1.8,\"label\":\"+1.8\"},{\"value\":-1.8,\"label\":\"-1.8\"}],\"marks\":[{\"series\":\"누리코인\",\"index\":3,\"filled\":true},{\"series\":\"가온코인\",\"index\":18,\"filled\":false}]},\"holdings\":[{\"label\":\"가온코인\",\"value\":3120000,\"note\":\"수익률 +18.2%\",\"link\":{\"title\":\"가온코인\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"보유\",\"value\":\"0.0756개\"}]}]}}],\"fills\":[{\"title\":\"가온코인 매수 0.0132개\",\"subtitle\":\"14:05, 개당 41,250,000원, 그리드 3번 칸 체결\",\"value\":\"544,500원\",\"link\":{\"title\":\"가온코인 매수 0.0132개\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"체결 시각\",\"value\":\"14:05:31\"}]}]}}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "crypto"
+    }
+   ]
+  }
+ },
+ {
+  "id": "my-apps",
+  "title": "내 앱",
+  "about": "새 설치, 배포 상태, 별점과 리뷰",
+  "bundle": "apps",
+  "spec": {
+   "version": 1,
+   "id": "my-apps",
+   "title": "내 앱",
+   "icon": "square.grid.2x2",
+   "blocks": [
+    {
+     "type": "pick",
+     "label": "앱",
+     "items": {
+      "$data": "apps.list"
+     }
+    },
+    {
+     "type": "stackbars",
+     "unit": "회",
+     "labels": {
+      "$data": "apps.ranges.0.labels"
+     },
+     "series": {
+      "$data": "apps.ranges.0.series"
+     },
+     "ranges": {
+      "$data": "apps.ranges"
+     },
+     "range": "day"
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "items": [
+      {
+       "label": "누적 설치",
+       "value": {
+        "$data": "apps.totals.installs"
+       },
+       "unit": "회"
+      },
+      {
+       "label": "업데이트",
+       "value": {
+        "$data": "apps.totals.updates"
+       },
+       "unit": "회"
+      },
+      {
+       "label": "이번 달 매출",
+       "value": {
+        "$data": "apps.totals.revenue"
+       },
+       "unit": "원"
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "title": "배포 상태",
+     "items": {
+      "$data": "apps.releases"
+     }
+    },
+    {
+     "type": "refresh",
+     "data": "apps",
+     "say": "내 앱 탭 숫자를 지금 다시 가져와 줘",
+     "style": "text"
+    },
+    {
+     "type": "stat",
+     "label": "평균 별점 (5점 만점)",
+     "value": {
+      "$data": "apps.rating.average"
+     },
+     "decimals": 1,
+     "compare": {
+      "$data": "apps.rating.prev"
+     },
+     "compareLabel": "지난주",
+     "better": "up",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "list",
+     "title": "최근 리뷰",
+     "items": {
+      "$data": "apps.recentReviews"
+     },
+     "link": {
+      "to": "my-apps-reviews"
+     }
+    },
+    {
+     "type": "button",
+     "label": "리뷰 전체 보기",
+     "open": "my-apps-reviews",
+     "kind": "tonal"
+    },
+    {
+     "type": "hbars",
+     "title": "나라별 (최근 7일)",
+     "unit": "회",
+     "style": "stack",
+     "items": {
+      "$data": "apps.countries"
+     }
+    },
+    {
+     "type": "funnel",
+     "title": "노출에서 설치까지 (최근 7일)",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "apps.funnel"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "내 앱 탭을 채워 줘. App Store Connect API 키(.p8, Key ID, Issuer ID)와 Vendor number 를 어디 두었는지 묻고 키 내용은 받지 마. ranges(series 는 새 설치, 재설치, 업데이트), totals, countries 는 Sales and Trends 일간 보고서(/v1/salesReports, 다음 날 8시 PT 쯤), iOS 줄은 appStoreVersions 의 appVersionState, 리뷰는 customerReviews, funnel 은 Analytics Reports API(첫 신청 뒤 1~2일, 그 전엔 빈 목록)로. Android 줄은 Google Play Developer API 의 트랙 상태로, Play 에 앱이 없으면 「게시 안 함」 꼬리표만. 매출이 없으면 0. 앱이 여러 개면 list 에 앱마다 {key, label} 과 바깥과 같은 키를 넣고 바깥에는 첫 앱 값을 둬. 하나여도 list 에 그 앱 하나를 넣어. 줄이나 칸은 사용자가 빼 달라고 할 때만 뺀다. 매일 9시에 갱신해 줘. 묶음 이름은 `apps`, 모양은 다음과 같아: {\"ranges\":[{\"key\":\"day\",\"label\":\"하루\",\"labels\":[\"11/25\",\"11/26\"],\"series\":[{\"name\":\"새 설치\",\"values\":[86,102]},{\"name\":\"재설치\",\"values\":[12,14],\"color\":\"purple\"}],\"head\":{\"label\":\"어제 새 설치\",\"value\":128,\"unit\":\"회\",\"change\":\"+17 15%\"}}],\"totals\":{\"installs\":4812,\"updates\":302,\"revenue\":0},\"releases\":[{\"title\":\"iOS 1.0.1\",\"subtitle\":\"판매 중 1.0.0, 제출 12/02\",\"tags\":[{\"label\":\"심사 중\",\"color\":\"warn\"}],\"link\":{\"title\":\"iOS 1.0.1\",\"sheet\":[{\"type\":\"progress\",\"label\":\"심사 중 (4단계 중 3단계)\",\"value\":3,\"goal\":4,\"showPercent\":false,\"showValue\":false}]}}],\"rating\":{\"average\":4.8,\"prev\":4.7},\"recentReviews\":[{\"title\":\"서버 연결이 쉬웠어요\",\"subtitle\":\"어제, 한국\",\"value\":\"★★★★★\",\"link\":{\"title\":\"서버 연결이 쉬웠어요\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"별점\",\"value\":\"5 / 5\"}]}]}}],\"countries\":[{\"label\":\"한국\",\"value\":562},{\"label\":\"미국\",\"value\":117}],\"funnel\":[{\"label\":\"노출\",\"value\":21040},{\"label\":\"페이지 조회\",\"value\":4630}],\"list\":[{\"key\":\"kyeot\",\"label\":\"곁\"}],\"reviews\":[{\"title\":\"서버 연결이 쉬웠어요\",\"subtitle\":\"어제, 한국\",\"value\":\"★★★★★\",\"link\":{\"title\":\"서버 연결이 쉬웠어요\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"별점\",\"value\":\"5 / 5\"}]}]}}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "apps"
+    }
+   ]
+  },
+  "screens": [
+   {
+    "version": 1,
+    "id": "my-apps-reviews",
+    "title": "리뷰",
+    "icon": "star",
+    "blocks": [
+     {
+      "type": "pick",
+      "label": "앱",
+      "items": {
+       "$data": "apps.list"
+      }
+     },
+     {
+      "type": "search",
+      "placeholder": "리뷰 찾기"
+     },
+     {
+      "type": "list",
+      "items": {
+       "$data": "apps.reviews"
+      }
+     },
+     {
+      "type": "text",
+      "text": "답글은 App Store Connect 에서 달아요. 에이전트에게 「이 리뷰에 답 초안 써 줘」라고 하면 방에 초안이 와요",
+      "size": "sub"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "service-status",
+  "title": "서비스 상태",
+  "about": "주소별 응답, 장애 기록, 인증서 만료",
+  "bundle": "uptime",
+  "spec": {
+   "version": 1,
+   "id": "service-status",
+   "title": "서비스 상태",
+   "icon": "server.rack",
+   "blocks": [
+    {
+     "type": "refresh",
+     "data": "uptime",
+     "say": "서비스 상태를 지금 다시 확인해 줘",
+     "style": "icon"
+    },
+    {
+     "type": "status",
+     "showNote": true,
+     "items": {
+      "$data": "uptime.services"
+     }
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "items": [
+      {
+       "label": "정상",
+       "value": {
+        "$data": "uptime.up"
+       },
+       "unit": "곳"
+      },
+      {
+       "label": "7일 가동률",
+       "value": {
+        "$data": "uptime.uptime7d"
+       },
+       "unit": "%",
+       "decimals": 1
+      },
+      {
+       "label": "오늘 평균",
+       "value": {
+        "$data": "uptime.avgMs"
+       },
+       "unit": "ms",
+       "decimals": 0
+      }
+     ]
+    },
+    {
+     "type": "timeline",
+     "title": "장애 기록",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "uptime.incidents"
+     }
+    },
+    {
+     "type": "line",
+     "title": "응답 시간",
+     "unit": "ms",
+     "decimals": 0,
+     "floor": "auto",
+     "split": true,
+     "showLegend": true,
+     "showDots": false,
+     "labels": {
+      "$data": "uptime.ranges.0.labels"
+     },
+     "series": {
+      "$data": "uptime.ranges.0.series"
+     },
+     "ranges": {
+      "$data": "uptime.ranges"
+     },
+     "range": "hour"
+    },
+    {
+     "type": "status",
+     "title": "정해진 작업",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "uptime.jobs"
+     }
+    },
+    {
+     "type": "status",
+     "title": "인증서와 도메인",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "uptime.certs"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "확인할 주소 목록과 정상 기준(상태 코드, 응답 시간)을 먼저 물어보고 서비스 상태 탭을 채워 줘. 몇 분마다 확인할지 정해 루틴으로 돌려 줘. services 는 주소마다 하나, 정상이면 「정상」과 color ok, 느리면 「느림」과 color warn, 응답이 없으면 「응답 없음」과 color danger. 줄의 시트에는 주소, 상태와 코드, 지금 응답, p95, 7일 가동률과 DNS, 연결, TLS, 서버 처리 ms 를 쌓은 hbars. up 은 응답한 주소 수, avgMs 는 오늘 0시부터의 평균. ranges 는 1시간, 하루, 주, 주소마다 선 하나. jobs 는 내가 알려 준 작업(백업, 루틴)이 끝날 때 남기는 기록으로 판단해 제때면 「끝남」 ok, 안 돌았으면 「안 돌았음」 danger. certs 는 인증서와 도메인 만료일, 30일 넘으면 ok, 30일 안 warn, 14일 안 danger. incidents 는 {time, title, subtitle, tone}. incidents, jobs, certs 는 없으면 빈 목록. 문제가 생기면 방에 알릴지 물어봐 줘. 비밀번호나 키는 받지 마. 묶음 이름은 `uptime`, 모양은 다음과 같아: {\"services\":[{\"label\":\"kyeot.app\",\"state\":\"정상\",\"color\":\"ok\",\"note\":\"121ms, 1분 전\",\"link\":{\"title\":\"kyeot.app\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"주소\",\"value\":\"kyeot.app\"}]}]}}],\"up\":4,\"uptime7d\":99.9,\"avgMs\":184,\"incidents\":[],\"ranges\":[{\"key\":\"hour\",\"label\":\"1시간\",\"labels\":[\"13:00\",\"13:10\"],\"series\":[{\"name\":\"kyeot.app\",\"values\":[118,124],\"color\":\"blue\"},{\"name\":\"API 서버\",\"values\":[86,90],\"color\":\"teal\"}],\"head\":{\"label\":\"1시간 평균 응답\",\"value\":236,\"unit\":\"ms\",\"change\":\"\"}}],\"jobs\":[{\"label\":\"밤 백업\",\"state\":\"끝남\",\"color\":\"ok\",\"note\":\"오늘 03:00, 4분\"},{\"label\":\"모카 아침 루틴\",\"state\":\"끝남\",\"color\":\"ok\",\"note\":\"오늘 09:00\"}],\"certs\":[{\"label\":\"kyeot.app 인증서\",\"state\":\"64일 남음\",\"color\":\"ok\",\"note\":\"2월 5일까지\"},{\"label\":\"api 인증서\",\"state\":\"41일 남음\",\"color\":\"ok\",\"note\":\"1월 13일까지\"}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "uptime"
+    }
+   ]
+  }
+ },
+ {
+  "id": "reading",
+  "title": "읽을거리",
+  "about": "주제별 추천, 저장한 글, 요약",
+  "bundle": "reading",
+  "spec": {
+   "version": 1,
+   "id": "reading",
+   "title": "읽을거리",
+   "icon": "newspaper",
+   "blocks": [
+    {
+     "type": "list",
+     "title": "추천 글",
+     "items": [],
+     "emptyTitleOnly": true,
+     "titleStatus": "꺼짐",
+     "emptyText": "자동 추천이 꺼져 있어요",
+     "link": {
+      "to": "reading-auto",
+      "as": "sheet"
+     },
+     "hideWhenFilled": "reading.rules"
+    },
+    {
+     "type": "pick",
+     "label": "주제",
+     "items": {
+      "$data": "reading.topics"
+     }
+    },
+    {
+     "type": "list",
+     "title": "추천 글",
+     "hideWhenEmpty": true,
+     "showWhenFilled": "reading.rules",
+     "items": {
+      "$data": "reading.picks"
+     },
+     "emptyText": "추천할 글을 찾고 있어요. 새로 저장하거나 읽은 글이 있으면 다음 갱신 때 채워져요",
+     "link": {
+      "title": "자동 추천",
+      "sheet": [
+       {
+        "type": "text",
+        "text": "저장한 글, 읽은 글과 비슷한 글을 가져와요. 하루 한 번, 새로 저장하거나 읽은 글이 있을 때만 찾아요."
+       },
+       {
+        "type": "keyvalue",
+        "items": {
+         "$data": "reading.rules"
+        },
+        "hideWhenEmpty": true
+       },
+       {
+        "type": "button",
+        "label": "자동 추천 끄기",
+        "kind": "tonal",
+        "quiet": true,
+        "say": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도) 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
+        "undo": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link, 「저장하기」 button(say 는 「제목」 저장해 줘, undo 는 「제목」 저장 취소해 줘, quiet true)]}}. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks, topics 의 주제별 picks, rules 만 바꾸고 나머지는 그대로 올려.",
+        "sentText": "자동 추천을 껐어요"
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "title": "저장한 글",
+     "items": {
+      "$data": "reading.saved"
+     },
+     "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
+     "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
+    },
+    {
+     "type": "list",
+     "title": "읽은 글",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "reading.read"
+     },
+     "link": {
+      "to": "reading-read"
+     },
+     "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+    },
+    {
+     "type": "button",
+     "label": "링크 저장 시작하기",
+     "kind": "primary",
+     "hideWhenData": "reading",
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 화면은 rules 가 있으면 자동 추천이 켜진 것으로 보니, 다른 말로 묶음을 올릴 때는 picks 와 rules 를 그대로 둬. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록. 묶음 이름은 `reading`, 모양은 다음과 같아: {\"picks\":[],\"saved\":[{\"title\":\"작은 팀의 디자인 시스템\",\"subtitle\":\"개발, 12/2\",\"link\":{\"title\":\"작은 팀의 디자인 시스템\",\"sheet\":[{\"type\":\"text\",\"text\":\"다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요\"}]}}],\"read\":[{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"subtitle\":\"개발, 11/28 읽음\",\"link\":{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"sheet\":[{\"type\":\"text\",\"text\":\"봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요\"}]}}],\"archive\":[{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"subtitle\":\"개발, 11/28 읽음\",\"link\":{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"sheet\":[{\"type\":\"text\",\"text\":\"봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요\"}]}}],\"rules\":[],\"topics\":[{\"key\":\"all\",\"label\":\"전체\"}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마."
+    }
+   ]
+  },
+  "screens": [
+   {
+    "version": 1,
+    "id": "reading-read",
+    "title": "읽은 글",
+    "icon": "book",
+    "blocks": [
+     {
+      "type": "search",
+      "placeholder": "제목, 출처로 찾기"
+     },
+     {
+      "type": "pick",
+      "label": "주제",
+      "items": {
+       "$data": "reading.topics"
+      }
+     },
+     {
+      "type": "list",
+      "items": {
+       "$data": "reading.archive"
+      },
+      "emptyText": "읽었다고 한 글이 여기에 쌓여요",
+      "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+     }
+    ]
+   },
+   {
+    "version": 1,
+    "id": "reading-auto",
+    "title": "자동 추천",
+    "icon": "newspaper",
+    "blocks": [
+     {
+      "type": "text",
+      "text": "저장한 글과 읽은 글을 보고 비슷한 글을 가져와요. 하루 한 번, 새로 저장하거나 읽은 글이 있을 때만 찾아요. 기본은 꺼져 있어요."
+     },
+     {
+      "type": "button",
+      "label": "자동 추천 켜기",
+      "kind": "primary",
+      "quiet": true,
+      "say": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link, 「저장하기」 button(say 는 「제목」 저장해 줘, undo 는 「제목」 저장 취소해 줘, quiet true)]}}. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks, topics 의 주제별 picks, rules 만 바꾸고 나머지는 그대로 올려.",
+      "undo": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도) 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
+      "sentText": "자동 추천을 켰어요"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "schedule",
+  "title": "일정",
+  "about": "이번 주 달력, 날짜별 일정과 부탁한 일",
+  "bundle": "schedule",
+  "needs": "agenda.block",
+  "spec": {
+   "version": 1,
+   "id": "schedule",
+   "title": "일정",
+   "icon": "calendar",
+   "blocks": [
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "내 일정 탭을 채워 줘. 네가 아는 일정을 모아 items 에 넣어: 내가 부탁한 일(kind todo), 연결된 캘린더가 있으면 그 일정(kind event, source 는 캘린더 이름), 루틴 실행 예정(kind routine). 캘린더가 연결돼 있지 않으면 연결할지 먼저 물어봐 줘. 비밀번호나 키는 받지 마. 루틴으로 하루에 한 번 이상 갱신해 줘. 묶음 이름은 `schedule`, 모양은 다음과 같아: {\"items\":[{\"date\":\"2026-12-03\",\"time\":\"18:00\",\"title\":\"장보기 목록 보내기\",\"kind\":\"todo\",\"source\":\"부탁한 일, 모카\",\"done\":true},{\"date\":\"2026-12-04\",\"time\":\"10:00\",\"title\":\"디자인 리뷰\",\"kind\":\"event\",\"source\":\"구글 캘린더\"}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "schedule"
+    },
+    {
+     "type": "agenda",
+     "items": {
+      "$data": "schedule.items"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "tracker",
+  "title": "지표 추적",
+  "about": "지표 숫자, 확인할 것, 추이",
+  "bundle": "metrics",
+  "needs": "ui.chartEmptyText",
+  "spec": {
+   "version": 1,
+   "id": "tracker",
+   "title": "지표 추적",
+   "icon": "chart.line.uptrend.xyaxis",
+   "blocks": [
+    {
+     "type": "refresh",
+     "data": "metrics",
+     "say": "지표 추적 숫자를 지금 다시 가져와 줘",
+     "style": "icon"
+    },
+    {
+     "type": "status",
+     "title": "확인할 것",
+     "showNote": true,
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "metrics-check.items"
+     }
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.0.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.0.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.0.value"
+     },
+     "values": {
+      "$data": "metrics.cards.0.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.1.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.1.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.1.value"
+     },
+     "values": {
+      "$data": "metrics.cards.1.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.2.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.2.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.2.value"
+     },
+     "values": {
+      "$data": "metrics.cards.2.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "spark",
+     "label": {
+      "$data": "metrics.cards.3.label"
+     },
+     "unit": {
+      "$data": "metrics.cards.3.unit"
+     },
+     "value": {
+      "$data": "metrics.cards.3.value"
+     },
+     "values": {
+      "$data": "metrics.cards.3.values"
+     },
+     "emptyText": "내일 첫 값이 나와요",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "stats",
+     "style": "tiles",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "metrics.totals"
+     }
+    },
+    {
+     "type": "area",
+     "title": "추이",
+     "floor": "auto",
+     "showLegend": true,
+     "labels": {
+      "$data": "metrics.trend.0.labels"
+     },
+     "series": {
+      "$data": "metrics.trend.0.series"
+     },
+     "ranges": {
+      "$data": "metrics.trend"
+     },
+     "range": "30d",
+     "emptyText": "내일부터 추이를 그려요"
+    },
+    {
+     "type": "keyvalue",
+     "hideWhenEmpty": true,
+     "items": {
+      "$data": "metrics.source"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "지표 추적 탭을 채워 줘. 무엇을 볼지(GitHub 레포, 스토어 앱, 내 서버 접속 기록 등)와 어디서 읽을지 먼저 물어봐 줘. 열쇠나 토큰은 받지 말고 네 쪽에 이미 있는 것만 써. 매일 한 번 도는 루틴을 만들어 하루 한 줄 기록을 history 에 쌓고, 올릴 때마다 /ui 로 metrics 묶음을 다시 읽어 지난 history 에 오늘 줄을 붙여 올려(덮어쓰면 기록이 사라진다). cards 는 칸마다 {label, unit, value, values} 최대 4개. 합계만 주는 출처는 오늘 합계 − 어제 합계를 하루 증가분으로 쓰고, 첫날은 value null, values [null]. 음수면 카운터가 다시 센 것이니 오늘 합계를 증가분으로, 빠진 날은 null. values 는 최근 30일. totals 는 누적처럼 추이가 필요 없는 숫자 {label, value, unit}. trend 는 기간 셋 {key: 30d, 12w, 1y, label, labels, series}: 30일은 하루씩, 12주와 1년(52개)은 주 단위 합이나 끝 값. source 는 {label: 출처, value: 어디서 언제 가져오는지} 한 줄. 못 읽은 날은 metrics 를 건드리지 말고 metrics-check 묶음 items 에 {label, state: warn, note} 를 올리고, 다시 읽히면 빈 목록으로. 읽을 곳이 없는 숫자는 칸을 만들지 말고 말로 알려 줘. 앱 사용자 동의가 있어야 세는 숫자는 쓰지 마. 묶음 이름은 `metrics`, 모양은 다음과 같아: {\"cards\":[{\"label\":\"별\",\"unit\":\"개\",\"value\":1284,\"values\":[1120,1128]},{\"label\":\"포크\",\"unit\":\"개\",\"value\":97,\"values\":[88,88]},{\"label\":\"이번 주 합친 PR\",\"unit\":\"개\",\"value\":9,\"values\":[5,6]}],\"totals\":[{\"label\":\"열린 이슈\",\"value\":37,\"unit\":\"개\"},{\"label\":\"열린 PR\",\"value\":6,\"unit\":\"개\"}],\"trend\":[{\"key\":\"30d\",\"label\":\"30일\",\"labels\":[\"11/9\",\"11/10\"],\"series\":[{\"name\":\"별\",\"values\":[1120,1128]}]}],\"source\":[{\"label\":\"출처\",\"value\":\"GitHub hana/notes-app, 매일 오전 9시\"}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "metrics"
+    }
+   ]
+  }
+ },
+ {
+  "id": "project",
+  "title": "프로젝트",
+  "about": "마일스톤 진행, 이번 주 할 일",
+  "bundle": "project",
+  "spec": {
+   "version": 1,
+   "id": "project",
+   "title": "프로젝트",
+   "icon": "flag",
+   "blocks": [
+    {
+     "type": "heading",
+     "text": "마일스톤"
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.0.label"
+     },
+     "value": {
+      "$data": "project.milestones.0.value"
+     },
+     "goal": {
+      "$data": "project.milestones.0.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.1.label"
+     },
+     "value": {
+      "$data": "project.milestones.1.value"
+     },
+     "goal": {
+      "$data": "project.milestones.1.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.2.label"
+     },
+     "value": {
+      "$data": "project.milestones.2.value"
+     },
+     "goal": {
+      "$data": "project.milestones.2.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.3.label"
+     },
+     "value": {
+      "$data": "project.milestones.3.value"
+     },
+     "goal": {
+      "$data": "project.milestones.3.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "progress",
+     "label": {
+      "$data": "project.milestones.4.label"
+     },
+     "value": {
+      "$data": "project.milestones.4.value"
+     },
+     "goal": {
+      "$data": "project.milestones.4.goal"
+     },
+     "unit": "%",
+     "showValue": false,
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "table",
+     "title": "이번 주 할 일",
+     "columns": [
+      "할 일",
+      "담당",
+      "상태"
+     ],
+     "rows": {
+      "$data": "project.week"
+     }
+    },
+    {
+     "type": "button",
+     "label": "에이전트에게 채워 달라고 하기",
+     "say": "진행 중인 프로젝트를 물어보고 프로젝트 탭을 채워 줘. milestones 에는 마일스톤마다 이름, 진행, 목표를 최대 5개. 묶음 이름은 `project`, 모양은 다음과 같아: {\"milestones\":[{\"label\":\"베타 출시\",\"value\":100,\"goal\":100},{\"label\":\"결제 붙이기\",\"value\":60,\"goal\":100},{\"label\":\"정식 출시\",\"value\":10,\"goal\":100}],\"week\":[[\"결제 화면\",\"지수\",\"진행\"],[\"로그인 오류\",\"나\",\"끝\"]]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마.",
+     "hideWhenData": "project"
+    }
+   ]
+  }
+ }
+]
