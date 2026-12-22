@@ -126,7 +126,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `routine.remove` | `routine` | 사용자가 루틴을 지웠을 때 |
 | `routine.trigger` | `routine` | 사용자가 화면의 갱신 버튼으로 루틴을 지금 한 번 돌리라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `routines.run` 을 넣은 에이전트에게만 온다. 돌린 결과는 평소처럼 `routine.run` 으로 보낸다 |
 | `data.refresh` | `name` | 사용자가 화면의 갱신 버튼으로 그 묶음을 지금 다시 구하라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `data.refresh` 를 넣은 에이전트에게만 온다. 곁 브리지의 센서가 쓴다. 다시 구한 묶음은 `data.put` 으로 보낸다 |
-| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
+| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
 | `ui.state` | `ui` 객체 `{screens, tabs, data, parts}` | `ui.list` 의 답. `screens` 와 `parts` 는 올린 원문 그대로(`use` 포함) |
 | `error` | `reason` | 형식이 틀렸거나 남의 대화, 없는 방을 가리켰을 때 |
 
