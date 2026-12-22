@@ -24,8 +24,8 @@ var (
 
 	boldLine    = regexp.MustCompile(`^[^\p{L}\p{N}*_]*(\*{2,3}[^*]+\*{2,3}|__[^_]+__)$`) // marks and emoji may lead
 	setextRule  = regexp.MustCompile(`^=+$`)
-	dateEnd     = regexp.MustCompile(`(^|[·|(-]\s*)\d{1,4}[./-]\d{1,2}([./-]\d{1,2})?\.?\)?(\s*\(\S{1,3}\))?$`) // "Weekly contests · 12/21"
-	sentenceEnd = regexp.MustCompile(`[.!?。！？요다]$`)
+	dateEnd     = regexp.MustCompile(`(^|[·|(-]\s*)\d{1,4}[./-]\d{1,2}([./-]\d{1,2})?\.?\)?(\s*\(\S{1,3}\))?$`)                // "Weekly contests · 12/21"
+	sentenceEnd = regexp.MustCompile(`([.!?。！？다]|[^개]요)$`)                                                                     // 개요 (overview) is a title
 	bareStatus  = regexp.MustCompile(`(?i)^[\w \[\]()-]*(fail|error|blocked|exited with)[\w \[\]()-]*\.?$|^[^:：]*실패[^\s:：]*$`) // the reason is on a later line
 )
 
@@ -84,7 +84,7 @@ func pushText(s string, max int) string {
 	var parts []string
 	for _, line := range strings.Split(dropHidden(s), "\n") {
 		line = strings.TrimSpace(line)
-		if mdFence.MatchString(line) || mdTableRule.MatchString(line) || mdHrule.MatchString(line) {
+		if mdFence.MatchString(line) || mdTableRule.MatchString(line) || mdHrule.MatchString(line) || setextRule.MatchString(line) {
 			continue
 		}
 		line = mdQuote.ReplaceAllString(line, "")
