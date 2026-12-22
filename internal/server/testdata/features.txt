@@ -60,3 +60,4 @@ requests.idempotency
 ui.chartFloor
 push.mute
 netwatch.ranges
+ui.toggle

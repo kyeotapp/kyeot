@@ -362,6 +362,55 @@ func (h *hub) setLocked(ownerID, agentID string, ids []string) error {
 	return h.setScreenList(ownerID, agentID, ids, h.store.SetLocked)
 }
 
+// screenLists are the per-screen on/off lists a device can turn one screen at a time.
+var screenLists = map[string]struct {
+	get func(*store.Store, string) []string
+	set func(*store.Store, string, []string) error
+}{
+	"locked": {(*store.Store).Locked, (*store.Store).SetLocked},
+	"pinned": {(*store.Store).PinnedScreens, (*store.Store).SetPinnedScreens},
+	"hidden": {(*store.Store).Hidden, (*store.Store).SetHidden},
+}
+
+// toggleScreen turns one screen on or off in the locked, pinned or hidden list.
+// The list is read here under the hub lock, so a device holding an old copy can't drop what another device set.
+// Turning on what is on, or off what is off, changes nothing and tells no one.
+func (h *hub) toggleScreen(ownerID, agentID, list, id string, on bool) error {
+	l, ok := screenLists[list]
+	if !ok {
+		return reject(http.StatusNotFound, "no list "+list)
+	}
+	now := l.get(h.store, agentID)
+	if slices.Contains(now, id) == on {
+		return nil
+	}
+	next := slices.DeleteFunc(slices.Clone(now), func(x string) bool { return x == id })
+	if on {
+		have, err := h.store.Screens(agentID)
+		if err != nil {
+			return err
+		}
+		if !hasScreen(have, id) {
+			return reject(http.StatusBadRequest, "없는 화면 "+id)
+		}
+		if list == "hidden" {
+			tabs, _, err := h.store.Tabs(agentID)
+			if err != nil {
+				return err
+			}
+			if slices.Contains(tabs, id) {
+				return reject(http.StatusBadRequest, "탭 막대에 있는 화면 "+id)
+			}
+		}
+		next = append(next, id)
+	}
+	if err := l.set(h.store, agentID, next); err != nil {
+		return err
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return nil
+}
+
 // Limits for one pick slot's hidden list.
 const (
 	maxPickSlotLen = 200
@@ -886,6 +935,10 @@ func (h *hub) SetPinned(ownerID, agentID string, ids []string) error {
 
 func (h *hub) SetLocked(ownerID, agentID string, ids []string) error {
 	return h.ownedUI(ownerID, agentID, func() error { return h.setLocked(ownerID, agentID, ids) })
+}
+
+func (h *hub) ToggleScreen(ownerID, agentID, list, id string, on bool) error {
+	return h.ownedUI(ownerID, agentID, func() error { return h.toggleScreen(ownerID, agentID, list, id, on) })
 }
 
 func (h *hub) RemoveData(ownerID, agentID, name string) error {
