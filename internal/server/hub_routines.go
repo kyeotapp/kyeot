@@ -46,7 +46,7 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 	if state == protocol.TaskFailed {
 		kind = "routine.failed"
 	}
-	h.notify(a, t.ID, msg.Text, answerFallback, kind, true)
+	h.notify(a, t.ID, routineText(msg.Text, state == protocol.TaskFailed), answerFallback, kind, true)
 	return nil
 }
 

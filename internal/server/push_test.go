@@ -3,9 +3,11 @@ package server_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -168,6 +170,35 @@ func TestRoutinePushIsPlainText(t *testing.T) {
 	want := "Cron Job: 읽을거리-자동-추천 Job ID: 27486776f941 Run Time: 2026-12-22 09:00:01 Mode: monitor Status: no_chan"
 	if s := nextPush(t, f); s.notice.Body != want || s.notice.Text != want {
 		t.Fatalf("routine push: body %q text %q", s.notice.Body, s.notice.Text)
+	}
+}
+
+func TestRoutinePushShowsTheFirstLineOnly(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("Agent A")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+
+	text := "3 new contests, the first closes on Jan 3\n\n- one\n- two"
+	for i, ok := range []bool{true, false} {
+		agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r" + strconv.Itoa(i), Text: text, OK: &ok})
+		s := nextPush(t, f)
+		if s.notice.Body != "3 new contests, the first closes on Jan 3" || s.notice.Text != s.notice.Body {
+			t.Fatalf("ok=%v: body %q text %q", ok, s.notice.Body, s.notice.Text)
+		}
+		var stored json.RawMessage
+		if c := h.API("GET", "/api/tasks/"+s.notice.TaskID+"/events", nil, &stored); c != http.StatusOK || !strings.Contains(string(stored), "- two") {
+			t.Fatalf("the stored result must stay whole: %d %s", c, stored)
+		}
+	}
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r2", Text: "The agent stopped early.\n\nHTTP 401", OK: new(bool)})
+	if s := nextPush(t, f); s.notice.Body != "The agent stopped early. HTTP 401" {
+		t.Fatalf("a failed run keeps its reason: %q", s.notice.Body)
+	}
+	openTask(agent, "t1", text)
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
+	if s := nextPush(t, f); s.notice.Body != "3 new contests, the first closes on Jan 3 one two" {
+		t.Fatalf("an answer keeps the whole text: %q", s.notice.Body)
 	}
 }
 
