@@ -68,7 +68,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `model.auth` | `result`(`ok`, `failed`, `unknown`), (`req`) | 모델 인증 상태를 알릴 때. 확인 요청에 답할 때는 받은 `req` 를 그대로 붙인다. `unknown` 은 마지막으로 확인된 상태를 바꾸지 않는다 |
 | `task.end` | `task`, `result` (`done`, `failed`, `cancelled`) | **매 답 끝에 반드시.** 대화 한 번을 끝낼 때. 이미 끝났거나 사용자가 취소한 대화의 상태는 바꾸지 않는다. 안 보내면 대화가 진행 중으로 남는다(「최소 계약」의 보완 규칙 참고) |
 | `reaction` | `task`, `emoji` (16바이트 이하) | 사용자의 마지막 말에 이모지를 달 때 |
-| `routine.run` | `routine`, `run`, `text`, (`routineName`, `at` 밀리초, `ok`, `quiet`) | 예약 작업(루틴)이 한 번 돈 결과를 끝난 대화로 남길 때. 같은 `routine` 과 `run` 은 한 번만 저장되므로 재접속 때 다시 보내도 된다. 돌지 못했으면 `ok: false` 와 이유를 `text` 에 담는다 — 실패한 실행으로 남는다. 보낼 글 없이 끝났으면 `quiet: true` 로 보내고 `text` 는 비워도 된다 — 대화가 되지 않고 루틴의 실행 이력에만 남는다 |
+| `routine.run` | `routine`, `run`, `text`, (`routineName`, `at` 밀리초, `ok`, `quiet`) | 예약 작업(루틴)이 한 번 돈 결과를 끝난 대화로 남길 때. 같은 `routine` 과 `run` 은 한 번만 저장되므로 재접속 때 다시 보내도 된다. 돌지 못했으면 `ok: false` 와 이유를 `text` 에 담는다 — 실패한 실행으로 남는다. 알림에는 `text` 의 첫 줄만 나오므로 무슨 일이 있었는지 한 문장으로 시작한다. 첫 줄이 제목뿐이거나 `:` 로 끝나는 머리말이거나 너무 짧으면 알림은 글 전체의 앞부분을 보인다. 보낼 글 없이 끝났으면 `quiet: true` 로 보내고 `text` 는 비워도 된다 — 대화가 되지 않고 루틴의 실행 이력에만 남는다 |
 | `report` | `report` 객체 | 루틴 목록과 비용을 알릴 때. 덱 서버가 정규화해 저장하고 앱에 넘긴다(아래 「보고서」). 객체가 아니면 `error` |
 | `room.create` | `name`, (`routines`, `routine`) | 대화를 묶어 둘 방을 만들 때. 이름은 40자에서 자른다. `routines` 는 이 방에 결과를 보낼 루틴 id 배열(최대 20개), `routine` 은 옛 한 개짜리 — 둘 다 오면 합친다. 만든 뒤 루틴을 더하고 빼는 것은 사용자가 앱에서 한다 |
 | `room.rename` | `id`, `name` | 이 에이전트의 방 이름을 바꿀 때. 다른 에이전트의 방이면 `error` |
