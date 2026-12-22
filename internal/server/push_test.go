@@ -96,7 +96,7 @@ func TestPushOnTaskEndWhenAppClosed(t *testing.T) {
 	openTask(agent, "t1", "First reply", long)
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
 	s := nextPush(t, f)
-	if s.notice.Title != "Agent A" || s.notice.Body != strings.Repeat("a", 120) || s.notice.TaskID != "t1" || s.notice.AgentID != a.Agent.ID || len(s.notice.ServerID) != 32 {
+	if s.notice.Title != "Agent A" || s.notice.Body != strings.Repeat("a", 119)+"…" || s.notice.TaskID != "t1" || s.notice.AgentID != a.Agent.ID || len(s.notice.ServerID) != 32 {
 		t.Fatalf("notice: %+v", s.notice)
 	}
 	if s.device.Token != iosToken || s.device.Env != "sandbox" {
@@ -155,6 +155,20 @@ func TestPushOnRoutineRun(t *testing.T) {
 	}
 	agent.Send(context.Background(), run) // the same run is neither stored nor notified again
 	noPush(t, f)
+}
+
+func TestRoutinePushIsPlainText(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+
+	capture := "# Cron Job: 읽을거리-자동-추천 **Job ID:** 27486776f941 **Run Time:** 2026-12-22 09:00:01 **Mode:** monitor **Status:** no_chan"
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r1", Text: capture})
+	want := "Cron Job: 읽을거리-자동-추천 Job ID: 27486776f941 Run Time: 2026-12-22 09:00:01 Mode: monitor Status: no_chan"
+	if s := nextPush(t, f); s.notice.Body != want || s.notice.Text != want {
+		t.Fatalf("routine push: body %q text %q", s.notice.Body, s.notice.Text)
+	}
 }
 
 func TestDeviceRoutes(t *testing.T) {
@@ -372,7 +386,7 @@ func TestPushBodyTrimmedBeforeCut(t *testing.T) {
 	agent := h.StartFakeAgent(a.Token)
 	openTask(agent, "t1", "\n\n   "+strings.Repeat("b", 130))
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
-	if s := nextPush(t, f); s.notice.Body != strings.Repeat("b", 120) {
+	if s := nextPush(t, f); s.notice.Body != strings.Repeat("b", 119)+"…" {
 		t.Fatalf("leading blanks must not count toward the 120 runes: %q", s.notice.Body)
 	}
 }
