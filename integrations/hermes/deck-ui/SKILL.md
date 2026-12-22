@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description, output and cost rules."
-version: 1.2.49
+version: 1.2.50
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -173,7 +173,7 @@ When the user adds a template tab in the app and asks you to "fill it in", the t
 | `project` | `project` | `milestones[{label,value,goal}]`, `week[[…]]` |
 <!-- gen-template-docs:end -->
 
-The `reading` template starts with auto picks off, so its example has empty `picks`. Once turned on, a `picks` row is `{title, subtitle (topic, source), reason (why it was picked), link{title, sheet[...]}}`; the turn-on and turn-off messages from the app say what to change. The user saves a pick in the app without you: the server moves the row from `picks` to `saved`, so read the bundle again right before you put new picks, and leave out rows already in `saved`, `read`, or `archive`. Whether auto picks are on is `rules` alone: filled `rules` hides the turn-on row and keeps the "Recommended" block on screen even with no `picks` yet; empty `rules` brings the row back. Older bundles may still have an `auto` list; nothing reads it.
+The `reading` template starts with auto picks off, so its example has empty `picks`. Once turned on, a `picks` row is `{title, subtitle (topic, source), reason (why it was picked), link{title, sheet[...]}}`; the turn-on and turn-off messages from the app say what to change. The user saves a pick in the app without you, and unsaves it there too: the server moves the row between `picks` and `saved`, so read the bundle again right before you put new picks, and leave out rows already in `saved`, `read`, or `archive`. Put no save or unsave button in a row's `sheet` (the app draws its own); older rows may still have one, and the app hides it. A row the user moved stays where they put it even if your put has it elsewhere; the `reason` then says so ("사용자가 옮긴 줄이라 그대로 뒀다: <title>"). Tell the user it stays until they move it in the app. Whether auto picks are on is `rules` alone: filled `rules` hides the turn-on row and keeps the "Recommended" block on screen even with no `picks` yet; empty `rules` brings the row back. Older bundles may still have an `auto` list; nothing reads it.
 
 (Columns: tab id, bundle, shape.)
 
