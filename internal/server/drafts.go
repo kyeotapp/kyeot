@@ -334,14 +334,15 @@ func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
 }
 
 // withOpenDrafts shows an agent its open drafts in ui.list, so it edits on top of what it already changed.
-func (h *hub) withOpenDrafts(ownerID, agentID string, state *uiState) {
+// A list from another task gets the saved values: its writes go live, so a draft it read would go live with them.
+func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 	drafts, err := h.store.Drafts(agentID)
 	if err != nil {
 		return
 	}
 	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
 	for _, d := range drafts {
-		if _, ok := h.openDraft(ownerID, agentID, d.ScreenID); !ok {
+		if _, ok, _ := h.draftFor(ownerID, agentID, d.ScreenID, task); !ok {
 			continue
 		}
 		if i := slices.IndexFunc(state.Screens, func(r store.ScreenRow) bool { return r.ID == d.ScreenID }); i >= 0 && d.Spec != nil {

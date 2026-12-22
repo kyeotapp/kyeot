@@ -698,7 +698,7 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		}
 	}
 	if msg.Type == "ui.list" {
-		h.withOpenDrafts(a.OwnerID, a.ID, &state)
+		h.withOpenDrafts(a.OwnerID, a.ID, msg.Task, &state)
 		raw, err := json.Marshal(state)
 		if err != nil {
 			return err
