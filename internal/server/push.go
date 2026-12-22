@@ -46,7 +46,11 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)
 	}
+	mk := muteKind(kind)
 	for _, owner := range to {
+		if mk != "" && h.store.PushMuted(owner, a.ID, mk) {
+			continue
+		}
 		h.pushTo(owner, n)
 	}
 }
