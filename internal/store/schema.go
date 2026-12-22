@@ -184,6 +184,14 @@ CREATE TABLE IF NOT EXISTS relay_revocations (
   owner_id TEXT NOT NULL,
   retry_at INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS push_mutes (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  off INTEGER NOT NULL DEFAULT 0,
+  kinds TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, agent_id)
+);
 CREATE TABLE IF NOT EXISTS list_groups (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,

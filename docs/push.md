@@ -12,6 +12,10 @@ A task's notifications share an APNs `apns-collapse-id`, so the end notice repla
 
 Notifications go through Apple's Apple Push Notification service (APNs). A server can request notifications through a relay or use an Apple Developer Program push key directly. A relay-enabled app build registers with its configured relay. A build for direct APNs registers with its own compatible Kyeot server.
 
+## Muting an agent
+
+A person can turn off pushes from one agent, or only some kinds: `answer` (task done or failed), `approval` and `routine` (routine result, failed or not). `PUT /api/push/mutes/{agentId}` takes `{"off": bool, "kinds": [...]}`; `off` silences the agent whatever `kinds` holds, so turning it back on restores the kinds. `GET /api/push/mutes` returns `{"agents": {"<id>": {"off", "kinds"}}}` for agents with something off. The choice is stored per person on the server and applies to every phone of theirs. It covers their own agents and the agents of rooms they are a member of. Join requests and reports are never muted. Servers with this list `push.mute` in features.
+
 ## Relay setup
 
 The relay holds an APNs key for the app's bundle ID and delivers notifications on behalf of Kyeot servers. The app must be built with notifications enabled and configured for this same relay address.
