@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description, output and cost rules."
-version: 1.2.50
+version: 1.2.51
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -459,7 +459,7 @@ Do not keep policy values such as numbers, dates, and targets only in code const
 
 Whatever a script routine prints to standard output becomes a conversation in the Kyeot app and also sends a phone notification. A routine that only refreshes screen numbers prints nothing on success (`curl -s … > /dev/null`). It prints a one-line reason only on failure. The bridge quietly skips runs that leave only an `{"ok":true,…}` reply or `[SILENT]`, but printing nothing in the first place is right.
 
-**First line = notification.** The phone notification for a routine shows only the first line of its result. Start every result, prompt or script routine, with one plain sentence that says what happened for the user, then a blank line and the details. Put the news in it, not the process: no file paths, exit codes, or "I ran the script". No heading, bold, link, or list mark, and at most 80 characters, in the user's language.
+**First line = notification.** The phone notification for a routine shows only the first line of its result. Start every result, prompt or script routine, with one plain sentence that says what happened for the user, then a blank line and the details. Put the news in it, not the process: no file paths, exit codes, or "I ran the script". No heading, bold, link, or list mark, and at most 80 characters, in the user's language. Write it in the polite tone the app speaks in (Korean: 해요체 such as 「~했어요」, not 「~했다」), even when the prompt or the notes are written plainly.
 
 | First line | |
 |---|---|
@@ -468,7 +468,7 @@ Whatever a script routine prints to standard output becomes a conversation in th
 | "Hello! Here is today's briefing." | Bad: says nothing |
 | "**Contests · 12/21**" | Bad: a title. The notification then falls back to the start of the whole text |
 
-A routine run does not read this skill, so the rule must be in the routine itself. For a prompt routine, end the prompt with a sentence such as: "Start the final answer with one plain sentence that says what happened (no paths, exit codes, or formatting), then a blank line, then the details. If there is nothing to tell, answer only [SILENT]." For a script routine, print that sentence first.
+A routine run does not read this skill, so the rule must be in the routine itself. For a prompt routine, end the prompt with a sentence such as: "Start the final answer with one plain sentence that says what happened (no paths, exit codes, or formatting), then a blank line, then the details. Write the answer in the app's polite tone (Korean: 해요체). If there is nothing to tell, answer only [SILENT]." For a script routine, print that sentence first.
 
 ## Routine cost
 
