@@ -15,7 +15,7 @@ func putBundle(name, data string) protocol.AgentMessage {
 }
 
 func putBlocks(id, blocks string) protocol.AgentMessage {
-	return protocol.AgentMessage{Type: "ui.put", ID: id, Place: "off", Screen: json.RawMessage(`{"version":1,"id":"` + id + `","title":"T","icon":"star","blocks":[` + blocks + `]}`)}
+	return protocol.AgentMessage{Type: "ui.put", ID: id, Place: "off", Screen: json.RawMessage(`{"version":1,"id":"` + id + `","title":"T","icon":"star","blocks":[` + blocks + `,{"type":"refresh","say":"x"}]}`)}
 }
 
 // says checks an accepted write: ok, and the reason holds want, or is empty when want is "".
@@ -93,6 +93,7 @@ func TestAckTellsDraft(t *testing.T) {
 	says(t, r, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(habitsV2)}, "no bundle yet for `habits`") // removed in the draft, still live
 	refused(t, r, protocol.AgentMessage{Type: "ui.remove", ID: "habits"}, "Try again after they save or discard")
 
+	says(t, r, protocol.AgentMessage{Type: "ui.revert", ID: "habits", To: 1}, "no bundle yet for `habits`")
 	if s := draftAction(r.h, r.id, "discard", true); s != http.StatusNoContent {
 		t.Fatalf("stop and discard: %d", s)
 	}
@@ -139,7 +140,13 @@ func TestAckSilentForTemplates(t *testing.T) {
 			}
 		}
 		for _, sp := range all {
-			says(t, r, protocol.AgentMessage{Type: "ui.put", ID: c.ID, Place: "off", Screen: sp}, "")
+			ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", ID: c.ID, Place: "off", Screen: sp})
+			acked(t, ack, true)
+			for _, n := range strings.Split(ack.Reason, " / ") { // RefreshWarnings asks a template sent as a plain spec for a refresh block
+				if n != "" && !strings.Contains(n, "type refresh") {
+					t.Fatalf("%s: %q", c.ID, n)
+				}
+			}
 		}
 		says(t, r, putBundle(c.Bundle, string(c.Value)), "")
 	}

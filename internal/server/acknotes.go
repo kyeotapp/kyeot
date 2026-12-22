@@ -14,11 +14,6 @@ import (
 
 // Notes an agent reads in the reason of an accepted ui.* or data.*, and in some refusals. A routine sees only this reply, never the skill.
 
-func addNotes(note string, more ...string) string {
-	all := append([]string{note}, more...)
-	return strings.Join(slices.DeleteFunc(all, func(s string) bool { return s == "" }), " / ")
-}
-
 func draftNote(screen string) string {
 	return "saved in the draft, not live: the person is editing the screen " + screen + ", so this shows in the tab only if they save the edit. A write from outside that edit (a routine) should be sent again later"
 }
@@ -32,7 +27,8 @@ func fencedReason(f draftFence, task string, now time.Time) string {
 	return fmt.Sprintf("%s. If it was part of that edit, do not send it again; if not (a routine), send it again in %d seconds", why, int(math.Ceil(f.until.Sub(now).Seconds())))
 }
 
-// screenBlankNotes: what the accepted spec will draw empty. A bundle it draws that does not exist, bad rows, unknown deck paths.
+// screenBlankNotes: what the spec an agent wrote will draw empty. A bundle it draws that does not exist, bad rows, unknown deck paths.
+// Not for ui.template: a template just placed waits for its bundle by design.
 func (h *hub) screenBlankNotes(ownerID, agentID string, raw []byte) []string {
 	parts, err := h.parts(agentID)
 	if err != nil {

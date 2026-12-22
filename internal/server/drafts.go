@@ -131,13 +131,9 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 		if err != nil {
 			return head.ID, "", err
 		}
-		return head.ID, addNotes(draftNote(d.ScreenID), append([]string{note}, h.screenBlankNotes(ownerID, agentID, raw)...)...), nil
+		return head.ID, joinNotes([]string{draftNote(d.ScreenID), note}), nil
 	}
-	id, note, err := h.putScreen(ownerID, agentID, raw, place, replace)
-	if err != nil {
-		return id, "", err
-	}
-	return id, addNotes(note, h.screenBlankNotes(ownerID, agentID, raw)...), nil
+	return h.putScreen(ownerID, agentID, raw, place, replace)
 }
 
 func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {
@@ -230,7 +226,7 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 		if err != nil {
 			return "", err
 		}
-		return addNotes(note, h.bundleNameNote(agentID, name)), nil
+		return joinNotes([]string{note, h.bundleNameNote(agentID, name)}), nil
 	}
 	switch {
 	case name == "deck":
@@ -257,7 +253,7 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, value.Bytes()))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return addNotes(draftNote(d.ScreenID), notes...), nil
+	return joinNotes(append([]string{draftNote(d.ScreenID)}, notes...)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.

@@ -696,7 +696,7 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	case "ui.put":
 		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place, msg.Replace)
 		if err == nil {
-			note = joinNotes(append([]string{note}, h.refreshNotes(a.ID, msg.Screen)...))
+			note = joinNotes(slices.Concat([]string{note}, h.screenBlankNotes(a.OwnerID, a.ID, msg.Screen), h.refreshNotes(a.ID, msg.Screen)))
 		}
 	case "ui.template":
 		id, note, err = h.agentPlaceTemplate(a.OwnerID, a.ID, msg.Task, msg.ID, msg.Place, msg.Replace, msg.Lang)
@@ -910,6 +910,9 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 			done := fmt.Sprintf("restored version %d as version %d", version, rows[0].Version+1)
 			if drafted {
 				done = fmt.Sprintf("version %d is restored in the draft only, no new version yet", version)
+			}
+			if agent {
+				note = joinNotes(append([]string{note}, h.screenBlankNotes(ownerID, agentID, r.Spec)...))
 			}
 			if note != "" {
 				done += "; " + note
