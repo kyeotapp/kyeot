@@ -616,7 +616,11 @@ func TestDraftKeepsMovedRow(t *testing.T) {
 				}
 			}
 			if c.after != "" {
-				put(c.after)
+				ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(c.after)})
+				acked(t, ack, true)
+				if !strings.Contains(ack.Reason, "saved in the draft") || !strings.Contains(ack.Reason, "옮긴 줄 1개") {
+					t.Fatalf("the ack says both that it went to the draft and that a row was kept: %s", ack.Reason)
+				}
 			}
 			if s := draftAction(r.h, r.id, c.end, true); s != http.StatusNoContent {
 				t.Fatalf("%s %d", c.end, s)
