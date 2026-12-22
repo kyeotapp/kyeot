@@ -49,7 +49,15 @@ func (s *Store) SetMark(ownerID, agentID, bundle, key string, m *Mark) (prev *Ma
 		}
 		return prev, tx.Commit()
 	}
-	a, err := json.Marshal(m.Among)
+	lists := m.Among
+	if prev != nil && slices.Contains(m.Among, prev.To) { // a second move before the agent wrote the first one down: the stored row is still where the first took it from
+		for _, l := range prev.Among {
+			if !slices.Contains(lists, l) {
+				lists = append(slices.Clone(lists), l)
+			}
+		}
+	}
+	a, err := json.Marshal(lists)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +147,7 @@ func keepMoved(stored, next any, marks []Mark, kept map[string]bool) {
 			return
 		}
 		for _, m := range marks {
-			if hasRow(a, m.Key) {
+			if hasRow(a, b, m) {
 				continue
 			}
 			for _, name := range append(slices.Clone(m.Among), m.To) {
@@ -170,10 +178,11 @@ func keepMoved(stored, next any, marks []Mark, kept map[string]bool) {
 	}
 }
 
-// hasRow tells whether any list of the object holds the row.
-func hasRow(o map[string]any, key string) bool {
-	for _, v := range o {
-		if len(rowsOf(v, key)) > 0 {
+// hasRow tells whether next still holds the marked row, in any list. A copy the mark does not touch that was there before says nothing.
+func hasRow(next, stored map[string]any, m Mark) bool {
+	for name, v := range next {
+		ours := name == m.To || slices.Contains(m.Among, name)
+		if len(rowsOf(v, m.Key)) > 0 && (ours || len(rowsOf(stored[name], m.Key)) == 0) {
 			return true
 		}
 	}
@@ -338,7 +347,9 @@ func applyMarks(v any, marks []Mark, byKey map[string]Mark, names []string) {
 		found := map[string][]any{}
 		for _, m := range marks {
 			if m.To != "" && !strings.HasPrefix(m.Key, "title:") { // an address names one article: the copy already in to stands for the others
-				found[m.Key] = rowsOf(x[m.To], m.Key)
+				if rows := rowsOf(x[m.To], m.Key); len(rows) > 0 {
+					found[m.Key] = rows[:1]
+				}
 			}
 		}
 		there := map[string]bool{}

@@ -171,7 +171,7 @@ func markAgent(t *testing.T, s *Store) string {
 func TestKeepMoved(t *testing.T) {
 	a, b := `{"link":"https://a.example/","n":1.50}`, `{"link":"https://b.example/"}`
 	moved := Mark{Key: "https://a.example/", To: "saved", Among: []string{"picks"}}
-	stored := `{"picks":[` + a + `],"saved":[` + b + `],"topics":[{"key":"ai","picks":[` + a + `],"saved":[]},{"key":"dev","picks":[],"saved":[]}]}`
+	stored := `{"picks":[` + a + `],"saved":[` + b + `],"other":[` + a + `],"topics":[{"key":"ai","picks":[` + a + `],"saved":[]},{"key":"dev","picks":[],"saved":[]}]}`
 	seen := moved
 	seen.Seen = true
 	drop := Mark{Key: moved.Key, Among: []string{"picks", "saved"}}
@@ -185,6 +185,7 @@ func TestKeepMoved(t *testing.T) {
 		{"picks left out altogether", `{"saved":[]}`, `{"picks":[` + a + `],"saved":[]}`, moved},
 		{"still in picks", `{"picks":[` + a + `],"saved":[]}`, `{"picks":[` + a + `],"saved":[]}`, moved},
 		{"the agent put it in another list", `{"picks":[],"saved":[],"read":[` + a + `]}`, `{"picks":[],"saved":[],"read":[` + a + `]}`, moved},
+		{"a copy in a list the mark does not touch, there all along", `{"picks":[],"other":[` + a + `]}`, `{"other":[` + a + `],"picks":[` + a + `]}`, moved},
 		{"left out after reading it", `{"picks":[],"saved":[]}`, `{"picks":[],"saved":[]}`, seen},
 		{"dropped by the user", `{"picks":[],"saved":[]}`, `{"picks":[],"saved":[]}`, drop},
 		{"picks is not a list", `{"picks":"x","saved":[]}`, `{"picks":"x","saved":[]}`, moved},
@@ -198,9 +199,38 @@ func TestKeepMoved(t *testing.T) {
 
 // A pick that is already saved does not show twice: the saved copy stands.
 func TestApplyMarksKeepsOneCopyPerAddress(t *testing.T) {
-	v := json.RawMessage(`{"picks":[{"link":"https://a.example/","reason":"r"}],"saved":[{"link":"https://b.example/"},{"link":"https://a.example/","title":"A"}]}`)
+	v := json.RawMessage(`{"picks":[{"link":"https://a.example/","reason":"r"}],"saved":[{"link":"https://b.example/"},{"link":"https://a.example/","title":"A"},{"link":"https://a.example/","title":"A"}]}`)
 	got := string(ApplyMarks(v, []Mark{{Key: "https://a.example/", To: "saved", Among: []string{"picks"}}}))
 	if want := `{"picks":[],"saved":[{"link":"https://a.example/","title":"A"},{"link":"https://b.example/"}]}`; got != want {
 		t.Fatalf("got %s\nwant %s", got, want)
 	}
+}
+
+// Saved, then read, before the agent wrote the save down: the row goes to archive, not back to picks. Undoing the second move leaves the first.
+func TestMarkAfterMark(t *testing.T) {
+	s, _ := openFile(t)
+	agent := markAgent(t, s)
+	if err := s.PutData(agent, "reading", json.RawMessage(`{"picks":[{"title":"A"}],"saved":[],"archive":[]}`), nil); err != nil {
+		t.Fatal(err)
+	}
+	set := func(to string, among ...string) *Mark {
+		t.Helper()
+		prev, err := s.SetMark(Owner, agent, "reading", "title:A", &Mark{Key: "title:A", To: to, Among: among})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return prev
+	}
+	check := func(want string) {
+		t.Helper()
+		d, err := s.Data(agent)
+		if err != nil || string(d["reading"].Value) != want {
+			t.Fatalf("got %s %v\nwant %s", d["reading"].Value, err, want)
+		}
+	}
+	set("saved", "picks")
+	prev := set("archive", "saved", "read")
+	check(`{"archive":[{"title":"A"}],"picks":[],"saved":[]}`)
+	set(prev.To, prev.Among...)
+	check(`{"archive":[],"picks":[],"saved":[{"title":"A"}]}`)
 }
