@@ -684,21 +684,22 @@ func TestRejoinIgnoresHeirAfterHandover(t *testing.T) {
 	}
 }
 
-// A member cannot see the owner's agents, so the member's copy of the room says when the agent is detached (requireOnline refuses an ask then),
-// and it follows the agent attaching and detaching without the member reloading.
+// A member cannot see the owner's agents, so the copy of a member who may ask says when the agent is detached (requireOnline refuses an ask then),
+// and it follows the agent attaching and detaching without the member reloading. Read-only members and the owner are not told.
 func TestMemberRoomCarriesAgentOffline(t *testing.T) {
 	h := decktest.New(t)
 	a := h.CreateAgent("Agent A")
 	var room protocol.Room
 	h.API("POST", "/api/rooms", map[string]any{"name": "Contest", "agentId": a.Agent.ID}, &room)
+	owner := h.ConnectClient()
 	tok2 := invite(t, h, "Bob")
 	friend := h.ConnectClientAs(tok2)
 	var inv struct{ Code string }
 	h.API("POST", "/api/rooms/"+room.ID+"/invite", nil, &inv)
 	var joined protocol.Room
 	h.APIAs(tok2, "POST", "/api/rooms/join", map[string]string{"code": inv.Code}, &joined)
-	if !joined.Shared || !joined.AgentOffline {
-		t.Fatalf("join answer: %+v", joined)
+	if !joined.Shared || joined.CanAsk || joined.AgentOffline {
+		t.Fatalf("join answer of a read-only member: %+v", joined)
 	}
 	listed := func(token string) protocol.Room {
 		t.Helper()
@@ -709,8 +710,8 @@ func TestMemberRoomCarriesAgentOffline(t *testing.T) {
 		}
 		return rooms[0]
 	}
-	if r := listed(tok2); !r.AgentOffline {
-		t.Fatalf("member list, agent never attached: %+v", r)
+	if r := listed(tok2); r.AgentOffline {
+		t.Fatalf("read-only member list: %+v", r)
 	}
 	if r := listed(decktest.OwnerToken); r.AgentOffline {
 		t.Fatalf("the owner's own room carries it: %+v", r)
@@ -723,6 +724,9 @@ func TestMemberRoomCarriesAgentOffline(t *testing.T) {
 	})
 	if s := h.APIAs(tok2, "POST", "/api/rooms/"+room.ID+"/messages", map[string]any{"text": "there?", "ask": true}, nil); s != http.StatusConflict {
 		t.Fatalf("ask while offline: %d", s)
+	}
+	if r := listed(tok2); !r.AgentOffline {
+		t.Fatalf("member list, agent never attached: %+v", r)
 	}
 
 	agent := h.StartFakeAgent(a.Token)
@@ -739,4 +743,5 @@ func TestMemberRoomCarriesAgentOffline(t *testing.T) {
 	if s := h.APIAs(tok2, "POST", "/api/rooms/"+room.ID+"/messages", map[string]any{"text": "there?", "ask": true}, nil); s != http.StatusConflict {
 		t.Fatalf("ask after detach: %d", s)
 	}
+	h.Quiet(owner, "the owner's room marked", 300*time.Millisecond, func(m protocol.ClientMessage) bool { return m.Type == "room" && m.Room.AgentOffline })
 }

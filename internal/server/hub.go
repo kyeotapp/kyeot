@@ -155,10 +155,10 @@ func (h *hub) toRoomMembers(ownerID string, r protocol.Room) {
 	}
 }
 
-// markAgentOffline marks a member's copy of a room when the owner's agent is detached: the same check as requireOnline,
-// so the app closes the ask box before the server would refuse it. Hold the hub lock.
+// markAgentOffline marks the copy of a member who may ask (CanAsk) when the owner's agent is detached: the same check as requireOnline,
+// so the app closes the ask box before the server would refuse it. Read-only members are not told. Set CanAsk first. Hold the hub lock.
 func (h *hub) markAgentOffline(r *protocol.Room) {
-	if r.Shared {
+	if r.Shared && r.CanAsk {
 		r.AgentOffline = h.agents[r.AgentID] == nil
 	}
 }
@@ -177,15 +177,13 @@ func (h *hub) agentRoomsToMembers(ownerID, agentID string) {
 	if !h.othersOnline(ownerID) {
 		return // members who come later read it from GET /api/rooms
 	}
-	rooms, err := h.store.Rooms(ownerID)
+	rooms, err := h.store.SharedRoomsOfAgent(ownerID, agentID)
 	if err != nil {
 		log.Printf("agent %s rooms: %v", agentID, err)
 		return
 	}
 	for _, r := range rooms {
-		if r.AgentID == agentID && !r.Shared {
-			h.toRoomMembers(ownerID, r)
-		}
+		h.toRoomMembers(ownerID, r)
 	}
 }
 
