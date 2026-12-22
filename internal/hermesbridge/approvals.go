@@ -202,7 +202,7 @@ func (b *Bridge) requestApproval(ctx context.Context, task string, r *run, ev he
 	var labels []string
 	scopes := map[string]string{}
 	for _, c := range choices {
-		if c == "session" { // per run in Hermes 0.22.4, so it reads like "once"; users never picked it
+		if c == "session" && len(choices) > 1 { // per run in Hermes 0.22.4, so it reads like "once"; users never picked it
 			continue
 		}
 		label := firstNonEmpty(choiceLabels[c], c)
@@ -226,7 +226,7 @@ func (b *Bridge) requestApproval(ctx context.Context, task string, r *run, ev he
 	b.mu.Unlock()
 	b.offerApproval(ctx, task, r, ap, protocol.AgentMessage{Type: "approval", Task: task, Question: question, Options: labels,
 		Context: approvalContext(said, ask), Request: clip(firstLine(ask), 200), Impact: approvalImpact(kinds, ev.Desc, ev.Command), Scopes: scopes,
-		Effect: approvalEffect(ev.Command), Why: approvalWhy(kinds, ev.Desc)})
+		Effect: approvalEffect(kinds, ev.Desc, ev.Command), Why: approvalWhy(kinds, ev.Desc)})
 }
 
 // offerApproval attaches the approval to its run and sends it; if disconnected, attach resends it on reconnect.

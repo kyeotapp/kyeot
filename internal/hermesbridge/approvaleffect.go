@@ -25,14 +25,32 @@ func approvalWhy(kinds []string, desc string) string {
 // clause is one thing the command does, as it reads mid-sentence ("…지우고") and at the end ("…지워요").
 type clause struct{ and, end string }
 
+// deleteKinds are Hermes classifications whose danger is a delete; the effect line must then name a delete.
+var deleteKinds = map[string]bool{
+	"recursive delete": true, "recursive delete (long flag)": true, "recursive delete (flags after operands)": true,
+	"find -delete": true, "find -exec/-execdir rm": true, "xargs with rm": true,
+	"git clean with force (deletes untracked files)": true,
+}
+
+// scriptRunners take a script as an argument; their words are not read for hosts or screen calls.
+var scriptRunners = map[string]bool{"python": true, "python3": true, "node": true, "ruby": true, "perl": true, "bash": true,
+	"sh": true, "zsh": true, "osascript": true, "deno": true, "bun": true, "php": true}
+
 // approvalEffect says in one line what the command does, read only from what the shell words show: rm and find -delete
 // targets, files written with > or >>, the folder cd moves to, internet hosts, and calls to the Kyeot screen API.
-// Empty when none of those are there; script bodies are not read.
-func approvalEffect(command string) string {
+// Empty when nothing is read, when a target hides a command ($(…), backticks, process substitution), or when a
+// classification Hermes gave is one the line would not cover: a line naming only the harmless part would mislead.
+func approvalEffect(kinds []string, desc, command string) string {
+	if len(kinds) == 0 && desc != "" {
+		kinds = []string{desc}
+	}
 	var where string
+	cds := 0
 	var deletes, writes []clause
-	var files []string
+	var files, words []string
+	hidden := false
 	for _, c := range shellCommands(command) {
+		hidden = hidden || c.hidden
 		for _, f := range c.writes {
 			if f != "" && !strings.HasPrefix(f, "/dev/") && !slices.Contains(files, fileName(f)) {
 				files = append(files, fileName(f))
@@ -42,10 +60,20 @@ func approvalEffect(command string) string {
 		if len(args) == 0 {
 			continue
 		}
-		switch path.Base(args[0]) {
+		for _, a := range args[1:] {
+			hidden = hidden || hidesCommand(a)
+		}
+		name := path.Base(args[0])
+		if !scriptRunners[name] {
+			words = append(words, args...)
+		}
+		switch name {
 		case "cd":
-			if where == "" && len(deletes) == 0 && len(files) == 0 && len(args) > 1 {
+			cds++
+			if len(deletes) == 0 && len(files) == 0 && len(args) > 1 {
 				where = folderName(args[1])
+			} else {
+				cds++ // a cd after something was done: one folder would not hold for all of it
 			}
 		case "rm":
 			if cl, ok := rmClause(args[1:]); ok {
@@ -57,18 +85,33 @@ func approvalEffect(command string) string {
 			}
 		}
 	}
+	if hidden || slices.ContainsFunc(files, hidesCommand) {
+		return ""
+	}
+	for _, k := range kinds {
+		switch {
+		case deleteKinds[k] && len(deletes) > 0:
+		case k == "overwrite project env/config via redirection" && len(files) > 0:
+		default:
+			return ""
+		}
+	}
+	if cds > 1 {
+		where = ""
+	}
 	if len(files) > 0 {
 		n := names(files)
 		writes = append(writes, clause{n + " 파일에 쓰고", n + " 파일에 써요"})
 	}
 	acts := append(deletes, writes...)
+	all := strings.Join(words, " ")
 	for _, d := range deckCalls {
-		if strings.Contains(command, ":7701"+d.path) {
+		if strings.Contains(all, ":7701"+d.path) {
 			acts = append(acts, clause{d.and, d.text})
 		}
 	}
 	var hosts []string
-	for _, m := range remoteHost.FindAllStringSubmatch(command, -1) {
+	for _, m := range remoteHost.FindAllStringSubmatch(all, -1) {
 		if h := m[1]; h != "127.0.0.1" && h != "localhost" && !slices.Contains(hosts, h) {
 			hosts = append(hosts, h)
 		}
@@ -98,6 +141,8 @@ func approvalEffect(command string) string {
 	}
 	return clip(b.String(), 120)
 }
+
+func hidesCommand(w string) bool { return strings.Contains(w, "$(") || strings.Contains(w, "`") }
 
 func rmClause(args []string) (clause, bool) {
 	recursive := false
@@ -152,13 +197,17 @@ func findClause(args []string) (clause, bool) {
 }
 
 // fileName is the last part of a path; a "*.ext" pattern reads as its extension.
+// fileName is the last part of a path; a "*.ext" pattern reads as its extension. A last part that says nothing alone
+// (".", "*", "/", a glob) keeps the whole path.
 func fileName(p string) string {
-	if b := path.Base(strings.TrimRight(p, "/")); strings.HasPrefix(b, "*.") && !strings.ContainsAny(b[2:], "*?[") && len(b) > 2 {
+	b := path.Base(strings.TrimRight(p, "/"))
+	switch {
+	case strings.HasPrefix(b, "*.") && len(b) > 2 && !strings.ContainsAny(b[2:], "*?[/"):
 		return b[2:]
-	} else if b != "." && b != "" {
-		return b
+	case b == "." || b == ".." || b == "/" || b == "" || strings.ContainsAny(b, "*?["):
+		return p
 	}
-	return p
+	return b
 }
 
 func folderName(p string) string {
@@ -189,6 +238,12 @@ func commandWords(words []string) []string {
 		switch w {
 		case "sudo", "env", "command", "nohup", "time", "exec":
 			words = words[1:]
+			for len(words) > 0 && strings.HasPrefix(words[0], "-") { // sudo -u root, env -i
+				if f := words[0]; len(words) > 1 && (f == "-u" || f == "-g" || f == "-h" || f == "-p" || f == "-C" || f == "-D") {
+					words = words[1:]
+				}
+				words = words[1:]
+			}
 			continue
 		}
 		return words
@@ -199,6 +254,7 @@ func commandWords(words []string) []string {
 type shellCmd struct {
 	words  []string
 	writes []string // targets of > and >>
+	hidden bool     // process substitution: a command inside a word position
 }
 
 // shellCommands splits a command line into simple commands as plain shell reading goes: quotes join words, $(…) and
@@ -231,10 +287,11 @@ func shellCommands(s string) []shellCmd {
 	}
 	end := func() {
 		flush()
-		if len(cur.words) > 0 || len(cur.writes) > 0 {
+		if len(cur.words) > 0 || len(cur.writes) > 0 || cur.hidden {
 			cmds = append(cmds, cur)
 		}
 		cur = shellCmd{}
+		next = ""
 	}
 	at := func(i int) rune {
 		if i < len(r) {
@@ -308,6 +365,9 @@ func shellCommands(s string) []shellCmd {
 				}
 			}
 			heredocs = heredocs[:0]
+		case (c == '<' || c == '>') && at(i+1) == '(':
+			cur.hidden = true
+			end()
 		case c == '>' || (c == '&' && at(i+1) == '>'):
 			if inWord && strings.Trim(word.String(), "0123456789") == "" { // 2>file: the digits are a descriptor
 				word.Reset()
