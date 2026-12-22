@@ -18,6 +18,29 @@ func draftNote(screen string) string {
 	return "saved in the draft, not live: the person is editing the screen " + screen + ", so this shows in the tab only if they save the edit. A write from outside that edit (a routine) should be sent again later"
 }
 
+// liveNote: a write from another task than the open edit of screen went live. held is whether the draft holds its own value
+// of what was written (bundle, or the screen spec when bundle is empty), which replaces this write if the person saves the edit.
+func liveNote(screen, bundle string, held bool) string {
+	s := "saved live, not in the draft: the person is editing the screen " + screen + " in another chat and this write is not part of that edit"
+	if held {
+		what := "screen"
+		if bundle != "" {
+			what = "bundle " + bundle
+		}
+		s += ". That edit's draft has its own " + what + ", which replaces this one if the person saves the edit"
+	}
+	return s
+}
+
+// passedNote is liveNote for a bundle write that passed by an open draft, or nothing.
+func passedNote(passed *store.Draft, name string) string {
+	if passed == nil {
+		return ""
+	}
+	_, held := passed.Data[name]
+	return liveNote(passed.ScreenID, name, held)
+}
+
 // fencedReason: a write that names the stopped task belongs to the edit; one without a task may be a routine's.
 func fencedReason(f draftFence, task string, now time.Time) string {
 	why := "the person stopped editing the screen " + f.screen + "; this write is dropped"
@@ -29,7 +52,7 @@ func fencedReason(f draftFence, task string, now time.Time) string {
 
 // screenBlankNotes: what the spec an agent wrote will draw empty. A bundle it draws that does not exist, bad rows, unknown deck paths.
 // Not for ui.template: a template just placed waits for its bundle by design.
-func (h *hub) screenBlankNotes(ownerID, agentID string, raw []byte) []string {
+func (h *hub) screenBlankNotes(ownerID, agentID, task string, raw []byte) []string {
 	parts, err := h.parts(agentID)
 	if err != nil {
 		return nil
@@ -40,7 +63,7 @@ func (h *hub) screenBlankNotes(ownerID, agentID string, raw []byte) []string {
 	}
 	notes := uicatalog.BlankNotes(exp)
 	have, err := h.store.Data(agentID)
-	if d, ok := h.openDraft(ownerID, agentID, s.ID); ok {
+	if d, ok, _ := h.draftFor(ownerID, agentID, s.ID, task); ok {
 		have, err = h.draftData(agentID, d)
 	}
 	if err != nil {

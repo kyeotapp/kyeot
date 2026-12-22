@@ -84,18 +84,38 @@ func (h *hub) draftReads(agentID string, d store.Draft) map[string]bool {
 	return out
 }
 
-// draftForData is the open draft a bundle write belongs to: the first whose screen reads the bundle.
-func (h *hub) draftForData(ownerID, agentID, name string) (store.Draft, bool) {
+// draftFor is the screen's open draft when a write from task belongs to its edit. A write naming another task than the
+// screen's chat (a routine run) is not part of the edit: ok is false and skipped is true, with the draft it passed by, so it
+// goes live with a note. A write without a task cannot be told apart from the edit's own (the Hermes bridge tags none), so it
+// still goes to the draft.
+func (h *hub) draftFor(ownerID, agentID, screenID, task string) (d store.Draft, ok, skipped bool) {
+	d, ok = h.openDraft(ownerID, agentID, screenID)
+	if !ok || task == "" || task == h.store.ScreenTaskOf(ownerID, agentID, screenID) {
+		return d, ok, false
+	}
+	return d, false, true
+}
+
+// draftForData is the open draft a bundle write from task belongs to: the first whose screen reads the bundle and whose edit
+// the write is part of. passed is an open draft reading the bundle that the write is not part of.
+func (h *hub) draftForData(ownerID, agentID, task, name string) (d store.Draft, ok bool, passed *store.Draft) {
 	drafts, err := h.store.Drafts(agentID)
 	if err != nil {
-		return store.Draft{}, false
+		return store.Draft{}, false, nil
 	}
 	for _, d := range drafts {
-		if open, ok := h.openDraft(ownerID, agentID, d.ScreenID); ok && h.draftReads(agentID, open)[name] {
-			return open, true
+		open, ok, skipped := h.draftFor(ownerID, agentID, d.ScreenID, task)
+		if !ok && !skipped || !h.draftReads(agentID, open)[name] {
+			continue
+		}
+		if ok {
+			return open, true, nil
+		}
+		if passed == nil {
+			passed = &open
 		}
 	}
-	return store.Draft{}, false
+	return store.Draft{}, false, passed
 }
 
 // fenced refuses a late write of a stopped edit for draftFenceFor: the stopped screen, or a bundle its saved or draft design
@@ -114,7 +134,7 @@ func (h *hub) fenced(agentID, task, screenID, bundle string) error {
 	return nil
 }
 
-// agentPutScreen is an agent's ui.put: into the draft while the screen's edit is open, otherwise saved.
+// agentPutScreen is an agent's ui.put: into the draft while the screen's edit is open and the put is part of it, otherwise saved.
 func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, replace string) (string, string, error) {
 	var head struct {
 		ID string `json:"id"`
@@ -123,7 +143,8 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 	if err := h.fenced(agentID, task, head.ID, ""); err != nil {
 		return head.ID, "", err
 	}
-	if d, ok := h.openDraft(ownerID, agentID, head.ID); ok {
+	d, ok, skipped := h.draftFor(ownerID, agentID, head.ID, task)
+	if ok {
 		if err := checkReplaceCombo(place, replace); err != nil {
 			return head.ID, "", err
 		}
@@ -133,7 +154,11 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 		}
 		return head.ID, joinNotes([]string{draftNote(d.ScreenID), note}), nil
 	}
-	return h.putScreen(ownerID, agentID, raw, place, replace)
+	id, note, err := h.putScreen(ownerID, agentID, raw, place, replace)
+	if err == nil && skipped {
+		note = joinNotes([]string{liveNote(d.ScreenID, "", d.Spec != nil), note})
+	}
+	return id, note, err
 }
 
 func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {
@@ -212,7 +237,7 @@ func (h *hub) draftData(agentID string, d store.Draft) (map[string]store.DataRow
 	return data, nil
 }
 
-// agentPutData is an agent's data.put: into the open draft whose screen reads the bundle, otherwise saved.
+// agentPutData is an agent's data.put: into the open draft whose screen reads the bundle and whose edit the put is part of, otherwise saved.
 func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMessage) (string, error) {
 	if h.sensorWrite(agentID, name) {
 		return h.putData(ownerID, agentID, name, raw)
@@ -220,13 +245,13 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if err := h.fenced(agentID, task, "", name); err != nil {
 		return "", err
 	}
-	d, ok := h.draftForData(ownerID, agentID, name)
+	d, ok, passed := h.draftForData(ownerID, agentID, task, name)
 	if !ok {
 		note, err := h.putData(ownerID, agentID, name, raw)
 		if err != nil {
 			return "", err
 		}
-		return joinNotes([]string{note, h.bundleNameNote(agentID, name)}), nil
+		return joinNotes([]string{passedNote(passed, name), note, h.bundleNameNote(agentID, name)}), nil
 	}
 	switch {
 	case name == "deck":
@@ -276,9 +301,9 @@ func (h *hub) agentRemoveData(ownerID, agentID, task, name string) (string, erro
 	if err := h.fenced(agentID, task, "", name); err != nil {
 		return "", err
 	}
-	d, ok := h.draftForData(ownerID, agentID, name)
+	d, ok, passed := h.draftForData(ownerID, agentID, task, name)
 	if !ok {
-		return "", h.removeData(ownerID, agentID, name)
+		return passedNote(passed, name), h.removeData(ownerID, agentID, name)
 	}
 	have, err := h.draftData(agentID, d)
 	if err != nil {
@@ -309,14 +334,15 @@ func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
 }
 
 // withOpenDrafts shows an agent its open drafts in ui.list, so it edits on top of what it already changed.
-func (h *hub) withOpenDrafts(ownerID, agentID string, state *uiState) {
+// A list from another task gets the saved values: its writes go live, so a draft it read would go live with them.
+func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 	drafts, err := h.store.Drafts(agentID)
 	if err != nil {
 		return
 	}
 	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
 	for _, d := range drafts {
-		if _, ok := h.openDraft(ownerID, agentID, d.ScreenID); !ok {
+		if _, ok, _ := h.draftFor(ownerID, agentID, d.ScreenID, task); !ok {
 			continue
 		}
 		if i := slices.IndexFunc(state.Screens, func(r store.ScreenRow) bool { return r.ID == d.ScreenID }); i >= 0 && d.Spec != nil {
