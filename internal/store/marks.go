@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 )
 
 // A list mark moves one row of a bundle between sibling lists, or drops it, without the agent.
@@ -85,77 +86,108 @@ func (s *Store) Marks(agentID string) (map[string][]Mark, error) {
 	return out, rows.Err()
 }
 
-// MarksSeen records that the agent was handed its bundles with the marks laid over: from here on, a row it leaves out was left out on purpose.
-func (s *Store) MarksSeen(agentID string) error {
-	_, err := s.db.Exec(`UPDATE list_marks SET seen = 1 WHERE agent_id = ? AND seen = 0`, agentID)
-	return err
+// MarksSeen records that the agent was handed data, its bundles with the marks laid over: a row it leaves out from here on was left out on purpose.
+// A mark whose row is not in what it was handed (an open draft without it) stays unseen.
+func (s *Store) MarksSeen(agentID string, data map[string]DataRow) error {
+	all, err := s.Marks(agentID)
+	if err != nil {
+		return err
+	}
+	for bundle, marks := range all {
+		marks = slices.DeleteFunc(marks, func(m Mark) bool { return m.Seen || m.To == "" })
+		if len(marks) == 0 {
+			continue
+		}
+		v := decode(data[bundle].Value)
+		for _, m := range marks {
+			if !keysIn(v, append(slices.Clone(m.Among), m.To))[m.Key] {
+				continue
+			}
+			if _, err := s.db.Exec(`UPDATE list_marks SET seen = 1 WHERE agent_id = ? AND bundle = ? AND key = ?`, agentID, bundle, m.Key); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
-// KeepMoved puts back rows the user moved that the agent's put leaves out because it was built from a copy read before the move.
-// before is the value with marks laid over. The row returns to the front of the same list of the same object, so topic copies return too.
-// Rows of marks the agent has seen stay out. next comes back unchanged when nothing is missing.
-func KeepMoved(before, next json.RawMessage, marks []Mark) json.RawMessage {
+// KeepMoved puts back rows the user moved that next leaves out because it was built from a copy read before the move.
+// stored is the bundle as kept, without marks: the row returns to the front of the list it is in there, topic copies too, and the mark
+// moves it from there, so forgetting the mark still undoes the move. Rows the agent has seen moved, or put in some other list, are left alone.
+// It returns next unchanged and 0 when nothing is missing, else the new value and how many rows came back.
+func KeepMoved(stored, next json.RawMessage, marks []Mark) (json.RawMessage, int) {
 	marks = slices.DeleteFunc(slices.Clone(marks), func(m Mark) bool { return m.Seen || m.To == "" })
 	if len(marks) == 0 {
-		return next
+		return next, 0
 	}
-	b, a := decode(before), decode(next)
-	if b == nil || a == nil || !keepMoved(b, a, marks) {
-		return next
+	b, a := decode(stored), decode(next)
+	kept := map[string]bool{}
+	if b == nil || a == nil {
+		return next, 0
 	}
-	return encode(a, next)
+	if keepMoved(b, a, marks, kept); len(kept) == 0 {
+		return next, 0
+	}
+	return encode(a, next), len(kept)
 }
 
-func keepMoved(before, next any, marks []Mark) (changed bool) {
-	switch b := before.(type) {
+func keepMoved(stored, next any, marks []Mark, kept map[string]bool) {
+	switch b := stored.(type) {
 	case map[string]any:
 		a, ok := next.(map[string]any)
 		if !ok {
-			return false
+			return
 		}
 		for _, m := range marks {
-			from, _ := b[m.To].([]any)
-			to, isList := a[m.To].([]any)
-			if !isList && a[m.To] != nil {
+			if hasRow(a, m.Key) {
 				continue
 			}
-			has := func(name string) bool {
-				list, _ := a[name].([]any)
-				return slices.ContainsFunc(list, func(row any) bool { return RowKey(row) == m.Key })
-			}
-			if has(m.To) || slices.ContainsFunc(m.Among, has) {
-				continue
-			}
-			var rows []any
-			for _, row := range from {
-				if RowKey(row) == m.Key {
-					rows = append(rows, row)
+			for _, name := range append(slices.Clone(m.Among), m.To) {
+				rows := rowsOf(b[name], m.Key)
+				to, isList := a[name].([]any)
+				if len(rows) == 0 || (!isList && a[name] != nil) {
+					continue
 				}
-			}
-			if len(rows) > 0 {
-				a[m.To] = append(rows, to...)
-				changed = true
+				a[name] = append(rows, to...)
+				kept[m.Key] = true
+				break
 			}
 		}
 		for k, child := range b {
-			changed = keepMoved(child, a[k], marks) || changed
+			keepMoved(child, a[k], marks, kept)
 		}
 	case []any:
 		a, ok := next.([]any)
 		if !ok {
-			return false
+			return
 		}
 		for _, child := range b {
 			id := itemID(child)
-			if id == "" {
-				continue
-			}
-			if i := slices.IndexFunc(a, func(x any) bool { return itemID(x) == id }); i >= 0 {
-				changed = keepMoved(child, a[i], marks) || changed
+			if i := slices.IndexFunc(a, func(x any) bool { return id != "" && itemID(x) == id }); i >= 0 {
+				keepMoved(child, a[i], marks, kept)
 			}
 		}
 	}
-	return changed
+}
+
+// hasRow tells whether any list of the object holds the row.
+func hasRow(o map[string]any, key string) bool {
+	for _, v := range o {
+		if len(rowsOf(v, key)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func rowsOf(list any, key string) (rows []any) {
+	l, _ := list.([]any)
+	for _, row := range l {
+		if RowKey(row) == key {
+			rows = append(rows, row)
+		}
+	}
+	return rows
 }
 
 // itemID names a pick item such as a topic: its key, else its label.
@@ -304,6 +336,15 @@ func applyMarks(v any, marks []Mark, byKey map[string]Mark, names []string) {
 	case map[string]any:
 		usable := func(m Mark) bool { _, ok := x[m.To].([]any); return m.To == "" || ok || x[m.To] == nil } // to that is not a list leaves this object alone
 		found := map[string][]any{}
+		for _, m := range marks {
+			if m.To != "" && !strings.HasPrefix(m.Key, "title:") { // an address names one article: the copy already in to stands for the others
+				found[m.Key] = rowsOf(x[m.To], m.Key)
+			}
+		}
+		there := map[string]bool{}
+		for k, rows := range found {
+			there[k] = len(rows) > 0
+		}
 		for _, name := range names {
 			list, ok := x[name].([]any)
 			if !ok {
@@ -317,7 +358,7 @@ func applyMarks(v any, marks []Mark, byKey map[string]Mark, names []string) {
 					keep = append(keep, row)
 					continue
 				}
-				if !slices.ContainsFunc(found[k], func(f any) bool { return reflect.DeepEqual(f, row) }) {
+				if !there[k] && !slices.ContainsFunc(found[k], func(f any) bool { return reflect.DeepEqual(f, row) }) {
 					found[k] = append(found[k], row) // a copy already in to moves to the front, not doubled
 				}
 			}
