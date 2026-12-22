@@ -38,6 +38,9 @@ type AgentMessage struct {
 	Request string            `json:"request,omitempty"`
 	Impact  []string          `json:"impact,omitempty"`
 	Scopes  map[string]string `json:"scopes,omitempty"`
+	// approval — optional plain-words line of what the command does, and why it is asked. The push body uses effect
+	Effect string `json:"effect,omitempty"`
+	Why    string `json:"why,omitempty"`
 	// reaction — emoji attached to the user's last message
 	Emoji string `json:"emoji,omitempty"`
 	// hello — the agent's own info. Kind is the type. Features is optional (if omitted, the server infers from received messages)

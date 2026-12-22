@@ -144,6 +144,29 @@ func TestPushOnApproval(t *testing.T) {
 	}
 }
 
+func TestApprovalPushSaysTheEffectNotTheCommand(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "production")
+	agent := h.StartFakeAgent(a.Token)
+	openTask(agent, "t1")
+	ask := func(id string, m protocol.AgentMessage) string {
+		m.Type, m.Task, m.ID, m.Options = "approval", "t1", id, []string{"한 번 허용", "거절"}
+		agent.Send(context.Background(), m)
+		return nextPush(t, f).notice.Body
+	}
+	cmd := "recursive delete\nrm -r ~/.hermes/cache/scratch/old"
+	if got := ask("a1", protocol.AgentMessage{Question: cmd, Effect: "old 폴더를 폴더째 지워요", Why: "폴더째 지우는 명령이라 물어봐요"}); got != "old 폴더를 폴더째 지워요" {
+		t.Fatalf("effect: %q", got)
+	}
+	if got := ask("a2", protocol.AgentMessage{Question: "script execution via -e/-c flag\npython3 -c 'x'", Why: "스크립트를 바로 실행하는 명령이라 물어봐요"}); got != "하는 일 설명이 없어요" {
+		t.Fatalf("no effect: %q", got)
+	}
+	if got := ask("a3", protocol.AgentMessage{Question: "Deploy to staging?\n./deploy.sh staging"}); got != "Deploy to staging?" {
+		t.Fatalf("plain agent: %q", got)
+	}
+}
+
 func TestPushOnRoutineRun(t *testing.T) {
 	h, f := pushHarness(t)
 	a := h.CreateAgent("Agent A")

@@ -10,8 +10,10 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/push"
 	"github.com/kyeotapp/kyeot/internal/store"
 )
@@ -28,6 +30,23 @@ const (
 	answerFallback   = "답이 도착했어요"
 	approvalFallback = "확인이 필요해요"
 )
+
+const noEffect = "하는 일 설명이 없어요"
+
+// approvalPushBody is what the push says about an approval: the plain-words effect, never the raw command or the
+// English classification. An agent that sends neither effect nor any description gets its first question line.
+func approvalPushBody(msg protocol.AgentMessage) string {
+	switch {
+	case msg.Kind == "choice":
+		return msg.Question
+	case msg.Effect != "":
+		return msg.Effect
+	case msg.Why != "" || msg.Context != "" || len(msg.Impact) > 0:
+		return noEffect
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(msg.Question), "\n")
+	return line
+}
 
 // notify pushes only to people whose app is closed. With members, also to members of shared rooms holding that task as a post (routine results only). Called under the hub lock.
 func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, members bool) {
