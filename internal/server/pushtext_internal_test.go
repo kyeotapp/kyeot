@@ -61,6 +61,8 @@ func TestPushTextCases(t *testing.T) {
 		{"1. 하나\n2) 둘\n* [x] 셋", "하나 둘 셋"},
 		{"![그림](a.png) 보기", "그림 보기"},
 		{"###", ""},
+		{"원인은 경로였어요. " + strings.Repeat("가", 50) + " /opt/homebrew/Cellar/hermes-agent/0.22.4/libexec/lib/python3.14/site-packages/cron/scheduler.py 를 봤어요",
+			"원인은 경로였어요. " + strings.Repeat("가", 50) + " /opt/homebrew/Cellar/hermes-agent/0.22.4/libexec/lib/…"},
 		{"`__init__` 와 `a*b*` 와 `[x](y)`", "__init__ 와 a*b* 와 [x](y)"},
 		{"x**2 + y**2 = r**2", "x**2 + y**2 = r**2"},
 		{"[위키](https://e.com/Go_(language)) 참고", "위키 참고"},

@@ -22,7 +22,7 @@ var (
 )
 
 // pushText turns an agent's markdown into one plain line of at most max runes for a notification.
-// A cut lands on a space and ends in "…".
+// A cut lands on a space or a path separator, and ends in "…".
 func pushText(s string, max int) string {
 	var parts []string
 	for _, line := range strings.Split(s, "\n") {
@@ -72,8 +72,12 @@ func cutAtSpace(s string, max int) string {
 		return s
 	}
 	head := string(r[:max-1]) // room for the ellipsis
-	if i := strings.LastIndex(head, " "); i > 0 && utf8.RuneCountInString(head[:i]) > max/2 {
-		head = head[:i]
+	at := strings.LastIndex(head, " ")
+	if i := strings.LastIndexAny(head, "/\\"); i+1 > at {
+		at = i + 1 // inside a long path or URL: end on its separator
+	}
+	if at > 0 && utf8.RuneCountInString(head[:at]) > max/2 {
+		head = head[:at]
 	}
 	return strings.TrimRight(head, " ") + "…"
 }
