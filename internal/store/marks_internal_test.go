@@ -167,3 +167,29 @@ func markAgent(t *testing.T, s *Store) string {
 	}
 	return ag.ID
 }
+
+func TestKeepMoved(t *testing.T) {
+	a, b := `{"link":"https://a.example/","n":1.50}`, `{"link":"https://b.example/"}`
+	moved := Mark{Key: "https://a.example/", To: "saved", Among: []string{"picks"}}
+	before := ApplyMarks(json.RawMessage(`{"picks":[`+a+`],"saved":[`+b+`],"topics":[{"key":"ai","picks":[`+a+`],"saved":[]},{"key":"dev","picks":[],"saved":[]}]}`), []Mark{moved})
+	seen := moved
+	seen.Seen = true
+	drop := Mark{Key: moved.Key, Among: []string{"picks", "saved"}}
+	for _, c := range []struct {
+		name, next, want string
+		mark             Mark
+	}{
+		{"picks replaced from an old copy: back in saved, topic copy too, topics matched by key",
+			`{"picks":[],"saved":[` + b + `],"topics":[{"key":"dev","picks":[],"saved":[]},{"key":"ai","picks":[],"saved":[]}]}`,
+			`{"picks":[],"saved":[` + a + `,` + b + `],"topics":[{"key":"dev","picks":[],"saved":[]},{"key":"ai","picks":[],"saved":[` + a + `]}]}`, moved},
+		{"saved left out altogether", `{"picks":[]}`, `{"picks":[],"saved":[` + a + `]}`, moved},
+		{"still in picks: the mark moves it", `{"picks":[` + a + `],"saved":[]}`, `{"picks":[` + a + `],"saved":[]}`, moved},
+		{"left out after reading it", `{"picks":[],"saved":[]}`, `{"picks":[],"saved":[]}`, seen},
+		{"dropped by the user", `{"picks":[],"saved":[]}`, `{"picks":[],"saved":[]}`, drop},
+		{"saved is not a list", `{"picks":[],"saved":"x"}`, `{"picks":[],"saved":"x"}`, moved},
+	} {
+		if got := string(KeepMoved(before, json.RawMessage(c.next), []Mark{c.mark})); got != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+}

@@ -16,6 +16,7 @@ type Mark struct {
 	To    string   `json:"to"`    // sibling list it goes to the front of; "" drops it
 	Among []string `json:"among"` // lists it is taken out of
 	At    int64    `json:"at"`
+	Seen  bool     `json:"-"` // the agent read its bundles since the mark was set
 }
 
 // MaxMarks is how many marks one bundle keeps; the oldest go first.
@@ -51,8 +52,8 @@ func (s *Store) SetMark(ownerID, agentID, bundle, key string, m *Mark) (prev *Ma
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`INSERT INTO list_marks (owner_id, agent_id, bundle, key, target, among, at) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(agent_id, bundle, key) DO UPDATE SET owner_id = excluded.owner_id, target = excluded.target, among = excluded.among, at = excluded.at`,
+	if _, err := tx.Exec(`INSERT INTO list_marks (owner_id, agent_id, bundle, key, target, among, at, seen) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+		ON CONFLICT(agent_id, bundle, key) DO UPDATE SET owner_id = excluded.owner_id, target = excluded.target, among = excluded.among, at = excluded.at, seen = 0`,
 		ownerID, agentID, bundle, key, m.To, string(a), now()); err != nil {
 		return nil, err
 	}
@@ -66,7 +67,7 @@ func (s *Store) SetMark(ownerID, agentID, bundle, key string, m *Mark) (prev *Ma
 
 // Marks returns the agent's marks by bundle, oldest first.
 func (s *Store) Marks(agentID string) (map[string][]Mark, error) {
-	rows, err := s.db.Query(`SELECT bundle, key, target, among, at FROM list_marks WHERE agent_id = ? ORDER BY at, rowid`, agentID)
+	rows, err := s.db.Query(`SELECT bundle, key, target, among, at, seen FROM list_marks WHERE agent_id = ? ORDER BY at, rowid`, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -75,13 +76,118 @@ func (s *Store) Marks(agentID string) (map[string][]Mark, error) {
 	for rows.Next() {
 		var bundle, among string
 		var m Mark
-		if err := rows.Scan(&bundle, &m.Key, &m.To, &among, &m.At); err != nil {
+		if err := rows.Scan(&bundle, &m.Key, &m.To, &among, &m.At, &m.Seen); err != nil {
 			return nil, err
 		}
 		json.Unmarshal([]byte(among), &m.Among)
 		out[bundle] = append(out[bundle], m)
 	}
 	return out, rows.Err()
+}
+
+// MarksSeen records that the agent was handed its bundles with the marks laid over: from here on, a row it leaves out was left out on purpose.
+func (s *Store) MarksSeen(agentID string) error {
+	_, err := s.db.Exec(`UPDATE list_marks SET seen = 1 WHERE agent_id = ? AND seen = 0`, agentID)
+	return err
+}
+
+// KeepMoved puts back rows the user moved that the agent's put leaves out because it was built from a copy read before the move.
+// before is the value with marks laid over. The row returns to the front of the same list of the same object, so topic copies return too.
+// Rows of marks the agent has seen stay out. next comes back unchanged when nothing is missing.
+func KeepMoved(before, next json.RawMessage, marks []Mark) json.RawMessage {
+	marks = slices.DeleteFunc(slices.Clone(marks), func(m Mark) bool { return m.Seen || m.To == "" })
+	if len(marks) == 0 {
+		return next
+	}
+	b, a := decode(before), decode(next)
+	if b == nil || a == nil || !keepMoved(b, a, marks) {
+		return next
+	}
+	return encode(a, next)
+}
+
+func keepMoved(before, next any, marks []Mark) (changed bool) {
+	switch b := before.(type) {
+	case map[string]any:
+		a, ok := next.(map[string]any)
+		if !ok {
+			return false
+		}
+		for _, m := range marks {
+			from, _ := b[m.To].([]any)
+			to, isList := a[m.To].([]any)
+			if !isList && a[m.To] != nil {
+				continue
+			}
+			has := func(name string) bool {
+				list, _ := a[name].([]any)
+				return slices.ContainsFunc(list, func(row any) bool { return RowKey(row) == m.Key })
+			}
+			if has(m.To) || slices.ContainsFunc(m.Among, has) {
+				continue
+			}
+			var rows []any
+			for _, row := range from {
+				if RowKey(row) == m.Key {
+					rows = append(rows, row)
+				}
+			}
+			if len(rows) > 0 {
+				a[m.To] = append(rows, to...)
+				changed = true
+			}
+		}
+		for k, child := range b {
+			changed = keepMoved(child, a[k], marks) || changed
+		}
+	case []any:
+		a, ok := next.([]any)
+		if !ok {
+			return false
+		}
+		for _, child := range b {
+			id := itemID(child)
+			if id == "" {
+				continue
+			}
+			if i := slices.IndexFunc(a, func(x any) bool { return itemID(x) == id }); i >= 0 {
+				changed = keepMoved(child, a[i], marks) || changed
+			}
+		}
+	}
+	return changed
+}
+
+// itemID names a pick item such as a topic: its key, else its label.
+func itemID(v any) string {
+	o, _ := v.(map[string]any)
+	for _, k := range []string{"key", "label"} {
+		if s, ok := o[k].(string); ok && s != "" {
+			return k + ":" + s
+		}
+	}
+	return ""
+}
+
+// decode keeps numbers as written; nil when v is not JSON.
+func decode(v json.RawMessage) any {
+	d := json.NewDecoder(bytes.NewReader(v))
+	d.UseNumber()
+	var out any
+	if d.Decode(&out) != nil {
+		return nil
+	}
+	return out
+}
+
+func encode(v any, orElse json.RawMessage) json.RawMessage {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if e.Encode(v) != nil {
+		return orElse
+	}
+	return bytes.TrimRight(b.Bytes(), "\n")
 }
 
 // SettleMarks runs when the agent puts a bundle; before is the value it was shown, marks laid over.
@@ -175,10 +281,8 @@ func ApplyMarks(value json.RawMessage, marks []Mark) json.RawMessage {
 	if len(marks) == 0 {
 		return value
 	}
-	d := json.NewDecoder(bytes.NewReader(value))
-	d.UseNumber()
-	var v any
-	if d.Decode(&v) != nil {
+	v := decode(value)
+	if v == nil {
 		return value
 	}
 	byKey := make(map[string]Mark, len(marks))
@@ -192,13 +296,7 @@ func ApplyMarks(value json.RawMessage, marks []Mark) json.RawMessage {
 		}
 	}
 	applyMarks(v, marks, byKey, names)
-	var b bytes.Buffer
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	if e.Encode(v) != nil {
-		return value
-	}
-	return bytes.TrimRight(b.Bytes(), "\n")
+	return encode(v, value)
 }
 
 func applyMarks(v any, marks []Mark, byKey map[string]Mark, names []string) {

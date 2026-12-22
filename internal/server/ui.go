@@ -505,18 +505,20 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if _, ok := have[name]; !ok && len(have) >= uicatalog.MaxDataBundles() {
 		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
 	}
-	notes, warnings, err := h.dataWarnings(agentID, name, value.Bytes())
-	if err != nil {
-		return "", err
-	}
 	marks, err := h.store.Marks(agentID)
 	if err != nil {
 		return "", err
 	}
-	if err := h.store.PutData(agentID, name, value.Bytes(), warnings); err != nil {
+	before := store.ApplyMarks(have[name].Value, marks[name])
+	next := store.KeepMoved(before, value.Bytes(), marks[name])
+	notes, warnings, err := h.dataWarnings(agentID, name, next)
+	if err != nil {
 		return "", err
 	}
-	if err := h.store.SettleMarks(agentID, name, store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name]); err != nil {
+	if err := h.store.PutData(agentID, name, next, warnings); err != nil {
+		return "", err
+	}
+	if err := h.store.SettleMarks(agentID, name, before, next, marks[name]); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
@@ -679,6 +681,9 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		h.withOpenDrafts(a.OwnerID, a.ID, &state)
 		raw, err := json.Marshal(state)
 		if err != nil {
+			return err
+		}
+		if err := h.store.MarksSeen(a.ID); err != nil {
 			return err
 		}
 		h.toAgent(a.ID, protocol.ServerMessage{Type: "ui.state", UI: raw})

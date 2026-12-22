@@ -248,10 +248,15 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if _, ok := have[name]; !ok && len(have) >= uicatalog.MaxDataBundles() {
 		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
 	}
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, value.Bytes()); err != nil {
+	marks, err := h.store.Marks(agentID)
+	if err != nil {
 		return "", err
 	}
-	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, value.Bytes()))
+	next := store.KeepMoved(store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name])
+	if err := h.store.SetDraftData(agentID, d.ScreenID, name, next); err != nil {
+		return "", err
+	}
+	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return joinNotes(append([]string{draftNote(d.ScreenID)}, notes...)), nil
 }

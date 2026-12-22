@@ -580,3 +580,19 @@ func TestDraftShowsListMarks(t *testing.T) {
 		break
 	}
 }
+
+// A row moved after the agent last read its bundle survives a put into the draft that leaves it out, and the save of that draft.
+func TestDraftPutKeepsMovedRow(t *testing.T) {
+	r := newDraftRig(t)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"picks":[{"title":"A"}],"saved":[]}`)}), true)
+	task := draftSend(t, r.h, r.id, "edit", true)
+	readTaskStart(t, r.conn, task.ID)
+	if s := r.h.API("PUT", "/api/agents/"+r.id+"/ui/data/habits/marks", map[string]any{"key": "title:A", "to": "saved", "among": []string{"picks"}}, nil); s != http.StatusOK {
+		t.Fatalf("mark %d", s)
+	}
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"picks":[{"title":"B"}],"saved":[]}`)}), true)
+	d := uiOf(t, r.h, r.id).Drafts["habits"]
+	if d.Data["habits"] == nil || string(d.Data["habits"].Value) != `{"picks":[{"title":"B"}],"saved":[{"title":"A"}]}` {
+		t.Fatalf("the draft keeps the moved row: %+v", d.Data["habits"])
+	}
+}
