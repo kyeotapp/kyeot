@@ -1,0 +1,76 @@
+package server
+
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// The routine push a user got on 12-22, as the phone showed it.
+const cronCapture = "# Cron Job: 읽을거리-자동-추천 **Job ID:** 27486776f941 **Run Time:** 2026-12-22 09:00:01 **Mode:** monitor **Status:** no_chan"
+
+// A multi-line routine report in the same shape, long enough to be cut.
+const cronReport = `# Cron Job: 읽을거리-자동-추천
+
+**Job ID:** 27486776f941
+**Run Time:** 2026-12-22 09:00:01
+**Mode:** monitor
+**Status:** no_change
+
+## Response
+
+- 새 글 3개를 찾았어요. [첫 글](https://example.com/a) 은 ` + "`Go 1.27`" + ` 소식입니다.
+> 다음 실행은 내일 09:00
+` + "```\nlog line\n```"
+
+func TestPushTextCapture(t *testing.T) {
+	want := "Cron Job: 읽을거리-자동-추천 Job ID: 27486776f941 Run Time: 2026-12-22 09:00:01 Mode: monitor Status: no_chan"
+	if got := pushText(cronCapture, pushBodyRunes); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestPushTextCutsOnWordBoundary(t *testing.T) {
+	full := "Cron Job: 읽을거리-자동-추천 Job ID: 27486776f941 Run Time: 2026-12-22 09:00:01 Mode: monitor Status: no_change Response 새 글 3개를 찾았어요. 첫 글 은 Go 1.27 소식입니다. 다음 실행은 내일 09:00 log line"
+	got := pushText(cronReport, pushBodyRunes)
+	if n := utf8.RuneCountInString(got); n > pushBodyRunes {
+		t.Fatalf("%d runes: %q", n, got)
+	}
+	for _, mark := range []string{"#", "**", "`", "[", "](", "> ", "- ", "http"} {
+		if strings.Contains(got, mark) {
+			t.Fatalf("markdown %q left in %q", mark, got)
+		}
+	}
+	head, ok := strings.CutSuffix(got, "…")
+	if !ok || !strings.HasPrefix(full, head) || full[len(head)] != ' ' {
+		t.Fatalf("not cut at a word end: %q", got)
+	}
+	if utf8.RuneCountInString(head) < pushBodyRunes/2 {
+		t.Fatalf("cut too early: %q", got)
+	}
+}
+
+func TestPushTextCases(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"Pay now?", "Pay now?"},
+		{"  plain reply  ", "plain reply"},
+		{"no_change and snake_case_names stay", "no_change and snake_case_names stay"},
+		{"2 * 3 * 4 = 24", "2 * 3 * 4 = 24"},
+		{"*기울임* 과 __굵게__ 와 ~~지움~~", "기울임 과 굵게 와 지움"},
+		{"| 이름 | 값 |\n|---|:---:|\n| cpu | 3% |", "이름 값 cpu 3%"},
+		{"1. 하나\n2) 둘\n* [x] 셋", "하나 둘 셋"},
+		{"![그림](a.png) 보기", "그림 보기"},
+		{"###", ""},
+		{"원인은 경로였어요. " + strings.Repeat("가", 50) + " /opt/homebrew/Cellar/hermes-agent/0.22.4/libexec/lib/python3.14/site-packages/cron/scheduler.py 를 봤어요",
+			"원인은 경로였어요. " + strings.Repeat("가", 50) + " /opt/homebrew/Cellar/hermes-agent/0.22.4/libexec/lib/…"},
+		{"`__init__` 와 `a*b*` 와 `[x](y)`", "__init__ 와 a*b* 와 [x](y)"},
+		{"x**2 + y**2 = r**2", "x**2 + y**2 = r**2"},
+		{"[위키](https://e.com/Go_(language)) 참고", "위키 참고"},
+		{strings.Repeat("가나다라마바사아자차카타", 11), strings.Repeat("가나다라마바사아자차카타", 11)[:119*3] + "…"},
+		{strings.Repeat("a", 130), strings.Repeat("a", 119) + "…"},
+	} {
+		if got := pushText(c.in, pushBodyRunes); got != c.want {
+			t.Errorf("pushText(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

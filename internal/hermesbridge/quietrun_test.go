@@ -35,11 +35,17 @@ func TestQuietRunsGoToHistory(t *testing.T) {
 	silent := now.Add(-2 * time.Minute).Format("2006-01-02_15-04-05")
 	os.MkdirAll(filepath.Join(home, "cron", "output", "job3"), 0o755)
 	os.WriteFile(filepath.Join(home, "cron", "output", "job3", silent+".md"), []byte("# Cron Job: new-routine\n\n**Status:** silent (empty output)\n"), 0o644)
+	noChange, err := os.ReadFile("testdata/cron-no-change.md") // a real Hermes monitor tick with nothing new
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(home, "cron", "output", "job4"), 0o755)
+	os.WriteFile(filepath.Join(home, "cron", "output", "job4", now.Add(-3*time.Minute).Format("2006-01-02_15-04-05")+".md"), noChange, 0o644)
 	got := map[string]protocol.AgentMessage{}
 	for _, r := range routineRuns(home, now, nil) {
 		got[r.Routine] = r
 	}
-	for _, id := range []string{"job2", "job3"} {
+	for _, id := range []string{"job2", "job3", "job4"} {
 		if r, ok := got[id]; !ok || !r.Quiet || r.Text != "" {
 			t.Fatalf("%s must go as a quiet run without text: %+v", id, r)
 		}

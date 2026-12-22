@@ -10,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/kyeotapp/kyeot/internal/push"
@@ -41,10 +40,7 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 		name = ag.Name
 	}
 	title := cmp.Or(name, a.ID)
-	body = strings.TrimSpace(body) // before the cut, so leading blanks don't eat the 120 runes
-	if r := []rune(body); len(r) > pushBodyRunes {
-		body = string(r[:pushBodyRunes])
-	}
+	body = pushText(body, pushBodyRunes)
 	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: body}
 	to := []string{a.OwnerID}
 	if members {
