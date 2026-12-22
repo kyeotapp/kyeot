@@ -78,9 +78,7 @@ func approvalEffect(kinds []string, desc, command string) string {
 				cds++ // a cd after something was done: one folder would not hold for all of it
 			}
 		case "rm":
-			if cl, ok := rmClause(args[1:]); ok {
-				deletes = append(deletes, cl)
-			}
+			deletes = append(deletes, rmClause(args[1:])...)
 		case "find":
 			if cl, ok := findClause(args[1:]); ok {
 				deletes = append(deletes, cl)
@@ -146,9 +144,39 @@ func approvalEffect(kinds []string, desc, command string) string {
 
 func hidesCommand(w string) bool { return strings.Contains(w, "$(") || strings.Contains(w, "`") }
 
-func rmClause(args []string) (clause, bool) {
+// wideNames are delete targets too wide for a name: the whole home, root or current folder.
+var wideNames = map[string]string{
+	"~": "홈", "~/*": "홈", "$HOME": "홈", "$HOME/*": "홈", "${HOME}": "홈", "${HOME}/*": "홈",
+	"/": "루트", "/*": "루트",
+	".": "지금", "./*": "지금", "*": "지금",
+}
+
+// wideTarget names the folder a delete target covers whole, or "" for an ordinary target.
+func wideTarget(p string) string {
+	if p != "/" {
+		p = strings.TrimRight(p, "/")
+	}
+	if p == "" {
+		p = "/"
+	}
+	return wideNames[p]
+}
+
+// wideClause says how much a delete covers: everything (folders too) or every file, in the home, root or current folder.
+func wideClause(where string, recursive bool) clause {
+	what := where + " 폴더 안의 모든 파일을"
+	switch {
+	case where == "루트" && recursive:
+		what = "루트 폴더 전체를"
+	case recursive:
+		what = where + " 폴더 안의 모든 것을"
+	}
+	return clause{what + " 지우고", what + " 지워요"}
+}
+
+func rmClause(args []string) []clause {
 	recursive := false
-	var targets []string
+	var targets, wide []string
 	opts := true
 	for _, a := range args {
 		switch {
@@ -158,35 +186,63 @@ func rmClause(args []string) (clause, bool) {
 			recursive = recursive || a == "--recursive"
 		case opts && strings.HasPrefix(a, "-") && len(a) > 1:
 			recursive = recursive || strings.ContainsAny(a, "rR")
+		case wideTarget(a) != "":
+			if w := wideTarget(a); !slices.Contains(wide, w) {
+				wide = append(wide, w)
+			}
 		default:
 			targets = append(targets, fileName(a))
 		}
 	}
+	var out []clause
+	for _, w := range wide {
+		out = append(out, wideClause(w, recursive))
+	}
 	if len(targets) == 0 {
-		return clause{}, false
+		return out
 	}
 	n := names(targets)
 	if recursive {
-		return clause{n + " 폴더를 폴더째 지우고", n + " 폴더를 폴더째 지워요"}, true
+		return append(out, clause{n + " 폴더를 폴더째 지우고", n + " 폴더를 폴더째 지워요"})
 	}
-	return clause{n + " 파일을 지우고", n + " 파일을 지워요"}, true
+	return append(out, clause{n + " 파일을 지우고", n + " 파일을 지워요"})
 }
 
+// findClause reads find … -delete (or -exec rm). With no test besides the folder, it deletes everything under it.
 func findClause(args []string) (clause, bool) {
 	deletes := slices.Contains(args, "-delete")
-	pattern, dir := "", ""
-	for i, a := range args {
+	pattern, dir, start := "", "", ""
+	tests := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case (a == "-exec" || a == "-execdir") && i+1 < len(args) && path.Base(args[i+1]) == "rm":
 			deletes = true
+			for i < len(args) && args[i] != ";" && args[i] != "+" {
+				i++
+			}
+		case a == "-delete" || a == "-depth":
 		case (a == "-name" || a == "-iname") && i+1 < len(args) && pattern == "":
 			pattern = fileName(args[i+1])
-		case i == 0 && !strings.HasPrefix(a, "-") && a != ".":
-			dir = folderName(a)
+			tests = true
+			i++
+		case i == 0 && !strings.HasPrefix(a, "-"):
+			start = a
+			if a != "." {
+				dir = folderName(a)
+			}
+		default:
+			tests = true
 		}
 	}
 	if !deletes {
 		return clause{}, false
+	}
+	if start == "" {
+		start = "."
+	}
+	if w := wideTarget(start); w != "" && !tests {
+		return wideClause(w, true), true
 	}
 	what := "찾은 파일을"
 	if pattern != "" {
