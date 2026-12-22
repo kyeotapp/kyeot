@@ -735,3 +735,58 @@ func TestOwnerMarksRow(t *testing.T) {
 		t.Fatalf("saved again after a delete shows again: saved %d read %d", s, r)
 	}
 }
+
+// A pick the user saves while the agent is still working from an older copy stays saved; once the agent has read the bundle again, its word stands.
+func TestSavedPickSurvivesStalePut(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	agent := h.StartFakeAgent(a.Token)
+	row := func(title string) map[string]any { return map[string]any{"title": title, "link": "https://" + title + ".example"} }
+	bundle := func(picks, saved []any) map[string]any { return map[string]any{"picks": picks, "saved": saved} }
+	titles := func() string {
+		var ui uiState
+		h.API("GET", "/api/agents/"+a.Agent.ID+"/ui", nil, &ui)
+		var v struct{ Picks, Saved []struct{ Title string } }
+		json.Unmarshal(ui.Data["reading"].Value, &v)
+		return fmt.Sprint(v.Picks, v.Saved)
+	}
+	putData(t, agent, agent.Acks, "reading", bundle([]any{row("a")}, []any{}))
+	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/reading/marks", map[string]any{"key": "https://a.example", "to": "saved", "among": []string{"picks"}}, nil); s != http.StatusOK {
+		t.Fatalf("mark %d", s)
+	}
+	for range 2 { // a second stale put keeps it too
+		if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{})); !okAck(ack) || !strings.Contains(ack.Reason, "옮긴 줄 1개") {
+			t.Fatalf("the ack says a row was kept: %+v", ack)
+		}
+		if got := titles(); got != "[{b}] [{a}]" {
+			t.Fatalf("a put that never saw the save keeps the saved row: %s", got)
+		}
+	}
+	mark := func(to any) {
+		t.Helper()
+		if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/reading/marks", map[string]any{"key": "https://a.example", "to": to, "among": []string{"picks"}}, nil); s != http.StatusOK {
+			t.Fatalf("mark %d", s)
+		}
+	}
+	mark(nil)
+	if got := titles(); got != "[{a} {b}] []" {
+		t.Fatalf("undo still works after such a put: %s", got)
+	}
+	mark("saved")
+	big := row("c")
+	big["subtitle"] = ""
+	empty, _ := json.Marshal(bundle([]any{big}, []any{}))
+	big["subtitle"] = strings.Repeat("x", uicatalog.MaxDataBytes()-len(empty)) // fits exactly without the kept row
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{big}, []any{})); okAck(ack) || !strings.Contains(ack.Reason, "넘는다") {
+		t.Fatalf("too big with the kept row: refused, got ok=%v %s", okAck(ack), ack.Reason)
+	}
+	if got := titles(); got != "[{b}] [{a}]" {
+		t.Fatalf("a refused put changes nothing: %s", got)
+	}
+	agent.Send(context.Background(), map[string]any{"type": "ui.list"})
+	recv(t, agent.States)
+	putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{}))
+	if got := titles(); got != "[{b}] []" {
+		t.Fatalf("left out after reading it: gone: %s", got)
+	}
+}

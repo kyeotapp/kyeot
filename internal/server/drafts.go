@@ -248,12 +248,24 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if _, ok := have[name]; !ok && len(have) >= uicatalog.MaxDataBundles() {
 		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
 	}
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, value.Bytes()); err != nil {
+	marks, err := h.store.Marks(agentID)
+	if err != nil {
 		return "", err
 	}
-	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, value.Bytes()))
+	saved, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return "", err
+	}
+	next, kept, err := keepMoved(value.Bytes(), marks[name], d.Data[name], saved[name].Value)
+	if err != nil {
+		return "", err
+	}
+	if err := h.store.SetDraftData(agentID, d.ScreenID, name, next); err != nil {
+		return "", err
+	}
+	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(append([]string{draftNote(d.ScreenID)}, notes...)), nil
+	return joinNotes(slices.Concat([]string{draftNote(d.ScreenID)}, kept, notes)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
@@ -425,6 +437,19 @@ func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 		spec := d.Spec
 		if bytes.Equal(spec, screens[i].Spec) {
 			spec = nil
+		}
+		marks, err := h.store.Marks(agentID)
+		if err != nil {
+			return err
+		}
+		saved, err := h.store.DataRaw(agentID)
+		if err != nil {
+			return err
+		}
+		for name, v := range d.Data { // rows moved since the draft was written
+			if !removedValue(v) {
+				d.Data[name], _ = store.KeepMoved(saved[name].Value, v, marks[name])
+			}
 		}
 		if err := h.store.ApplyDraft(agentID, screenID, spec, d.Data); err != nil {
 			return err

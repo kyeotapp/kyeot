@@ -40,6 +40,7 @@ var schemaFingerprints = map[int]string{
 	18: "c754ae430def3b66", // relay grants and revocations
 	19: "4fc897e4f166190d", // devices.relay_key, devices.relay_ctr (plan D)
 	20: "fe1aedb3b23d57d0", // push_mutes
+	21: "f8c7d13b590c86ca", // list_marks.seen
 }
 
 func schemaFingerprint() string {
@@ -75,6 +76,7 @@ var dataFixFingerprints = map[int]string{
 	18: "ae6316d61e0454f2",
 	19: "ae6316d61e0454f2",
 	20: "ae6316d61e0454f2",
+	21: "ae6316d61e0454f2",
 }
 
 var dataFixFuncs = []string{"migrate", "migrateUploadsUsed", "uniqueRuns", "scanStrings", "DefaultAvatar"}

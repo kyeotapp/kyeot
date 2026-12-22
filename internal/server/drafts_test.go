@@ -580,3 +580,57 @@ func TestDraftShowsListMarks(t *testing.T) {
 		break
 	}
 }
+
+// Rows the user moves while a draft is open survive the draft: written before or after the move, listed in between, saved or discarded.
+func TestDraftKeepsMovedRow(t *testing.T) {
+	const live, noA, withC = `{"picks":[{"title":"A"}],"saved":[]}`, `{"picks":[{"title":"B"}],"saved":[]}`, `{"picks":[{"title":"C"}],"saved":[]}`
+	for _, c := range []struct {
+		name                     string
+		before, list, after, end string
+		want                     string
+	}{
+		{"draft put after the move", "", "", noA, "save", `{"picks":[{"title":"B"}],"saved":[{"title":"A"}]}`},
+		{"draft put before the move", noA, "", "", "save", `{"picks":[{"title":"B"}],"saved":[{"title":"A"}]}`},
+		{"draft put before and after", noA, "", withC, "save", `{"picks":[{"title":"C"}],"saved":[{"title":"A"}]}`},
+		{"the list showed a draft without the row", noA, "list", withC, "save", `{"picks":[{"title":"C"}],"saved":[{"title":"A"}]}`},
+		{"discarded, then a stale put", noA, "list", "", "discard", `{"picks":[{"title":"C"}],"saved":[{"title":"A"}]}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newDraftRig(t)
+			put := func(v string) {
+				t.Helper()
+				acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(v)}), true)
+			}
+			put(live)
+			task := draftSend(t, r.h, r.id, "edit", true)
+			readTaskStart(t, r.conn, task.ID)
+			if c.before != "" {
+				put(c.before)
+			}
+			if s := r.h.API("PUT", "/api/agents/"+r.id+"/ui/data/habits/marks", map[string]any{"key": "title:A", "to": "saved", "among": []string{"picks"}}, nil); s != http.StatusOK {
+				t.Fatalf("mark %d", s)
+			}
+			if c.list != "" {
+				agentSays(t, r.conn, protocol.AgentMessage{Type: "ui.list"})
+				for readServer(t, r.conn).Type != "ui.state" {
+				}
+			}
+			if c.after != "" {
+				ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(c.after)})
+				acked(t, ack, true)
+				if !strings.Contains(ack.Reason, "saved in the draft") || !strings.Contains(ack.Reason, "옮긴 줄 1개") {
+					t.Fatalf("the ack says both that it went to the draft and that a row was kept: %s", ack.Reason)
+				}
+			}
+			if s := draftAction(r.h, r.id, c.end, true); s != http.StatusNoContent {
+				t.Fatalf("%s %d", c.end, s)
+			}
+			if c.end == "discard" {
+				acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Task: "another", Name: "habits", Data: json.RawMessage(withC)}), true)
+			}
+			if got := string(uiOf(t, r.h, r.id).Data["habits"].Value); got != c.want {
+				t.Fatalf("got %s\nwant %s", got, c.want)
+			}
+		})
+	}
+}

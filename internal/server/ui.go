@@ -505,22 +505,44 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if _, ok := have[name]; !ok && len(have) >= uicatalog.MaxDataBundles() {
 		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
 	}
-	notes, warnings, err := h.dataWarnings(agentID, name, value.Bytes())
-	if err != nil {
-		return "", err
-	}
 	marks, err := h.store.Marks(agentID)
 	if err != nil {
 		return "", err
 	}
-	if err := h.store.PutData(agentID, name, value.Bytes(), warnings); err != nil {
+	next, kept, err := keepMoved(value.Bytes(), marks[name], have[name].Value)
+	if err != nil {
 		return "", err
 	}
-	if err := h.store.SettleMarks(agentID, name, store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name]); err != nil {
+	notes, warnings, err := h.dataWarnings(agentID, name, next)
+	if err != nil {
+		return "", err
+	}
+	if err := h.store.PutData(agentID, name, next, warnings); err != nil {
+		return "", err
+	}
+	if err := h.store.SettleMarks(agentID, name, store.ApplyMarks(have[name].Value, marks[name]), next, marks[name]); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return strings.Join(notes, " / "), nil
+	return strings.Join(append(kept, notes...), " / "), nil
+}
+
+// keepMoved puts back rows the user moved since the agent last read them, from each stored copy in turn, and says so in a note for the agent.
+// Past the size limit the put is refused, so neither the rows nor the stored bundle is lost.
+func keepMoved(value json.RawMessage, marks []store.Mark, stored ...json.RawMessage) (json.RawMessage, []string, error) {
+	n := 0
+	for _, s := range stored {
+		var k int
+		value, k = store.KeepMoved(s, value, marks)
+		n += k
+	}
+	if n == 0 {
+		return value, nil, nil
+	}
+	if len(value) > uicatalog.MaxDataBytes() {
+		return nil, nil, reject(http.StatusBadRequest, "사용자가 옮긴 줄을 더하면 묶음이 "+strconv.Itoa(uicatalog.MaxDataBytes())+"바이트를 넘는다. ui.list 로 다시 읽고 줄여서 올린다")
+	}
+	return value, []string{"사용자가 옮긴 줄 " + strconv.Itoa(n) + "개가 빠져 있어 그대로 남겼다. 올리기 직전에 ui.list 로 다시 읽는다"}, nil
 }
 
 // dataWarnings checks one bundle against all of the agent's screens. notes go to the agent;
@@ -679,6 +701,9 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		h.withOpenDrafts(a.OwnerID, a.ID, &state)
 		raw, err := json.Marshal(state)
 		if err != nil {
+			return err
+		}
+		if err := h.store.MarksSeen(a.ID, state.Data); err != nil {
 			return err
 		}
 		h.toAgent(a.ID, protocol.ServerMessage{Type: "ui.state", UI: raw})
