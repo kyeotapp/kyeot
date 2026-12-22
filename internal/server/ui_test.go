@@ -35,6 +35,7 @@ type uiState struct {
 type dataBundle struct {
 	Value     json.RawMessage        `json:"value"`
 	UpdatedAt int64                  `json:"updatedAt"`
+	Moved     map[string]string      `json:"moved"`
 	Warnings  []protocol.DataWarning `json:"warnings"`
 }
 
@@ -788,5 +789,61 @@ func TestSavedPickSurvivesStalePut(t *testing.T) {
 	putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{}))
 	if got := titles(); got != "[{b}] []" {
 		t.Fatalf("left out after reading it: gone: %s", got)
+	}
+}
+
+// The agent moves a row the user saved back to picks (an old "unsave" button in its sheet): the mark keeps it saved, and the ack says so instead of a bare ok.
+func TestPutOverruledByMarkSaysSo(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	agent := h.StartFakeAgent(a.Token)
+	row := func(title string) map[string]any { return map[string]any{"title": title, "link": "https://" + title + ".example"} }
+	bundle := func(picks, saved []any) map[string]any { return map[string]any{"picks": picks, "saved": saved} }
+	putData(t, agent, agent.Acks, "reading", bundle([]any{row("a"), row("b")}, []any{}))
+	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/reading/marks", map[string]any{"key": "https://a.example", "to": "saved", "among": []string{"picks"}}, nil); s != http.StatusOK {
+		t.Fatalf("mark %d", s)
+	}
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("a"), row("b")}, []any{row("c")})); !okAck(ack) || !strings.Contains(ack.Reason, "그대로 뒀다: a") || strings.Contains(ack.Reason, "b") {
+		t.Fatalf("a put that leaves the saved row in picks says it stayed saved, naming only it: %+v", ack)
+	}
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{row("a")})); !okAck(ack) || strings.Contains(ack.Reason, "그대로 뒀다") {
+		t.Fatalf("a put that keeps it saved says nothing: %+v", ack)
+	}
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{})); strings.Contains(ack.Reason, "그대로 뒀다") {
+		t.Fatalf("a put without the row lets the mark go and says nothing about it: %+v", ack)
+	}
+}
+
+// The app learns where a moved row goes back to when its mark is forgotten: a saved pick says picks, so the app can offer to unsave it.
+// Once the agent writes it into saved itself, forgetting the mark changes nothing, and the app is not told.
+func TestUIMovedTellsTheOwnerWhereARowGoesBack(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	agent := h.StartFakeAgent(a.Token)
+	row := map[string]any{"title": "a", "link": "https://a.example"}
+	moved := func() map[string]string {
+		var ui uiState
+		h.API("GET", "/api/agents/"+a.Agent.ID+"/ui", nil, &ui)
+		return ui.Data["reading"].Moved
+	}
+	putData(t, agent, agent.Acks, "reading", map[string]any{"picks": []any{row}, "saved": []any{}})
+	if m := moved(); m != nil {
+		t.Fatalf("nothing moved yet: %v", m)
+	}
+	h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/reading/marks", map[string]any{"key": "https://a.example", "to": "saved", "among": []string{"picks"}}, nil)
+	if m := moved(); m["https://a.example"] != "picks" || len(m) != 1 {
+		t.Fatalf("a saved pick goes back to picks: %v", m)
+	}
+	agent.Send(context.Background(), map[string]any{"type": "ui.list"})
+	if raw := recv(t, agent.States); strings.Contains(string(raw.UI), `"moved"`) {
+		t.Fatalf("the agent is not told: %s", raw.UI)
+	}
+	putData(t, agent, agent.Acks, "reading", map[string]any{"picks": []any{row}, "saved": []any{row}})
+	if m := moved(); m != nil {
+		t.Fatalf("the agent saved it too while keeping the pick: forgetting the mark would leave it saved, so no unsave: %v", m)
+	}
+	putData(t, agent, agent.Acks, "reading", map[string]any{"picks": []any{}, "saved": []any{row}})
+	if m := moved(); m != nil {
+		t.Fatalf("written into saved by the agent: nothing to go back to: %v", m)
 	}
 }

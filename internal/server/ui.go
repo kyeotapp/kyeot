@@ -569,11 +569,25 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if err := h.store.PutData(agentID, name, next, warnings); err != nil {
 		return "", err
 	}
-	if err := h.store.SettleMarks(agentID, name, store.ApplyMarks(have[name].Value, marks[name]), next, marks[name]); err != nil {
+	before := store.ApplyMarks(have[name].Value, marks[name])
+	if err := h.store.SettleMarks(agentID, name, before, next, marks[name]); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return strings.Join(append(kept, notes...), " / "), nil
+	return joinNotes(slices.Concat(kept, []string{overruledNote(before, value.Bytes(), marks[name])}, notes)), nil
+}
+
+// overruledNote tells the agent which rows it tried to move back that stay where the user moved them. Empty when none.
+// It reads the agent's own value, before keepMoved: a row put back for it is not one it moved.
+func overruledNote(before, value json.RawMessage, marks []store.Mark) string {
+	rows := store.Overruled(before, value, marks)
+	if len(rows) == 0 {
+		return ""
+	}
+	if len(rows) > 5 {
+		rows = append(rows[:5], "외 "+strconv.Itoa(len(rows)-5)+"개")
+	}
+	return "사용자가 옮긴 줄이라 그대로 뒀다: " + strings.Join(rows, ", ") + ". 사용자가 앱에서 옮기거나 되돌린다"
 }
 
 // keepMoved puts back rows the user moved since the agent last read them, from each stored copy in turn, and says so in a note for the agent.
@@ -825,8 +839,35 @@ func (h *hub) UI(ownerID, agentID string) (uiState, error) {
 	if state.Drafts, err = h.draftViews(agentID); err != nil {
 		return state, err
 	}
+	if err := h.withMoved(agentID, state.Data); err != nil {
+		return state, err
+	}
 	state.Screens, err = h.expanded(agentID, state.Screens)
 	return state, err
+}
+
+// withMoved tells the app where each row the owner moved goes back to when its mark is forgotten, so it can offer that undo
+// (saved back to picks) without the agent. Only the owner gets it: the agent reads its bundles with the marks laid over.
+func (h *hub) withMoved(agentID string, data map[string]store.DataRow) error {
+	marks, err := h.store.Marks(agentID)
+	if err != nil || len(marks) == 0 {
+		return err
+	}
+	raw, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return err
+	}
+	for name, ms := range marks {
+		row, ok := data[name]
+		if !ok || row.Sensor {
+			continue
+		}
+		if moved := store.MovedFrom(raw[name].Value, ms); len(moved) > 0 {
+			row.Moved = moved
+			data[name] = row
+		}
+	}
+	return nil
 }
 
 // PartRow is an assembly part as the owner sees it. UsedBy is the ids of screens using it.

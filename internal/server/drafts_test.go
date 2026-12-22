@@ -634,3 +634,19 @@ func TestDraftKeepsMovedRow(t *testing.T) {
 		})
 	}
 }
+
+// A draft put that leaves the saved row in picks says the row stays saved, like a live put.
+func TestDraftPutOverruledByMarkSaysSo(t *testing.T) {
+	r := newDraftRig(t)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"picks":[{"title":"A"}],"saved":[]}`)}), true)
+	task := draftSend(t, r.h, r.id, "edit", true)
+	readTaskStart(t, r.conn, task.ID)
+	if s := r.h.API("PUT", "/api/agents/"+r.id+"/ui/data/habits/marks", map[string]any{"key": "title:A", "to": "saved", "among": []string{"picks"}}, nil); s != http.StatusOK {
+		t.Fatalf("mark %d", s)
+	}
+	ack := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "habits", Data: json.RawMessage(`{"picks":[{"title":"A"},{"title":"B"}],"saved":[]}`)})
+	acked(t, ack, true)
+	if !strings.Contains(ack.Reason, "saved in the draft") || !strings.Contains(ack.Reason, "그대로 뒀다: A") {
+		t.Fatalf("the ack says the row stayed saved: %s", ack.Reason)
+	}
+}

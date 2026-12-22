@@ -290,7 +290,7 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(slices.Concat([]string{draftNote(d.ScreenID)}, kept, notes)), nil
+	return joinNotes(slices.Concat([]string{draftNote(d.ScreenID)}, kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name])}, notes)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
