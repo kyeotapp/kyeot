@@ -389,13 +389,14 @@ func (s *Server) roomMemberRoutes() {
 			if fresh, _, err := s.store.Room(room.ID); err == nil {
 				s.hub.toRoom(roomOwner, fresh) // the participant list changes at once for owner and all members (including the joiner)
 			}
+			room.Shared, room.OwnerName = true, s.store.OwnerName(roomOwner)
+			s.hub.markAgentOffline(&room)
 			return nil
 		}); err != nil {
 			log.Printf("room share: %v", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 			return
 		}
-		room.Shared, room.OwnerName = true, s.store.OwnerName(roomOwner)
 		writeJSON(w, http.StatusOK, room)
 	})
 
@@ -447,6 +448,7 @@ func (s *Server) roomMemberRoutes() {
 				return reject(http.StatusNotFound, "member not found")
 			}
 			room.Shared, room.OwnerName, room.CanAsk = true, s.store.OwnerName(owner), b.Role == store.RoleAgent
+			s.hub.markAgentOffline(&room)
 			s.hub.toClients(member, protocol.ClientMessage{Type: "room", Room: &room}) // that member's input box changes at once
 			return nil
 		}); err != nil {

@@ -61,6 +61,7 @@ func (h *hub) attachAgent(p *peer, a store.AgentAuth, token string) bool {
 	if err := h.publishAgent(a.OwnerID, a.ID, protocol.AgentIdle); err != nil {
 		log.Printf("agent %s attach: %v", a.ID, err)
 	}
+	h.agentRoomsToMembers(a.OwnerID, a.ID)
 	return true
 }
 
@@ -77,6 +78,7 @@ func (h *hub) detachAgent(p *peer, a store.AgentAuth) {
 	if err := h.publishAgent(a.OwnerID, a.ID, protocol.AgentOffline); err != nil {
 		log.Printf("agent %s detach: %v", a.ID, err)
 	}
+	h.agentRoomsToMembers(a.OwnerID, a.ID)
 	// A disconnected agent cannot answer. If it does not return within the grace period, close in-flight tasks so the screen is not stuck on "typing" forever
 	if t := h.gone[a.ID]; t != nil {
 		t.Stop()

@@ -136,6 +136,11 @@ func (h *hub) othersOnline(ownerID string) bool {
 // toRoom sends to the room owner and members. Shared is turned on for members.
 func (h *hub) toRoom(ownerID string, r protocol.Room) {
 	h.toClients(ownerID, protocol.ClientMessage{Type: "room", Room: &r})
+	h.toRoomMembers(ownerID, r)
+}
+
+// toRoomMembers sends the members' copy of the owner's room. The owner's own list settings (pin, group) stay out.
+func (h *hub) toRoomMembers(ownerID string, r protocol.Room) {
 	members := h.roomMembers(r.ID)
 	if len(members) == 0 {
 		return
@@ -144,7 +149,41 @@ func (h *hub) toRoom(ownerID string, r protocol.Room) {
 	for _, m := range members {
 		shared := r
 		shared.Shared, shared.OwnerName, shared.CanAsk = true, ownerName, m.Role == store.RoleAgent
+		shared.Pinned, shared.GroupID = nil, ""
+		h.markAgentOffline(&shared)
 		h.toClients(m.OwnerID, protocol.ClientMessage{Type: "room", Room: &shared})
+	}
+}
+
+// markAgentOffline marks the copy of a member who may ask (CanAsk) when the owner's agent is detached: the same check as requireOnline,
+// so the app closes the ask box before the server would refuse it. Read-only members are not told. Set CanAsk first. Hold the hub lock.
+func (h *hub) markAgentOffline(r *protocol.Room) {
+	if r.Shared && r.CanAsk {
+		r.AgentOffline = h.agents[r.AgentID] == nil
+	}
+}
+
+// MarkAgentOffline is markAgentOffline for callers outside the hub lock.
+func (h *hub) MarkAgentOffline(rooms []protocol.Room) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range rooms {
+		h.markAgentOffline(&rooms[i])
+	}
+}
+
+// agentRoomsToMembers resends the agent's rooms to their members when it attaches or detaches, so their ask box follows at once. Hold the hub lock.
+func (h *hub) agentRoomsToMembers(ownerID, agentID string) {
+	if !h.othersOnline(ownerID) {
+		return // members who come later read it from GET /api/rooms
+	}
+	rooms, err := h.store.SharedRoomsOfAgent(ownerID, agentID)
+	if err != nil {
+		log.Printf("agent %s rooms: %v", agentID, err)
+		return
+	}
+	for _, r := range rooms {
+		h.toRoomMembers(ownerID, r)
 	}
 }
 

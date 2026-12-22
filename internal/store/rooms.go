@@ -145,6 +145,28 @@ func (s *Store) Room(id string) (protocol.Room, string, error) {
 	return s.scanRoom(s.db.QueryRow(`SELECT id, name, agent_id, routine_id, created_at, owner_id, filter_off FROM rooms WHERE id = ? AND `+liveRoom, id))
 }
 
+// SharedRoomsOfAgent returns the owner's live rooms on that agent that have members, the only rooms a change of the agent reaches others through.
+func (s *Store) SharedRoomsOfAgent(ownerID, agentID string) ([]protocol.Room, error) {
+	rows, err := s.db.Query(`SELECT id FROM rooms WHERE owner_id = ? AND agent_id = ? AND `+liveRoom+`
+		AND EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = rooms.id) ORDER BY created_at`, ownerID, agentID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := scanStrings(rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]protocol.Room, 0, len(ids))
+	for _, id := range ids {
+		r, _, err := s.Room(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 // Rooms returns my rooms and others' rooms I joined. Others' rooms have Shared set.
 func (s *Store) Rooms(ownerID string) ([]protocol.Room, error) {
 	rows, err := s.db.Query(`SELECT id FROM rooms WHERE (owner_id = ? OR id IN (SELECT room_id FROM room_members WHERE owner_id = ?))
