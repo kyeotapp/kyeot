@@ -108,7 +108,7 @@ func (h *hub) fenced(agentID, task, screenID, bundle string) error {
 	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
 	for _, f := range h.fences[agentID] {
 		if (task == "" || f.task == task) && ((screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle])) {
-			return reject(http.StatusConflict, "the person stopped editing the screen "+f.screen+"; this write is dropped")
+			return reject(http.StatusConflict, fencedReason(f, task, now))
 		}
 	}
 	return nil
@@ -128,7 +128,10 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 			return head.ID, "", err
 		}
 		note, err := h.draftPutScreen(ownerID, agentID, d, raw, place)
-		return head.ID, note, err
+		if err != nil {
+			return head.ID, "", err
+		}
+		return head.ID, joinNotes([]string{draftNote(d.ScreenID), note}), nil
 	}
 	return h.putScreen(ownerID, agentID, raw, place, replace)
 }
@@ -219,7 +222,11 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	d, ok := h.draftForData(ownerID, agentID, name)
 	if !ok {
-		return h.putData(ownerID, agentID, name, raw)
+		note, err := h.putData(ownerID, agentID, name, raw)
+		if err != nil {
+			return "", err
+		}
+		return joinNotes([]string{note, h.bundleNameNote(agentID, name)}), nil
 	}
 	switch {
 	case name == "deck":
@@ -246,33 +253,33 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, value.Bytes()))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return strings.Join(notes, " / "), nil
+	return joinNotes(append([]string{draftNote(d.ScreenID)}, notes...)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
-func (h *hub) agentRemoveData(ownerID, agentID, task, name string) error {
+func (h *hub) agentRemoveData(ownerID, agentID, task, name string) (string, error) {
 	if h.sensorWrite(agentID, name) {
-		return h.removeData(ownerID, agentID, name)
+		return "", h.removeData(ownerID, agentID, name)
 	}
 	if err := h.fenced(agentID, task, "", name); err != nil {
-		return err
+		return "", err
 	}
 	d, ok := h.draftForData(ownerID, agentID, name)
 	if !ok {
-		return h.removeData(ownerID, agentID, name)
+		return "", h.removeData(ownerID, agentID, name)
 	}
 	have, err := h.draftData(agentID, d)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, ok := have[name]; !ok {
-		return reject(http.StatusNotFound, "없는 묶음 "+name)
+		return "", reject(http.StatusNotFound, "없는 묶음 "+name)
 	}
 	if err := h.store.SetDraftData(agentID, d.ScreenID, name, nil); err != nil {
-		return err
+		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return nil
+	return draftNote(d.ScreenID), nil
 }
 
 // agentRemoveScreen refuses to remove a screen the person is editing; the person removes it from the tab menu.
@@ -280,8 +287,11 @@ func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
 	if err := h.fenced(agentID, task, screenID, ""); err != nil {
 		return err
 	}
+	if slices.Contains(h.store.Locked(agentID), screenID) {
+		return reject(http.StatusConflict, "the person locked the screen "+screenID+" against removal. Trying again does not help; only they can unlock it in the app")
+	}
 	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
-		return reject(http.StatusConflict, "the person is editing the screen "+screenID+"; it cannot be removed now")
+		return reject(http.StatusConflict, "the person is editing the screen "+screenID+"; it cannot be removed now. Try again after they save or discard the edit")
 	}
 	return h.removeScreen(ownerID, agentID, screenID)
 }

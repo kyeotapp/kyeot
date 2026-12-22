@@ -225,6 +225,9 @@ func TestAgentPutWarnsAboutNumbersThatNeverChange(t *testing.T) {
 	if ack := send(map[string]any{"type": "ui.put", "screen": json.RawMessage(stale)}); !okAck(ack) || !strings.Contains(ack.Reason, "묶음 prs") {
 		t.Fatalf("a bundle with no refresh is warned about: %+v", ack)
 	}
+	if ack := send(map[string]any{"type": "data.put", "name": "prs", "data": map[string]any{"open": []any{}}}); !okAck(ack) || ack.Reason != "" {
+		t.Fatalf("the bundle the screen reads: %+v", ack)
+	}
 	live := `{"version":1,"id":"prs","title":"PRs","icon":"star","blocks":[{"type":"refresh","say":"Recount","data":"prs","style":"icon"},{"type":"list","items":{"$data":"prs.open"}}]}`
 	if ack := send(map[string]any{"type": "ui.put", "screen": json.RawMessage(live)}); !okAck(ack) || ack.Reason != "" {
 		t.Fatalf("a bundle with a refresh is quiet: %+v", ack)

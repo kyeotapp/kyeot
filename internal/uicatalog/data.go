@@ -143,6 +143,10 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
 					add(path, msg, (hide || sayTrend || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden; a missing spark value is a typo
+				} else {
+					for _, n := range blankRows(typ, key, path, got) {
+						add(n.path, n.msg, true)
+					}
 				}
 			}
 			continue
@@ -153,11 +157,13 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 		var items []map[string]json.RawMessage
 		json.Unmarshal(v, &items)
 		for _, it := range items { // slots like stats that put $data inside a field
-			for _, fv := range it {
+			for field, fv := range it {
 				if path, ok := refIn(fv, name); ok {
 					if path = at(path); path != "" {
 						if msg := checkData(value, path, prop{Kind: "scalar"}, typ, ""); msg != "" {
 							add(path, msg, false)
+						} else if got, _ := resolve(value, path); badCell(rowKind(typ, key), field, got) != "" {
+							add(path, fmt.Sprintf("`%s`: %s", path, badCell(rowKind(typ, key), field, got)), true)
 						}
 					}
 				}
