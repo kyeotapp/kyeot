@@ -790,3 +790,26 @@ func TestSavedPickSurvivesStalePut(t *testing.T) {
 		t.Fatalf("left out after reading it: gone: %s", got)
 	}
 }
+
+// The agent moves a row the user saved back to picks (an old "unsave" button in its sheet): the mark keeps it saved, and the ack says so instead of a bare ok.
+func TestPutOverruledByMarkSaysSo(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("Agent A")
+	agent := h.StartFakeAgent(a.Token)
+	row := func(title string) map[string]any { return map[string]any{"title": title, "link": "https://" + title + ".example"} }
+	bundle := func(picks, saved []any) map[string]any { return map[string]any{"picks": picks, "saved": saved} }
+	putData(t, agent, agent.Acks, "reading", bundle([]any{row("a"), row("b")}, []any{}))
+	if s := h.API("PUT", "/api/agents/"+a.Agent.ID+"/ui/data/reading/marks", map[string]any{"key": "https://a.example", "to": "saved", "among": []string{"picks"}}, nil); s != http.StatusOK {
+		t.Fatalf("mark %d", s)
+	}
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("a"), row("b")}, []any{row("c")})); !okAck(ack) || !strings.Contains(ack.Reason, "그대로 뒀다: a") || strings.Contains(ack.Reason, "b") {
+		t.Fatalf("a put that leaves the saved row in picks says it stayed saved, naming only it: %+v", ack)
+	}
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{row("a")})); !okAck(ack) || strings.Contains(ack.Reason, "그대로 뒀다") {
+		t.Fatalf("a put that keeps it saved says nothing: %+v", ack)
+	}
+	if ack := putData(t, agent, agent.Acks, "reading", bundle([]any{row("b")}, []any{})); strings.Contains(ack.Reason, "그대로 뒀다") {
+		t.Fatalf("a put without the row lets the mark go and says nothing about it: %+v", ack)
+	}
+}
+

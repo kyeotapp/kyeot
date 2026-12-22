@@ -520,11 +520,25 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if err := h.store.PutData(agentID, name, next, warnings); err != nil {
 		return "", err
 	}
-	if err := h.store.SettleMarks(agentID, name, store.ApplyMarks(have[name].Value, marks[name]), next, marks[name]); err != nil {
+	before := store.ApplyMarks(have[name].Value, marks[name])
+	if err := h.store.SettleMarks(agentID, name, before, next, marks[name]); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return strings.Join(append(kept, notes...), " / "), nil
+	return joinNotes(slices.Concat(kept, []string{overruledNote(before, value.Bytes(), marks[name])}, notes)), nil
+}
+
+// overruledNote tells the agent which rows it tried to move back that stay where the user moved them. Empty when none.
+// It reads the agent's own value, before keepMoved: a row put back for it is not one it moved.
+func overruledNote(before, value json.RawMessage, marks []store.Mark) string {
+	rows := store.Overruled(before, value, marks)
+	if len(rows) == 0 {
+		return ""
+	}
+	if len(rows) > 5 {
+		rows = append(rows[:5], "외 "+strconv.Itoa(len(rows)-5)+"개")
+	}
+	return "사용자가 옮긴 줄이라 그대로 뒀다: " + strings.Join(rows, ", ") + ". 사용자가 앱에서 옮기거나 되돌린다"
 }
 
 // keepMoved puts back rows the user moved since the agent last read them, from each stored copy in turn, and says so in a note for the agent.

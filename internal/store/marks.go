@@ -256,6 +256,58 @@ func (s *Store) SettleMarks(agentID, bundle string, before, next json.RawMessage
 	return nil
 }
 
+// Overruled names the rows next puts back in a list the user moved them out of, while their mark stays (SettleMarks keeps it):
+// the mark still shows them where the user put them, so the agent's move did not happen. before is the value it was shown, marks laid over.
+// Each row is named by its title, else its key, once.
+func Overruled(before, next json.RawMessage, marks []Mark) []string {
+	var b, a any
+	json.Unmarshal(before, &b)
+	json.Unmarshal(next, &a)
+	var out []string
+	for _, m := range marks {
+		if m.To == "" {
+			continue
+		}
+		lists := append(slices.Clone(m.Among), m.To)
+		if !keysIn(a, lists)[m.Key] || !keysIn(b, lists)[m.Key] || keysIn(a, []string{m.To})[m.Key] {
+			continue
+		}
+		name := m.Key
+		if t, ok := rowIn(a, m.Among, m.Key)["title"].(string); ok && t != "" {
+			name = t
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// rowIn finds the first row with this key in a list with one of these names, at any depth.
+func rowIn(v any, lists []string, key string) map[string]any {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, name := range lists {
+			if rows := rowsOf(x[name], key); len(rows) > 0 {
+				r, _ := rows[0].(map[string]any)
+				return r
+			}
+		}
+		for _, child := range x {
+			if r := rowIn(child, lists, key); r != nil {
+				return r
+			}
+		}
+	case []any:
+		for _, child := range x {
+			if r := rowIn(child, lists, key); r != nil {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
 // keysIn collects the row keys of every list with one of these names, at any depth.
 func keysIn(v any, lists []string) map[string]bool {
 	out := map[string]bool{}
