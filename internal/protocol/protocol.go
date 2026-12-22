@@ -65,6 +65,7 @@ type AgentMessage struct {
 	Place string `json:"place,omitempty"`
 	// ui.put with place tab — a tab id to move off the tabs when they are full
 	Replace string `json:"replace,omitempty"`
+	Lang    string `json:"lang,omitempty"` // ui.template: en saves the English template
 	// ui.part.put — composed part blueprint
 	Part json.RawMessage `json:"part,omitempty"`
 	// ui.layout — order of screen ids shown in the tab bar

@@ -699,7 +699,7 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 			note = joinNotes(append([]string{note}, h.refreshNotes(a.ID, msg.Screen)...))
 		}
 	case "ui.template":
-		id, note, err = h.agentPlaceTemplate(a.OwnerID, a.ID, msg.Task, msg.ID, msg.Place, msg.Replace)
+		id, note, err = h.agentPlaceTemplate(a.OwnerID, a.ID, msg.Task, msg.ID, msg.Place, msg.Replace, msg.Lang)
 	case "ui.remove":
 		id, err = msg.ID, h.agentRemoveScreen(a.OwnerID, a.ID, msg.Task, msg.ID)
 	case "ui.layout":

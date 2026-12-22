@@ -20,6 +20,21 @@ type Template struct {
 	Needs   string            `json:"needs,omitempty"`   // server feature the parts need
 	Spec    json.RawMessage   `json:"spec"`
 	Screens []json.RawMessage `json:"screens,omitempty"` // opened only by links from Spec, added hidden
+	En      *Saved            `json:"en,omitempty"`      // what the app saves when its language is English
+}
+
+// Saved is one language's spec and linked screens.
+type Saved struct {
+	Spec    json.RawMessage   `json:"spec"`
+	Screens []json.RawMessage `json:"screens,omitempty"`
+}
+
+// In is t's spec and linked screens in lang (en or the Korean original).
+func (t Template) In(lang string) Saved {
+	if lang == "en" && t.En != nil {
+		return *t.En
+	}
+	return Saved{t.Spec, t.Screens}
 }
 
 var templates = func() []Template {
@@ -73,4 +88,13 @@ func Origin(spec []byte) string {
 		return head.Template
 	}
 	return head.ID
+}
+
+// Origins are the origins of specs.
+func Origins(specs []json.RawMessage) []string {
+	out := make([]string, len(specs))
+	for i, x := range specs {
+		out[i] = Origin(x)
+	}
+	return out
 }

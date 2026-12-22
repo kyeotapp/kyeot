@@ -13,6 +13,19 @@
      "type": "rooms"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "rooms",
+    "title": "Rooms",
+    "icon": "number",
+    "blocks": [
+     {
+      "type": "rooms"
+     }
+    ]
+   }
   }
  },
  {
@@ -29,6 +42,19 @@
      "type": "routines"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "routines",
+    "title": "Routines",
+    "icon": "repeat",
+    "blocks": [
+     {
+      "type": "routines"
+     }
+    ]
+   }
   }
  },
  {
@@ -45,6 +71,19 @@
      "type": "costs"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "costs",
+    "title": "Costs",
+    "icon": "chart.bar",
+    "blocks": [
+     {
+      "type": "costs"
+     }
+    ]
+   }
   }
  },
  {
@@ -109,6 +148,67 @@
      "say": "오늘 한눈에 탭에 더 보고 싶은 게 있어."
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "today",
+    "title": "Today at a glance",
+    "icon": "sun.max",
+    "blocks": [
+     {
+      "type": "stats",
+      "style": "tiles",
+      "items": [
+       {
+        "label": "Approvals",
+        "value": {
+         "$data": "deck.approvals.count"
+        }
+       },
+       {
+        "label": "Today's chats",
+        "value": {
+         "$data": "deck.tasks.today"
+        }
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "title": "Next routines",
+      "items": {
+       "$data": "deck.routines.upcoming"
+      },
+      "link": {
+       "to": "routines"
+      },
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "bars",
+      "title": "Cost, last 7 days",
+      "unit": "USD",
+      "items": {
+       "$data": "deck.costs.daily"
+      },
+      "link": {
+       "to": "costs",
+       "period": "week"
+      },
+      "hideWhenEmpty": true,
+      "showHead": false
+     },
+     {
+      "type": "button",
+      "label": "Add what you want to see",
+      "kind": "tonal",
+      "size": "small",
+      "chat": true,
+      "say": "I want to see more on my Today at a glance tab."
+     }
+    ]
+   }
   }
  },
  {
@@ -302,6 +402,186 @@
      ]
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "computer",
+    "title": "My computer",
+    "icon": "internaldrive",
+    "blocks": [
+     {
+      "type": "refresh",
+      "bundles": [
+       "netwatch",
+       "disk",
+       "system"
+      ],
+      "style": "icon"
+     },
+     {
+      "type": "stats",
+      "style": "tiles",
+      "items": [
+       {
+        "label": "Router",
+        "value": {
+         "$data": "netwatch.now.gw_ms"
+        },
+        "unit": "ms",
+        "color": "blue",
+        "decimals": 1
+       },
+       {
+        "label": "Internet",
+        "value": {
+         "$data": "netwatch.now.wan_ms"
+        },
+        "unit": "ms",
+        "color": "purple",
+        "decimals": 1
+       },
+       {
+        "label": "Free space",
+        "value": {
+         "$data": "disk.free_gb"
+        },
+        "unit": "GB",
+        "decimals": 0
+       }
+      ]
+     },
+     {
+      "type": "stats",
+      "style": "tiles",
+      "items": [
+       {
+        "label": "CPU",
+        "value": {
+         "$data": "system.cpu_pct"
+        },
+        "unit": "%",
+        "decimals": 0
+       },
+       {
+        "label": "Memory",
+        "value": {
+         "$data": "system.mem_used_gb"
+        },
+        "unit": "GB",
+        "decimals": 1
+       },
+       {
+        "label": "Battery",
+        "value": {
+         "$data": "system.battery_pct"
+        },
+        "unit": "%",
+        "decimals": 0
+       }
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "Network"
+     },
+     {
+      "type": "status",
+      "showNote": true,
+      "items": {
+       "$data": "netwatch.status"
+      }
+     },
+     {
+      "type": "line",
+      "title": "Response time",
+      "unit": "ms",
+      "decimals": 1,
+      "showLegend": true,
+      "showDots": false,
+      "labels": {
+       "$data": "netwatch.flow.labels"
+      },
+      "series": {
+       "$data": "netwatch.flow.series"
+      },
+      "ranges": {
+       "$data": "netwatch.flow.ranges"
+      },
+      "range": "20m"
+     },
+     {
+      "type": "timeline",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "netwatch.incidents"
+      }
+     },
+     {
+      "type": "heading",
+      "text": "Disk"
+     },
+     {
+      "type": "keyvalue",
+      "decimals": 1,
+      "items": [
+       {
+        "label": "Used / total",
+        "value": {
+         "$data": "disk.usage"
+        }
+       },
+       {
+        "label": "Used (%)",
+        "value": {
+         "$data": "disk.used_pct"
+        }
+       },
+       {
+        "label": "Status",
+        "value": {
+         "$data": "disk.status"
+        }
+       },
+       {
+        "label": "Measured at",
+        "value": {
+         "$data": "disk.checked"
+        }
+       }
+      ]
+     },
+     {
+      "type": "heading",
+      "text": "System"
+     },
+     {
+      "type": "status",
+      "showNote": true,
+      "items": {
+       "$data": "system.status"
+      }
+     },
+     {
+      "type": "keyvalue",
+      "decimals": 1,
+      "items": [
+       {
+        "label": "Swap (GB)",
+        "value": {
+         "$data": "system.swap_gb"
+        }
+       },
+       {
+        "label": "Measured at",
+        "value": {
+         "$data": "system.checked"
+        }
+       }
+      ]
+     }
+    ]
+   }
   }
  },
  {
@@ -341,6 +621,41 @@
      "hideWhenData": "revenue"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "revenue",
+    "title": "Revenue",
+    "icon": "chart.line.uptrend.xyaxis",
+    "blocks": [
+     {
+      "type": "bars",
+      "unit": "원",
+      "items": {
+       "$data": "revenue.ranges.0.items"
+      },
+      "ranges": {
+       "$data": "revenue.ranges"
+      },
+      "range": "month"
+     },
+     {
+      "type": "hbars",
+      "title": "Where it came from",
+      "unit": "원",
+      "items": {
+       "$data": "revenue.bySource"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Fill the Revenue tab with my revenue data. Ask me where to get it first. ranges has three: day (last 7 days), week (last 7 weeks), month (last 7 months), amounts in KRW. The bundle name is `revenue` and its shape is: {\"ranges\":[{\"key\":\"day\",\"label\":\"Day\",\"items\":[{\"label\":\"11/25\",\"value\":42000},{\"label\":\"11/26\",\"value\":61000}],\"head\":{\"label\":\"Revenue yesterday\",\"value\":81000,\"unit\":\"원\",\"change\":\"+26,000 47%\"}}],\"bySource\":[{\"label\":\"App Store\",\"value\":980000},{\"label\":\"Ads\",\"value\":410000}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "revenue"
+     }
+    ]
+   }
   }
  },
  {
@@ -460,6 +775,121 @@
      "hideWhenData": "habits"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "habits",
+    "title": "Habits",
+    "icon": "checkmark.seal",
+    "blocks": [
+     {
+      "type": "stat",
+      "label": "Streak",
+      "value": {
+       "$data": "habits.streak"
+      },
+      "unit": "일째",
+      "better": "up"
+     },
+     {
+      "type": "heading",
+      "text": "This week"
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "habits.goals.0.label"
+      },
+      "value": {
+       "$data": "habits.goals.0.value"
+      },
+      "goal": {
+       "$data": "habits.goals.0.goal"
+      },
+      "unit": "일",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "habits.goals.1.label"
+      },
+      "value": {
+       "$data": "habits.goals.1.value"
+      },
+      "goal": {
+       "$data": "habits.goals.1.goal"
+      },
+      "unit": "일",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "habits.goals.2.label"
+      },
+      "value": {
+       "$data": "habits.goals.2.value"
+      },
+      "goal": {
+       "$data": "habits.goals.2.goal"
+      },
+      "unit": "일",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "habits.goals.3.label"
+      },
+      "value": {
+       "$data": "habits.goals.3.value"
+      },
+      "goal": {
+       "$data": "habits.goals.3.goal"
+      },
+      "unit": "일",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "habits.goals.4.label"
+      },
+      "value": {
+       "$data": "habits.goals.4.value"
+      },
+      "goal": {
+       "$data": "habits.goals.4.goal"
+      },
+      "unit": "일",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "list",
+      "title": "Today's check-ins",
+      "items": {
+       "$data": "habits.today"
+      }
+     },
+     {
+      "type": "calendar",
+      "title": "Last 14 days",
+      "days": 14,
+      "unit": "개",
+      "items": {
+       "$data": "habits.days"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me for my habits and this week's record first, then fill the Habits tab. goals holds up to 5 habits, each with its name, days done this week, and target days. The bundle name is `habits` and its shape is: {\"streak\":12,\"goals\":[{\"label\":\"Drink 2L water\",\"value\":5,\"goal\":7},{\"label\":\"Stretch 10 min\",\"value\":4,\"goal\":7}],\"today\":[{\"title\":\"Drink 2L water\",\"value\":\"Done\",\"link\":{\"title\":\"Drink 2L water\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Done at\",\"value\":\"21:10\"}]}]}}],\"days\":[{\"date\":\"2026-11-24\",\"value\":2,\"entries\":[{\"title\":\"Drink 2L water\",\"time\":\"21:10\"},{\"title\":\"Stretch 10 min\",\"time\":\"07:30\",\"note\":\"In the morning\"}]},{\"date\":\"2026-11-25\",\"value\":1,\"entries\":[{\"title\":\"Read 20 pages\",\"time\":\"23:05\"}]}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "habits"
+     }
+    ]
+   }
   }
  },
  {
@@ -504,6 +934,46 @@
      "hideWhenData": "todos"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "todos",
+    "title": "To-dos",
+    "icon": "checklist",
+    "blocks": [
+     {
+      "type": "stats",
+      "items": [
+       {
+        "label": "Open to-dos",
+        "value": {
+         "$data": "todos.open"
+        }
+       },
+       {
+        "label": "Due today",
+        "value": {
+         "$data": "todos.dueToday"
+        }
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "title": "To-dos",
+      "items": {
+       "$data": "todos.items"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me where to get my to-dos first, then fill the To-dos tab. The bundle name is `todos` and its shape is: {\"open\":7,\"dueToday\":2,\"items\":[{\"title\":\"Quarterly report draft\",\"subtitle\":\"Today 18:00\",\"value\":\"Due\",\"link\":{\"title\":\"Quarterly report draft\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Due\",\"value\":\"Today 18:00\"}]}]}}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "todos"
+     }
+    ]
+   }
   }
  },
  {
@@ -559,6 +1029,57 @@
      "hideWhenData": "workout"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "workout",
+    "title": "Workout",
+    "icon": "figure.run",
+    "blocks": [
+     {
+      "type": "stats",
+      "items": [
+       {
+        "label": "Sessions this week",
+        "value": {
+         "$data": "workout.week.count"
+        },
+        "unit": "회"
+       },
+       {
+        "label": "Time this week",
+        "value": {
+         "$data": "workout.week.minutes"
+        },
+        "unit": "분"
+       }
+      ]
+     },
+     {
+      "type": "bars",
+      "title": "Daily",
+      "unit": "분",
+      "showHead": false,
+      "items": {
+       "$data": "workout.daily"
+      }
+     },
+     {
+      "type": "list",
+      "title": "Recent sessions",
+      "items": {
+       "$data": "workout.recent"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me where to get my workout log, then fill the Workout tab. The bundle name is `workout` and its shape is: {\"week\":{\"count\":3,\"minutes\":140},\"daily\":[{\"label\":\"11/5\",\"value\":30},{\"label\":\"11/6\",\"value\":0}],\"recent\":[{\"title\":\"Run 5 km\",\"subtitle\":\"11/9\",\"value\":\"32 min\",\"link\":{\"title\":\"Run 5 km\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Started\",\"value\":\"11/9 07:10\"}]}]}}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "workout"
+     }
+    ]
+   }
   }
  },
  {
@@ -604,6 +1125,47 @@
      "hideWhenData": "assets"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "assets",
+    "title": "Assets",
+    "icon": "banknote",
+    "blocks": [
+     {
+      "type": "area",
+      "unit": "원",
+      "floor": "auto",
+      "showLegend": false,
+      "showDots": false,
+      "labels": {
+       "$data": "assets.ranges.0.labels"
+      },
+      "series": {
+       "$data": "assets.ranges.0.series"
+      },
+      "ranges": {
+       "$data": "assets.ranges"
+      },
+      "range": "year"
+     },
+     {
+      "type": "hbars",
+      "title": "By asset",
+      "unit": "원",
+      "items": {
+       "$data": "assets.byKind"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me for my assets and fill the Assets tab. Take only numbers, never account passwords or credentials. ranges has three: 3 months, 1 year, all time, amounts in KRW. The bundle name is `assets` and its shape is: {\"ranges\":[{\"key\":\"quarter\",\"label\":\"3M\",\"labels\":[\"9/1\",\"9/15\"],\"series\":[{\"name\":\"Total assets\",\"values\":[45300000,45900000],\"color\":\"accent\"}],\"head\":{\"label\":\"Total assets\",\"value\":48200000,\"unit\":\"원\",\"change\":\"+2,900,000 6.4%\"}}],\"byKind\":[{\"label\":\"Savings\",\"value\":21000000},{\"label\":\"Stocks\",\"value\":17000000}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "assets"
+     }
+    ]
+   }
   }
  },
  {
@@ -685,6 +1247,83 @@
      "hideWhenData": "stock"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "stock-bot",
+    "title": "Stock trading bot",
+    "icon": "chart.line.uptrend.xyaxis",
+    "blocks": [
+     {
+      "type": "area",
+      "unit": "%",
+      "decimals": 1,
+      "showLegend": true,
+      "labels": {
+       "$data": "stock.ranges.0.labels"
+      },
+      "series": {
+       "$data": "stock.ranges.0.series"
+      },
+      "ranges": {
+       "$data": "stock.ranges"
+      },
+      "range": "month"
+     },
+     {
+      "type": "status",
+      "title": "What to check",
+      "showNote": true,
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "stock.alerts"
+      }
+     },
+     {
+      "type": "table",
+      "title": "Strategies",
+      "columns": [
+       "Strategies",
+       "Today",
+       "Total"
+      ],
+      "toneBySign": true,
+      "toneColumns": [
+       "Total"
+      ],
+      "hideWhenEmpty": true,
+      "rows": {
+       "$data": "stock.strategies"
+      },
+      "rowLinks": {
+       "$data": "stock.strategyDetails"
+      }
+     },
+     {
+      "type": "hbars",
+      "title": "Holdings",
+      "unit": "원",
+      "style": "stack",
+      "items": {
+       "$data": "stock.holdings"
+      }
+     },
+     {
+      "type": "list",
+      "title": "Filled today",
+      "items": {
+       "$data": "stock.fills"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me where to get my trading bot results and fill the Stock trading bot tab. Take numbers only, never brokerage passwords or login details. Fill the strategy table only with 2 or more strategies, and what to check only with strategies that have a problem; otherwise leave them empty lists. Fills: the last 5, failed ones left out. Update on every fill. The bundle name is `stock` and its shape is: {\"ranges\":[{\"key\":\"day\",\"label\":\"Day\",\"labels\":[\"09:00\",\"11:00\"],\"series\":[{\"name\":\"My account\",\"values\":[8.1,8],\"color\":\"accent\"},{\"name\":\"Benchmark\",\"values\":[2.9,3],\"color\":\"neutral\"}],\"head\":{\"label\":\"Market value\",\"value\":12520000,\"unit\":\"원\",\"change\":\"+97,400 0.8%\"},\"stats\":[{\"label\":\"Realized P&L\",\"value\":62000,\"unit\":\"원\"},{\"label\":\"Unrealized P&L\",\"value\":122000,\"unit\":\"원\"}]}],\"alerts\":[{\"label\":\"Opening cleanup\",\"state\":\"danger\",\"note\":\"1 order failed, not enough balance\",\"link\":{\"title\":\"Opening cleanup\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Time\",\"value\":\"09:00:04\"}]}]}}],\"strategies\":[[\"Moving average breakout\",\"+0.4%\",\"+12.1%\"],[\"Buy the dip\",\"-0.2%\",\"+3.6%\"]],\"strategyDetails\":[{\"title\":\"Moving average breakout\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Status\",\"value\":\"Running\"}]}]}],\"holdings\":[{\"label\":\"Gaon Electronics\",\"value\":4258000,\"note\":\"Return +12.4%\",\"link\":{\"title\":\"Gaon Electronics\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Holding\",\"value\":\"60 sh\"}]}]}}],\"fills\":[{\"title\":\"Haneul Motors buy 5 sh\",\"subtitle\":\"13:41, ₩212,000 per share, broke 20-day line\",\"value\":\"₩1,060,000\",\"link\":{\"title\":\"Haneul Motors buy 5 sh\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Filled at\",\"value\":\"13:41:08\"}]}]}}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "stock"
+     }
+    ]
+   }
   }
  },
  {
@@ -798,6 +1437,115 @@
      "hideWhenData": "crypto"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "crypto-bot",
+    "title": "Crypto trading bot",
+    "icon": "dollarsign.circle",
+    "blocks": [
+     {
+      "type": "area",
+      "unit": "%",
+      "decimals": 1,
+      "showLegend": true,
+      "labels": {
+       "$data": "crypto.ranges.0.labels"
+      },
+      "series": {
+       "$data": "crypto.ranges.0.series"
+      },
+      "ranges": {
+       "$data": "crypto.ranges"
+      },
+      "range": "month"
+     },
+     {
+      "type": "status",
+      "title": "What to check",
+      "showNote": true,
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "crypto.alerts"
+      }
+     },
+     {
+      "type": "list",
+      "title": "Current prices",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "crypto.prices"
+      }
+     },
+     {
+      "type": "line",
+      "title": "Z flow, last 7 days, 4-hour candles",
+      "hideWhenEmpty": true,
+      "decimals": 1,
+      "showLegend": true,
+      "showDots": false,
+      "labels": {
+       "$data": "crypto.zflow.labels"
+      },
+      "series": {
+       "$data": "crypto.zflow.series"
+      },
+      "guides": {
+       "$data": "crypto.zflow.guides"
+      },
+      "marks": {
+       "$data": "crypto.zflow.marks"
+      },
+      "markLegend": {
+       "filled": "Filled",
+       "hollow": "Past the threshold, skipped by the trend filter"
+      }
+     },
+     {
+      "type": "table",
+      "title": "Strategies",
+      "columns": [
+       "Strategies",
+       "Today",
+       "Total"
+      ],
+      "toneBySign": true,
+      "toneColumns": [
+       "Total"
+      ],
+      "hideWhenEmpty": true,
+      "rows": {
+       "$data": "crypto.strategies"
+      },
+      "rowLinks": {
+       "$data": "crypto.strategyDetails"
+      }
+     },
+     {
+      "type": "hbars",
+      "title": "Holdings",
+      "unit": "원",
+      "style": "stack",
+      "items": {
+       "$data": "crypto.holdings"
+      }
+     },
+     {
+      "type": "list",
+      "title": "Filled in the last 24 hours",
+      "items": {
+       "$data": "crypto.fills"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me where to get my trading bot results and fill the Crypto trading bot tab. Take numbers only, never exchange API keys or passwords. Today means the last 24 hours; on a USDT exchange, switch the unit to USDT. Fill the strategy table only with 2 or more strategies, and what to check only with strategies that have a problem; otherwise leave them empty lists. Fills: the last 5, failed ones left out. Update on every fill. Fill current prices and the Z flow only when a strategy uses such an indicator. The bundle name is `crypto` and its shape is: {\"ranges\":[{\"key\":\"day\",\"label\":\"Day\",\"labels\":[\"15:00\",\"21:00\"],\"series\":[{\"name\":\"My account\",\"values\":[14.2,13.6],\"color\":\"accent\"},{\"name\":\"Benchmark\",\"values\":[6.1,5.8],\"color\":\"neutral\"}],\"head\":{\"label\":\"Market value\",\"value\":8040000,\"unit\":\"원\",\"change\":\"+145,200 1.8%\"},\"stats\":[{\"label\":\"Realized P&L\",\"value\":38000,\"unit\":\"원\"},{\"label\":\"Unrealized P&L\",\"value\":91000,\"unit\":\"원\"}]}],\"alerts\":[{\"label\":\"Grid Gaon\",\"state\":\"danger\",\"note\":\"Paused, price left the grid range\",\"link\":{\"title\":\"Grid Gaon\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Paused at\",\"value\":\"14:20\"}]}]}}],\"strategies\":[[\"Grid Gaon\",\"+0.3%\",\"+9.8%\"],[\"DCA Nuri\",\"-1.2%\",\"+21.4%\"]],\"strategyDetails\":[{\"title\":\"Grid Gaon\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Status\",\"value\":\"Paused, out of range\"}]}]}],\"prices\":[{\"title\":\"Gaon Coin ₩41,250,000\",\"subtitle\":\"Z -0.4, 1.4 to the long threshold\",\"value\":\"-2.9%\",\"valueTone\":\"sign\"},{\"title\":\"Nuri Coin ₩2,860,000\",\"subtitle\":\"Z -0.9, 0.9 to the long threshold\",\"value\":\"-4.1%\",\"valueTone\":\"sign\"}],\"zflow\":{\"labels\":[\"11/30 17:00\",\"11/30 21:00\"],\"series\":[{\"name\":\"Gaon Coin\",\"color\":\"blue\",\"values\":[-0.55,-1.38]},{\"name\":\"Nuri Coin\",\"color\":\"purple\",\"values\":[-0.6,-1.54]}],\"guides\":[{\"value\":1.8,\"label\":\"+1.8\"},{\"value\":-1.8,\"label\":\"-1.8\"}],\"marks\":[{\"series\":\"Nuri Coin\",\"index\":3,\"filled\":true},{\"series\":\"Gaon Coin\",\"index\":18,\"filled\":false}]},\"holdings\":[{\"label\":\"Gaon Coin\",\"value\":3120000,\"note\":\"Return +18.2%\",\"link\":{\"title\":\"Gaon Coin\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Holding\",\"value\":\"0.0756\"}]}]}}],\"fills\":[{\"title\":\"Gaon Coin buy 0.0132\",\"subtitle\":\"14:05, ₩41,250,000 each, grid level 3 filled\",\"value\":\"₩544,500\",\"link\":{\"title\":\"Gaon Coin buy 0.0132\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Filled at\",\"value\":\"14:05:31\"}]}]}}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "crypto"
+     }
+    ]
+   }
   }
  },
  {
@@ -958,7 +1706,163 @@
      }
     ]
    }
-  ]
+  ],
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "my-apps",
+    "title": "My apps",
+    "icon": "square.grid.2x2",
+    "blocks": [
+     {
+      "type": "pick",
+      "label": "App",
+      "items": {
+       "$data": "apps.list"
+      }
+     },
+     {
+      "type": "stackbars",
+      "unit": "회",
+      "labels": {
+       "$data": "apps.ranges.0.labels"
+      },
+      "series": {
+       "$data": "apps.ranges.0.series"
+      },
+      "ranges": {
+       "$data": "apps.ranges"
+      },
+      "range": "day"
+     },
+     {
+      "type": "stats",
+      "style": "tiles",
+      "items": [
+       {
+        "label": "Total installs",
+        "value": {
+         "$data": "apps.totals.installs"
+        },
+        "unit": "회"
+       },
+       {
+        "label": "Updates",
+        "value": {
+         "$data": "apps.totals.updates"
+        },
+        "unit": "회"
+       },
+       {
+        "label": "Revenue this month",
+        "value": {
+         "$data": "apps.totals.revenue"
+        },
+        "unit": "원"
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "title": "Release status",
+      "items": {
+       "$data": "apps.releases"
+      }
+     },
+     {
+      "type": "refresh",
+      "data": "apps",
+      "say": "Fetch the My apps tab numbers again now",
+      "style": "text"
+     },
+     {
+      "type": "stat",
+      "label": "Average rating (out of 5)",
+      "value": {
+       "$data": "apps.rating.average"
+      },
+      "decimals": 1,
+      "compare": {
+       "$data": "apps.rating.prev"
+      },
+      "compareLabel": "Last week",
+      "better": "up",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "list",
+      "title": "Recent reviews",
+      "items": {
+       "$data": "apps.recentReviews"
+      },
+      "link": {
+       "to": "my-apps-reviews"
+      }
+     },
+     {
+      "type": "button",
+      "label": "See all reviews",
+      "open": "my-apps-reviews",
+      "kind": "tonal"
+     },
+     {
+      "type": "hbars",
+      "title": "By country (last 7 days)",
+      "unit": "회",
+      "style": "stack",
+      "items": {
+       "$data": "apps.countries"
+      }
+     },
+     {
+      "type": "funnel",
+      "title": "Impressions to installs (last 7 days)",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "apps.funnel"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Fill my My apps tab. Ask where my App Store Connect API key (.p8, Key ID, Issuer ID) and Vendor number are, never the key. ranges (series New installs, Reinstalls, Updates), totals, countries: daily Sales and Trends report (/v1/salesReports). iOS row: appVersionState. reviews: customerReviews. funnel: Analytics Reports API (empty for 1 to 2 days). Android row: Google Play track status, else a \"Not published\" tag. Revenue 0 with no sales. Several apps: each in list as {key, label} plus the outer keys, the first also outside; one app: list it alone. Drop rows or tiles only if I ask. Update daily at 9. The bundle name is `apps` and its shape is: {\"ranges\":[{\"key\":\"day\",\"label\":\"Day\",\"labels\":[\"11/25\",\"11/26\"],\"series\":[{\"name\":\"New installs\",\"values\":[86,102]},{\"name\":\"Reinstalls\",\"values\":[12,14],\"color\":\"purple\"}],\"head\":{\"label\":\"New installs yesterday\",\"value\":128,\"unit\":\"회\",\"change\":\"+17 15%\"}}],\"totals\":{\"installs\":4812,\"updates\":302,\"revenue\":0},\"releases\":[{\"title\":\"iOS 1.0.1\",\"subtitle\":\"1.0.0 on sale, submitted 12/02\",\"tags\":[{\"label\":\"In review\",\"color\":\"warn\"}],\"link\":{\"title\":\"iOS 1.0.1\",\"sheet\":[{\"type\":\"progress\",\"label\":\"In review (step 3 of 4)\",\"value\":3,\"goal\":4,\"showPercent\":false,\"showValue\":false}]}}],\"rating\":{\"average\":4.8,\"prev\":4.7},\"recentReviews\":[{\"title\":\"Easy to connect\",\"subtitle\":\"Yesterday, South Korea\",\"value\":\"★★★★★\",\"link\":{\"title\":\"Easy to connect\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Rating\",\"value\":\"5 / 5\"}]}]}}],\"countries\":[{\"label\":\"South Korea\",\"value\":562},{\"label\":\"United States\",\"value\":117}],\"funnel\":[{\"label\":\"Impressions\",\"value\":21040},{\"label\":\"Page views\",\"value\":4630}],\"list\":[{\"key\":\"kyeot\",\"label\":\"Kyeot\"}],\"reviews\":[{\"title\":\"Easy to connect\",\"subtitle\":\"Yesterday, South Korea\",\"value\":\"★★★★★\",\"link\":{\"title\":\"Easy to connect\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Rating\",\"value\":\"5 / 5\"}]}]}}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "apps"
+     }
+    ]
+   },
+   "screens": [
+    {
+     "version": 1,
+     "id": "my-apps-reviews",
+     "title": "Reviews",
+     "icon": "star",
+     "blocks": [
+      {
+       "type": "pick",
+       "label": "App",
+       "items": {
+        "$data": "apps.list"
+       }
+      },
+      {
+       "type": "search",
+       "placeholder": "Search reviews"
+      },
+      {
+       "type": "list",
+       "items": {
+        "$data": "apps.reviews"
+       }
+      },
+      {
+       "type": "text",
+       "text": "Reply in App Store Connect. Ask your agent to \"draft a reply to this review\" and the draft comes to your room.",
+       "size": "sub"
+      }
+     ]
+    }
+   ]
+  }
  },
  {
   "id": "service-status",
@@ -1066,6 +1970,110 @@
      "hideWhenData": "uptime"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "service-status",
+    "title": "Service status",
+    "icon": "server.rack",
+    "blocks": [
+     {
+      "type": "refresh",
+      "data": "uptime",
+      "say": "Check the service status again now",
+      "style": "icon"
+     },
+     {
+      "type": "status",
+      "showNote": true,
+      "items": {
+       "$data": "uptime.services"
+      }
+     },
+     {
+      "type": "stats",
+      "style": "tiles",
+      "items": [
+       {
+        "label": "OK",
+        "value": {
+         "$data": "uptime.up"
+        },
+        "unit": "곳"
+       },
+       {
+        "label": "7-day uptime",
+        "value": {
+         "$data": "uptime.uptime7d"
+        },
+        "unit": "%",
+        "decimals": 1
+       },
+       {
+        "label": "Avg today",
+        "value": {
+         "$data": "uptime.avgMs"
+        },
+        "unit": "ms",
+        "decimals": 0
+       }
+      ]
+     },
+     {
+      "type": "timeline",
+      "title": "Incidents",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "uptime.incidents"
+      }
+     },
+     {
+      "type": "line",
+      "title": "Response time",
+      "unit": "ms",
+      "decimals": 0,
+      "floor": "auto",
+      "split": true,
+      "showLegend": true,
+      "showDots": false,
+      "labels": {
+       "$data": "uptime.ranges.0.labels"
+      },
+      "series": {
+       "$data": "uptime.ranges.0.series"
+      },
+      "ranges": {
+       "$data": "uptime.ranges"
+      },
+      "range": "hour"
+     },
+     {
+      "type": "status",
+      "title": "Scheduled jobs",
+      "showNote": true,
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "uptime.jobs"
+      }
+     },
+     {
+      "type": "status",
+      "title": "Certificates and domains",
+      "showNote": true,
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "uptime.certs"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me first which addresses to check and what counts as healthy (status code, response time), then fill the Service status tab. Decide how often to check and run it as a routine. services: one row per address, \"OK\" with color ok when healthy, \"Slow\" with color warn, \"Down\" with color danger. A row's sheet: address, status and code, response now, p95, 7-day uptime, and a stack hbars of DNS, connect, TLS, server ms. up: addresses that answered, avgMs: average since midnight today. ranges: 1 hour, day, week, one line per address. Judge jobs by the record each job I name (backups, routines) leaves when it finishes: \"Done\" ok on time, \"Missed\" danger when it did not run. certs: certificate and domain expiry, ok past 30 days, warn within 30, danger within 14. incidents rows are {time, title, subtitle, tone}. incidents, jobs, certs are empty lists if none. Ask me whether to alert the room on problems. Never take passwords or keys. The bundle name is `uptime` and its shape is: {\"services\":[{\"label\":\"kyeot.app\",\"state\":\"OK\",\"color\":\"ok\",\"note\":\"121ms, 1 min ago\",\"link\":{\"title\":\"kyeot.app\",\"sheet\":[{\"type\":\"keyvalue\",\"items\":[{\"label\":\"Address\",\"value\":\"kyeot.app\"}]}]}}],\"up\":4,\"uptime7d\":99.9,\"avgMs\":184,\"incidents\":[],\"ranges\":[{\"key\":\"hour\",\"label\":\"1H\",\"labels\":[\"13:00\",\"13:10\"],\"series\":[{\"name\":\"kyeot.app\",\"values\":[118,124],\"color\":\"blue\"},{\"name\":\"API server\",\"values\":[86,90],\"color\":\"teal\"}],\"head\":{\"label\":\"Avg response, 1 hour\",\"value\":236,\"unit\":\"ms\",\"change\":\"\"}}],\"jobs\":[{\"label\":\"Nightly backup\",\"state\":\"Done\",\"color\":\"ok\",\"note\":\"Today 03:00, 4 min\"},{\"label\":\"Mocha morning routine\",\"state\":\"Done\",\"color\":\"ok\",\"note\":\"Today 09:00\"}],\"certs\":[{\"label\":\"kyeot.app certificate\",\"state\":\"64 days left\",\"color\":\"ok\",\"note\":\"Until Feb 5\"},{\"label\":\"api certificate\",\"state\":\"41 days left\",\"color\":\"ok\",\"note\":\"Until Jan 13\"}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "uptime"
+     }
+    ]
+   }
   }
  },
  {
@@ -1213,7 +2221,150 @@
      }
     ]
    }
-  ]
+  ],
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "reading",
+    "title": "Reading",
+    "icon": "newspaper",
+    "blocks": [
+     {
+      "type": "list",
+      "title": "Recommended",
+      "items": [],
+      "emptyTitleOnly": true,
+      "titleStatus": "Off",
+      "emptyText": "Auto picks are off",
+      "link": {
+       "to": "reading-auto",
+       "as": "sheet"
+      },
+      "hideWhenFilled": "reading.rules"
+     },
+     {
+      "type": "pick",
+      "label": "Topic",
+      "items": {
+       "$data": "reading.topics"
+      }
+     },
+     {
+      "type": "list",
+      "title": "Recommended",
+      "hideWhenEmpty": true,
+      "showWhenFilled": "reading.rules",
+      "items": {
+       "$data": "reading.picks"
+      },
+      "emptyText": "Looking for articles to recommend. They come in the next update after you save or read something new",
+      "link": {
+       "title": "Auto picks",
+       "sheet": [
+        {
+         "type": "text",
+         "text": "Brings articles like the ones you saved or read. Once a day, only when you saved or read something new."
+        },
+        {
+         "type": "keyvalue",
+         "items": {
+          "$data": "reading.rules"
+         },
+         "hideWhenEmpty": true
+        },
+        {
+         "type": "button",
+         "label": "Turn off auto picks",
+         "kind": "tonal",
+         "quiet": true,
+         "say": "Turn off auto picks for my reading tab. Delete the \"reading-auto-picks\" routine and any other routine that uploads picks for reading. Then read the reading bundle again from /ui, make picks and rules empty lists (the per-topic picks in topics too), and upload it keeping the rest. The screen reads empty rules as off.",
+         "undo": "Turn on auto picks for my reading tab. Name the routine \"reading-auto-picks\"; if it already exists, edit it instead of making another. It runs once a day with a monitor script that prints only the saved and read titles (saved, read, archive), so it does not call the model when nothing new was saved or read. Each run finds 2 or 3 new articles like my saved or read ones and puts them in picks. Each row is {title, subtitle (topic, source), reason (\"Like <title it was based on>\"), link: {title, sheet: [summary text, original link, \"Save\" button (say is \"Save <title>\", undo is \"Cancel saving <title>\", quiet true)]}}. Leave out articles already saved or read. Do it once now, and put the two rows {label: Method, value: Like my saved and read articles} and {label: When, value: Once a day} in rules. The screen reads filled rules as on. Every time you upload, first read the reading bundle again from /ui and change only picks, the per-topic picks in topics, and rules, keeping the rest.",
+         "sentText": "Auto picks turned off"
+        }
+       ]
+      }
+     },
+     {
+      "type": "list",
+      "title": "Saved",
+      "items": {
+       "$data": "reading.saved"
+      },
+      "emptyText": "Send me a link and I will summarize it and keep it here",
+      "remove": "Delete \"{title}\" from my saved reads. Take it out of saved and every topic's saved, then put the bundle again."
+     },
+     {
+      "type": "list",
+      "title": "Read",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "reading.read"
+      },
+      "link": {
+       "to": "reading-read"
+      },
+      "remove": "Delete \"{title}\" from my read list. Take it out of read, archive and every topic's read and archive, then put the bundle again."
+     },
+     {
+      "type": "button",
+      "label": "Start saving links",
+      "kind": "primary",
+      "hideWhenData": "reading",
+      "say": "Fill the reading tab. Ask about my topics first. When I send a link, summarize it in three lines, add a topic, and put it first in saved. Row: {title, subtitle (source, day saved), link: {title, sheet: [summary text, original link, \"Read\" button (say \"I read <title>\", undo \"Undo the read mark on <title>\", quiet true)]}}. When I say I read one, move it from saved to the front of read and archive; subtitle becomes \"<topic>, read <day>\". To undo a read mark, move it back to the front of saved and restore subtitle. read keeps the last 3; archive keeps all. Start with auto picks off: empty picks and rules. To turn auto picks on or off, follow that message. The screen reads filled rules as auto picks on, so when another message uploads the bundle keep picks and rules as they are. With two or more topics, topics starts with All, then each topic's {key, label} with its picks, saved, read, archive; the full values stay outside. With one, empty lists. The bundle name is `reading` and its shape is: {\"picks\":[],\"saved\":[{\"title\":\"A design system for a small team\",\"subtitle\":\"Dev, 12/2\",\"link\":{\"title\":\"A design system for a small team\",\"sheet\":[{\"type\":\"text\",\"text\":\"How a team of five kept screens consistent with thirty components\"}]}}],\"read\":[{\"title\":\"Merging the alert bots into one process\",\"subtitle\":\"Dev, read 11/28\",\"link\":{\"title\":\"Merging the alert bots into one process\",\"sheet\":[{\"type\":\"text\",\"text\":\"How merging three bots into one ended the restart trouble\"}]}}],\"archive\":[{\"title\":\"Merging the alert bots into one process\",\"subtitle\":\"Dev, read 11/28\",\"link\":{\"title\":\"Merging the alert bots into one process\",\"sheet\":[{\"type\":\"text\",\"text\":\"How merging three bots into one ended the restart trouble\"}]}}],\"rules\":[],\"topics\":[{\"key\":\"all\",\"label\":\"All\"}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks."
+     }
+    ]
+   },
+   "screens": [
+    {
+     "version": 1,
+     "id": "reading-read",
+     "title": "Read",
+     "icon": "book",
+     "blocks": [
+      {
+       "type": "search",
+       "placeholder": "Find by title or source"
+      },
+      {
+       "type": "pick",
+       "label": "Topic",
+       "items": {
+        "$data": "reading.topics"
+       }
+      },
+      {
+       "type": "list",
+       "items": {
+        "$data": "reading.archive"
+       },
+       "emptyText": "Everything you mark as read piles up here",
+       "remove": "Delete \"{title}\" from my read list. Take it out of read, archive and every topic's read and archive, then put the bundle again."
+      }
+     ]
+    },
+    {
+     "version": 1,
+     "id": "reading-auto",
+     "title": "Auto picks",
+     "icon": "newspaper",
+     "blocks": [
+      {
+       "type": "text",
+       "text": "Looks at what you saved and read and brings similar articles. Once a day, only when you saved or read something new. Off by default."
+      },
+      {
+       "type": "button",
+       "label": "Turn on auto picks",
+       "kind": "primary",
+       "quiet": true,
+       "say": "Turn on auto picks for my reading tab. Name the routine \"reading-auto-picks\"; if it already exists, edit it instead of making another. It runs once a day with a monitor script that prints only the saved and read titles (saved, read, archive), so it does not call the model when nothing new was saved or read. Each run finds 2 or 3 new articles like my saved or read ones and puts them in picks. Each row is {title, subtitle (topic, source), reason (\"Like <title it was based on>\"), link: {title, sheet: [summary text, original link, \"Save\" button (say is \"Save <title>\", undo is \"Cancel saving <title>\", quiet true)]}}. Leave out articles already saved or read. Do it once now, and put the two rows {label: Method, value: Like my saved and read articles} and {label: When, value: Once a day} in rules. The screen reads filled rules as on. Every time you upload, first read the reading bundle again from /ui and change only picks, the per-topic picks in topics, and rules, keeping the rest.",
+       "undo": "Turn off auto picks for my reading tab. Delete the \"reading-auto-picks\" routine and any other routine that uploads picks for reading. Then read the reading bundle again from /ui, make picks and rules empty lists (the per-topic picks in topics too), and upload it keeping the rest. The screen reads empty rules as off.",
+       "sentText": "Auto picks turned on"
+      }
+     ]
+    }
+   ]
+  }
  },
  {
   "id": "schedule",
@@ -1240,6 +2391,28 @@
      }
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "schedule",
+    "title": "Schedule",
+    "icon": "calendar",
+    "blocks": [
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Fill my schedule tab. Gather the schedule you know into items: things I asked you to do (kind todo), events from a connected calendar if there is one (kind event, source is the calendar's name), and upcoming routine runs (kind routine). If no calendar is connected, ask me first whether to connect one. Don't take passwords or keys. Refresh it at least once a day with a routine. The bundle name is `schedule` and its shape is: {\"items\":[{\"date\":\"2026-12-03\",\"time\":\"18:00\",\"title\":\"Send the shopping list\",\"kind\":\"todo\",\"source\":\"Asked for, Mocha\",\"done\":true},{\"date\":\"2026-12-04\",\"time\":\"10:00\",\"title\":\"Design review\",\"kind\":\"event\",\"source\":\"Google Calendar\"}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "schedule"
+     },
+     {
+      "type": "agenda",
+      "items": {
+       "$data": "schedule.items"
+      }
+     }
+    ]
+   }
   }
  },
  {
@@ -1376,6 +2549,137 @@
      "hideWhenData": "metrics"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "tracker",
+    "title": "Metric tracker",
+    "icon": "chart.line.uptrend.xyaxis",
+    "blocks": [
+     {
+      "type": "refresh",
+      "data": "metrics",
+      "say": "Fetch the metric tracker numbers again now",
+      "style": "icon"
+     },
+     {
+      "type": "status",
+      "title": "What to check",
+      "showNote": true,
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "metrics-check.items"
+      }
+     },
+     {
+      "type": "spark",
+      "label": {
+       "$data": "metrics.cards.0.label"
+      },
+      "unit": {
+       "$data": "metrics.cards.0.unit"
+      },
+      "value": {
+       "$data": "metrics.cards.0.value"
+      },
+      "values": {
+       "$data": "metrics.cards.0.values"
+      },
+      "emptyText": "First value comes tomorrow",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "spark",
+      "label": {
+       "$data": "metrics.cards.1.label"
+      },
+      "unit": {
+       "$data": "metrics.cards.1.unit"
+      },
+      "value": {
+       "$data": "metrics.cards.1.value"
+      },
+      "values": {
+       "$data": "metrics.cards.1.values"
+      },
+      "emptyText": "First value comes tomorrow",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "spark",
+      "label": {
+       "$data": "metrics.cards.2.label"
+      },
+      "unit": {
+       "$data": "metrics.cards.2.unit"
+      },
+      "value": {
+       "$data": "metrics.cards.2.value"
+      },
+      "values": {
+       "$data": "metrics.cards.2.values"
+      },
+      "emptyText": "First value comes tomorrow",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "spark",
+      "label": {
+       "$data": "metrics.cards.3.label"
+      },
+      "unit": {
+       "$data": "metrics.cards.3.unit"
+      },
+      "value": {
+       "$data": "metrics.cards.3.value"
+      },
+      "values": {
+       "$data": "metrics.cards.3.values"
+      },
+      "emptyText": "First value comes tomorrow",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "stats",
+      "style": "tiles",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "metrics.totals"
+      }
+     },
+     {
+      "type": "area",
+      "title": "Trend",
+      "floor": "auto",
+      "showLegend": true,
+      "labels": {
+       "$data": "metrics.trend.0.labels"
+      },
+      "series": {
+       "$data": "metrics.trend.0.series"
+      },
+      "ranges": {
+       "$data": "metrics.trend"
+      },
+      "range": "30d",
+      "emptyText": "The trend starts tomorrow"
+     },
+     {
+      "type": "keyvalue",
+      "hideWhenEmpty": true,
+      "items": {
+       "$data": "metrics.source"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Fill in the metric tracker tab. First ask what to watch (a GitHub repo, a store app, my server's access log and so on) and where to read it. Take no keys or tokens; use only what you already have. Make a daily routine that keeps one row per day in history; before each put, read the metrics bundle with /ui and append today's row (putting only today erases the record). cards: up to 4 {label, unit, value, values}. For a running total, a day's increase is today's total minus yesterday's; on the first day value is null and values [null]; a negative result means the counter restarted, so use today's total; a missing day is null. values: the last 30 days. totals: numbers without a trend {label, value, unit}. trend: ranges {key: 30d, 12w, 1y, label, labels, series}, 30 daily points, 12 and 52 weekly points. source: one row {label: Source, value: where and when it is read}. If the source cannot be read, leave metrics alone and put {label, state: warn, note} in items of the metrics-check bundle, and an empty list once it reads again. For a number nothing can read, make no slot and tell me. Never use a number that needs the app's users to consent. The bundle name is `metrics` and its shape is: {\"cards\":[{\"label\":\"Stars\",\"unit\":\"개\",\"value\":1284,\"values\":[1120,1128]},{\"label\":\"Forks\",\"unit\":\"개\",\"value\":97,\"values\":[88,88]},{\"label\":\"PRs merged this week\",\"unit\":\"개\",\"value\":9,\"values\":[5,6]}],\"totals\":[{\"label\":\"Open issues\",\"value\":37,\"unit\":\"개\"},{\"label\":\"Open PRs\",\"value\":6,\"unit\":\"개\"}],\"trend\":[{\"key\":\"30d\",\"label\":\"30D\",\"labels\":[\"11/9\",\"11/10\"],\"series\":[{\"name\":\"Stars\",\"values\":[1120,1128]}]}],\"source\":[{\"label\":\"Source\",\"value\":\"GitHub hana/notes-app, daily at 9 AM\"}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "metrics"
+     }
+    ]
+   }
   }
  },
  {
@@ -1487,6 +2791,113 @@
      "hideWhenData": "project"
     }
    ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "project",
+    "title": "Project",
+    "icon": "flag",
+    "blocks": [
+     {
+      "type": "heading",
+      "text": "Milestones"
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "project.milestones.0.label"
+      },
+      "value": {
+       "$data": "project.milestones.0.value"
+      },
+      "goal": {
+       "$data": "project.milestones.0.goal"
+      },
+      "unit": "%",
+      "showValue": false,
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "project.milestones.1.label"
+      },
+      "value": {
+       "$data": "project.milestones.1.value"
+      },
+      "goal": {
+       "$data": "project.milestones.1.goal"
+      },
+      "unit": "%",
+      "showValue": false,
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "project.milestones.2.label"
+      },
+      "value": {
+       "$data": "project.milestones.2.value"
+      },
+      "goal": {
+       "$data": "project.milestones.2.goal"
+      },
+      "unit": "%",
+      "showValue": false,
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "project.milestones.3.label"
+      },
+      "value": {
+       "$data": "project.milestones.3.value"
+      },
+      "goal": {
+       "$data": "project.milestones.3.goal"
+      },
+      "unit": "%",
+      "showValue": false,
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "progress",
+      "label": {
+       "$data": "project.milestones.4.label"
+      },
+      "value": {
+       "$data": "project.milestones.4.value"
+      },
+      "goal": {
+       "$data": "project.milestones.4.goal"
+      },
+      "unit": "%",
+      "showValue": false,
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "table",
+      "title": "This week's tasks",
+      "columns": [
+       "To-dos",
+       "Owner",
+       "Status"
+      ],
+      "rows": {
+       "$data": "project.week"
+      }
+     },
+     {
+      "type": "button",
+      "label": "Ask the agent to fill this in",
+      "say": "Ask me about the project in progress and fill the Project tab. milestones holds up to 5, each with its name, progress, and goal. The bundle name is `project` and its shape is: {\"milestones\":[{\"label\":\"Beta launch\",\"value\":100,\"goal\":100},{\"label\":\"Add payments\",\"value\":60,\"goal\":100},{\"label\":\"Public launch\",\"value\":10,\"goal\":100}],\"week\":[[\"Payment screen\",\"Jisu\",\"In progress\"],[\"Login bug\",\"Me\",\"Done\"]]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks.",
+      "hideWhenData": "project"
+     }
+    ]
+   }
   }
  }
 ]

@@ -136,7 +136,8 @@ func (b *Bridge) uiHandler() http.Handler {
 			writeUI(w, http.StatusBadRequest, uiResult{Reason: "본문은 {\"id\": \"견본 id\"} 이어야 한다. 견본 목록은 GET /ui/catalog 의 templates"})
 			return
 		}
-		b.uiAck(w, protocol.AgentMessage{Type: "ui.template", ID: body.ID, Place: r.URL.Query().Get("place"), Replace: r.URL.Query().Get("replace")}, body.ID)
+		q := r.URL.Query()
+		b.uiAck(w, protocol.AgentMessage{Type: "ui.template", ID: body.ID, Place: q.Get("place"), Replace: q.Get("replace"), Lang: q.Get("lang")}, body.ID)
 	})
 	m.HandleFunc("POST /ui/remove", func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := readBody(w, r)

@@ -109,12 +109,42 @@ func TestAgentPlacesTemplateLikeTheApp(t *testing.T) {
 		t.Fatalf("place defaults to tab: %v", a.Tabs)
 	}
 
-	// again: the template is already there, so the same screens get a new version, not a copy
-	if ack := send(map[string]any{"type": "ui.template", "id": "reading"}); !okAck(ack) || ack.ID != "reading" {
-		t.Fatalf("placing it again keeps the id: %+v", ack)
+	// again: the template is already there, so nothing is saved over what the person may have edited
+	versions := func() map[string]int {
+		out := map[string]int{}
+		for _, s := range state(viaAgent.Agent.ID).Screens {
+			out[s.ID] = s.Version
+		}
+		return out
 	}
-	if n := len(state(viaAgent.Agent.ID).Screens); n != 1+len(tp.Screens) {
-		t.Fatalf("no copies: %d screens", n)
+	was := versions()
+	if ack := send(map[string]any{"type": "ui.template", "id": "reading"}); !okAck(ack) || ack.ID != "reading" || !strings.Contains(ack.Reason, "이미") {
+		t.Fatalf("placing it again keeps the screen and says so: %+v", ack)
+	}
+	if now := versions(); !reflect.DeepEqual(now, was) {
+		t.Fatalf("no new version and no copies: %v → %v", was, now)
+	}
+	if ack := send(map[string]any{"type": "ui.template", "id": "reading", "place": "off"}); !okAck(ack) || slices.Contains(state(viaAgent.Agent.ID).Tabs, "reading") || !reflect.DeepEqual(versions(), was) {
+		t.Fatalf("an added template only moves: %+v", ack)
+	}
+
+	// a check that fails on the main screen saves none of the linked screens
+	before := versions()
+	if ack := send(map[string]any{"type": "ui.template", "id": "my-apps", "place": "off", "replace": "reading"}); ack.OK == nil || *ack.OK {
+		t.Fatalf("replace without place tab is refused: %+v", ack)
+	}
+	if now := versions(); !reflect.DeepEqual(now, before) {
+		t.Fatalf("a refused template saves nothing: %v → %v", before, now)
+	}
+
+	// the English app saves the English template
+	if ack := send(map[string]any{"type": "ui.template", "id": "revenue", "place": "off", "lang": "en"}); !okAck(ack) {
+		t.Fatalf("revenue in English: %+v", ack)
+	}
+	for _, s := range state(viaAgent.Agent.ID).Screens {
+		if s.ID == "revenue" && !strings.Contains(string(s.Spec), `"title":"Revenue"`) {
+			t.Fatalf("lang en saves the English spec: %s", s.Spec)
+		}
 	}
 
 	// an id taken by a screen from elsewhere gets a copy id, as the app's copyId names it
@@ -146,18 +176,26 @@ func TestAgentPlacesTemplateLikeTheApp(t *testing.T) {
 	if slices.Contains(now.Tabs, "today-2") {
 		t.Fatalf("place off keeps it off the tabs: %v", now.Tabs)
 	}
+	if ack := send(map[string]any{"type": "ui.template", "id": "today"}); !okAck(ack) || ack.ID != "today-2" {
+		t.Fatalf("placing it again finds the copy, not the other screen: %+v", ack)
+	}
+	for _, s := range state(viaAgent.Agent.ID).Screens {
+		if s.ID == "today" && !strings.Contains(string(s.Spec), `"title":"Mine"`) {
+			t.Fatalf("the screen from elsewhere is never overwritten: %s", s.Spec)
+		}
+	}
 
 	if ack := send(map[string]any{"type": "ui.template", "id": "nope"}); ack.OK == nil || *ack.OK || !strings.Contains(ack.Reason, "computer") {
 		t.Fatalf("an unknown template is refused and the reason lists the ids: %+v", ack)
 	}
 
 	// a sensor template fills only where sensors run: here the agent must announce them
-	before := len(state(viaAgent.Agent.ID).Screens)
+	count := len(state(viaAgent.Agent.ID).Screens)
 	if ack := send(map[string]any{"type": "ui.template", "id": "computer"}); ack.OK == nil || *ack.OK || !strings.Contains(ack.Reason, "센서") {
 		t.Fatalf("computer without sensors is refused: %+v", ack)
 	}
-	if n := len(state(viaAgent.Agent.ID).Screens); n != before {
-		t.Fatalf("a refused template saves nothing: %d → %d", before, n)
+	if n := len(state(viaAgent.Agent.ID).Screens); n != count {
+		t.Fatalf("a refused template saves nothing: %d → %d", count, n)
 	}
 	agent.Send(ctx, map[string]any{"type": "hello", "features": []string{"sensor.network", "sensor.disk", "sensor.system", "data.refresh"}})
 	if ack := send(map[string]any{"type": "ui.template", "id": "computer"}); !okAck(ack) || ack.ID != "computer" {
