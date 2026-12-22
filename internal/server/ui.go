@@ -790,8 +790,35 @@ func (h *hub) UI(ownerID, agentID string) (uiState, error) {
 	if state.Drafts, err = h.draftViews(agentID); err != nil {
 		return state, err
 	}
+	if err := h.withMoved(agentID, state.Data); err != nil {
+		return state, err
+	}
 	state.Screens, err = h.expanded(agentID, state.Screens)
 	return state, err
+}
+
+// withMoved tells the app where each row the owner moved goes back to when its mark is forgotten, so it can offer that undo
+// (saved back to picks) without the agent. Only the owner gets it: the agent reads its bundles with the marks laid over.
+func (h *hub) withMoved(agentID string, data map[string]store.DataRow) error {
+	marks, err := h.store.Marks(agentID)
+	if err != nil || len(marks) == 0 {
+		return err
+	}
+	raw, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return err
+	}
+	for name, ms := range marks {
+		row, ok := data[name]
+		if !ok || row.Sensor {
+			continue
+		}
+		if moved := store.MovedFrom(raw[name].Value, ms); len(moved) > 0 {
+			row.Moved = moved
+			data[name] = row
+		}
+	}
+	return nil
 }
 
 // PartRow is an assembly part as the owner sees it. UsedBy is the ids of screens using it.

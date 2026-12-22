@@ -283,6 +283,26 @@ func Overruled(before, next json.RawMessage, marks []Mark) []string {
 	return out
 }
 
+// MovedFrom maps the key of each row the owner moved somewhere to the list of the stored bundle (as the agent wrote it, at any depth)
+// that still holds it among the lists the mark takes it out of: forgetting the mark puts the row back there. Marks whose row the
+// bundle holds nowhere they cover, or already in to, are left out.
+func MovedFrom(stored json.RawMessage, marks []Mark) map[string]string {
+	v := decode(stored)
+	out := map[string]string{}
+	for _, m := range marks {
+		if m.To == "" || keysIn(v, []string{m.To})[m.Key] {
+			continue
+		}
+		for _, name := range m.Among {
+			if keysIn(v, []string{name})[m.Key] {
+				out[m.Key] = name
+				break
+			}
+		}
+	}
+	return out
+}
+
 // rowIn finds the first row with this key in a list with one of these names, at any depth.
 func rowIn(v any, lists []string, key string) map[string]any {
 	switch x := v.(type) {
