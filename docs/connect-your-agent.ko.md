@@ -62,7 +62,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `message` | `task`, `text` | 답을 보낼 때. 마크다운의 제목, 목록, 코드, 인용, 굵게, 링크를 그린다 |
 | `draft` | `task`, `text` | 쓰는 중인 답을 미리 보여 줄 때. 화면에만 흘리고 저장하지 않는다. 끝나면 `message` 로 완성본을 보낸다 |
 | `tool` | `task`, `call`, `phase` (`started`, `completed`), `name`, `summary`, (`ok` 참거짓, `detail`) | 도구를 부를 때와 끝났을 때. 같은 `call` 의 두 메시지가 화면에서 한 줄로 합쳐진다 |
-| `approval` | `task`, `id`, `question`, `options` 문자열 배열, (`kind`) | 사람에게 확인받을 때. 대화가 `waiting` 으로 바뀐다. `kind` 가 `choice` 면 확인 버튼 대신 대화 안에 번호 목록으로 그린다. 같은 대화에서 `id` 를 다시 보내면 앞의 열린 요청을 대신한다 |
+| `approval` | `task`, `id`, `question`, `options` 문자열 배열, (`kind`, `effect`, `why`) | 사람에게 확인받을 때. 대화가 `waiting` 으로 바뀐다. `kind` 가 `choice` 면 확인 버튼 대신 대화 안에 번호 목록으로 그린다. 같은 대화에서 `id` 를 다시 보내면 앞의 열린 요청을 대신한다. `question` 이 이유 한 줄 뒤에 명령인 모양이면, 선택 칸 `effect`(명령이 하는 일 한 줄)와 `why`(묻는 이유)를 명령 아래에 보이고 알림은 명령 대신 `effect` 를 말한다 |
 | `approval.closed` | `task`, `id`, (`reason`: `expired`, `withdrawn`) | 선택. 열린 `approval` 을 답 없이 더 기다리지 않을 때(제 시간 한도가 지났거나 다른 일로 넘어감). 앱은 살아 있는 버튼 대신 닫힌 요청으로 그린다. 차례를 끝내면(`task.end`) 열린 요청도 닫히므로, 끝날 때까지 기다리기만 하는 에이전트는 보내지 않아도 된다 |
 | `artifact` | `task`, `name`, `url` | 만든 파일이나 페이지를 보여 줄 때 |
 | `model.auth` | `result`(`ok`, `failed`, `unknown`), (`req`) | 모델 인증 상태를 알릴 때. 확인 요청에 답할 때는 받은 `req` 를 그대로 붙인다. `unknown` 은 마지막으로 확인된 상태를 바꾸지 않는다 |

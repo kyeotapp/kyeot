@@ -17,10 +17,9 @@ import (
 )
 
 var choiceLabels = map[string]string{
-	"once":    "한 번 허용",
-	"session": "이번 세션 허용",
-	"always":  "항상 허용",
-	"deny":    "거절",
+	"once":   "한 번 허용",
+	"always": "항상 허용",
+	"deny":   "거절",
 }
 
 type approval struct {
@@ -203,6 +202,9 @@ func (b *Bridge) requestApproval(ctx context.Context, task string, r *run, ev he
 	var labels []string
 	scopes := map[string]string{}
 	for _, c := range choices {
+		if c == "session" && len(choices) > 1 { // per run in Hermes 0.22.4, so it reads like "once"; users never picked it
+			continue
+		}
 		label := firstNonEmpty(choiceLabels[c], c)
 		ap.choices[label] = c
 		labels = append(labels, label)
@@ -223,7 +225,8 @@ func (b *Bridge) requestApproval(ctx context.Context, task string, r *run, ev he
 	ask := b.asks[task]
 	b.mu.Unlock()
 	b.offerApproval(ctx, task, r, ap, protocol.AgentMessage{Type: "approval", Task: task, Question: question, Options: labels,
-		Context: approvalContext(said, ask), Request: clip(firstLine(ask), 200), Impact: approvalImpact(kinds, ev.Desc, ev.Command), Scopes: scopes})
+		Context: approvalContext(said, ask), Request: clip(firstLine(ask), 200), Impact: approvalImpact(kinds, ev.Desc, ev.Command), Scopes: scopes,
+		Effect: approvalEffect(kinds, ev.Desc, ev.Command), Why: approvalWhy(kinds, ev.Desc)})
 }
 
 // offerApproval attaches the approval to its run and sends it; if disconnected, attach resends it on reconnect.

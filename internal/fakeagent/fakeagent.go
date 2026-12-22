@@ -150,15 +150,24 @@ func (a *Agent) Run(ctx context.Context) error {
 				send(protocol.AgentMessage{Type: "approval", Task: msg.Task, ID: "long-1", Question: "script execution via -e/-c flag\n" + cmd, Options: []string{"한 번 허용", "거절", "이번 세션 허용", "항상 허용"}})
 				continue
 			}
-			if strings.Contains(msg.Text, "설명 승인") { // like the bridge, with context, impact, and per-button scope
-				cmd := strings.Repeat("python3 -c \"print(1)\" > /tmp/try.json; curl -s -X POST http://127.0.0.1:7701/ui/put -d @/tmp/try.json\n", 20)
-				send(protocol.AgentMessage{Type: "status", State: "working"})
-				send(protocol.AgentMessage{Type: "approval", Task: msg.Task, ID: "ctx-1", Question: "script execution via -e/-c flag\n" + cmd,
-					Options: []string{"한 번 허용", "거절", "이번 세션 허용", "항상 허용"},
+			if strings.Contains(msg.Text, "설명 승인") || strings.Contains(msg.Text, "짧은 승인") || strings.Contains(msg.Text, "모르는 승인") { // like the bridge: three choices, effect, why
+				ap := protocol.AgentMessage{Type: "approval", Task: msg.Task, ID: "ctx-1", Options: []string{"한 번 허용", "항상 허용", "거절"},
 					Context: "오늘 한눈에 탭의 다음 루틴 목록에 루틴 탭으로 가는 링크를 붙일게요.", Request: msg.Text,
-					Impact: []string{"종류: 스크립트를 명령줄에서 바로 실행 (script execution via -e/-c flag)", "곁 앱 화면을 만들거나 고쳐요", "파일을 써요: /tmp/try.json"},
-					Scopes: map[string]string{"이번 세션 허용": "이번 답이 끝날 때까지 같은 종류의 명령은 다시 묻지 않아요",
-						"항상 허용": "앞으로 모든 대화에서 같은 종류의 명령을 묻지 않아요. Hermes 설정에 남아요"}})
+					Scopes: map[string]string{"항상 허용": "앞으로 모든 대화에서 같은 종류의 명령을 묻지 않아요. Hermes 설정에 남아요"}}
+				switch {
+				case strings.Contains(msg.Text, "짧은 승인"):
+					ap.Question, ap.Effect, ap.Why = "recursive delete\nrm -r ~/.hermes/cache/scratch/old", "old 폴더를 폴더째 지워요", "폴더째 지우는 명령이라 물어봐요"
+					ap.Impact = []string{"종류: 폴더째 지우기 (recursive delete)"}
+				case strings.Contains(msg.Text, "모르는 승인"):
+					ap.Question, ap.Why = "script execution via -e/-c flag\ncd ~/.hermes/cache/scratch && python3 -c \"\nimport json\nrows = json.load(open('usage.json'))\nprint(len(rows))\n\"", "스크립트를 바로 실행하는 명령이라 물어봐요"
+					ap.Impact = []string{"종류: 스크립트를 명령줄에서 바로 실행 (script execution via -e/-c flag)"}
+				default:
+					ap.Question = "find -delete\n" + strings.Repeat("cd ~/.hermes/cache/scratch && curl -s https://api.example.com/usage -o latest.json && find . -name '*.tmp' -mtime +7 -delete\n", 20)
+					ap.Effect, ap.Why = "scratch 폴더에서 tmp 파일을 지우고 api.example.com에 접속해요", "찾은 파일을 지우는 명령이라 물어봐요"
+					ap.Impact = []string{"종류: 찾은 파일 지우기 (find -delete)", "인터넷 주소에 접속해요: api.example.com"}
+				}
+				send(protocol.AgentMessage{Type: "status", State: "working"})
+				send(ap)
 				continue
 			}
 			if strings.Contains(msg.Text, "만료 승인") { // like the Hermes bridge when its approval wait runs out: the request closes, the work goes on

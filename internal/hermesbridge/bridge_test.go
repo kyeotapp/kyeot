@@ -309,10 +309,15 @@ func TestBridgeApprovalAndFollowUp(t *testing.T) {
 		Request  string            `json:"request"`
 		Impact   []string          `json:"impact"`
 		Scopes   map[string]string `json:"scopes"`
+		Effect   string            `json:"effect"`
+		Why      string            `json:"why"`
 	}
 	json.Unmarshal(pending[0].Payload, &ap)
-	if got := strings.Join(ap.Options, ","); got != "한 번 허용,이번 세션 허용,항상 허용,거절" {
+	if got := strings.Join(ap.Options, ","); got != "한 번 허용,항상 허용,거절" { // Hermes offered session too
 		t.Fatalf("options: %s", got)
+	}
+	if ap.Effect != "old 폴더를 폴더째 지워요" || ap.Why != "폴더째 지우는 명령이라 물어봐요" {
+		t.Fatalf("effect: %q why: %q", ap.Effect, ap.Why)
 	}
 	if ap.Context != "I will delete the old folder." || ap.Request != "Tidy up the downloads folder" {
 		t.Fatalf("context: %q request: %q", ap.Context, ap.Request)
@@ -320,7 +325,7 @@ func TestBridgeApprovalAndFollowUp(t *testing.T) {
 	if len(ap.Impact) == 0 || ap.Impact[0] != "종류: 폴더째 지우기 (recursive delete)" {
 		t.Fatalf("impact: %q", ap.Impact)
 	}
-	if ap.Scopes["항상 허용"] == "" || ap.Scopes["이번 세션 허용"] == "" || ap.Scopes["거절"] != "" {
+	if ap.Scopes["항상 허용"] == "" || len(ap.Scopes) != 1 {
 		t.Fatalf("scopes: %v", ap.Scopes)
 	}
 	if !strings.Contains(ap.Question, "rm -rf ~/Downloads/old") {
