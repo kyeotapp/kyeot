@@ -211,9 +211,16 @@ func rmClause(args []string) []clause {
 // findClause reads find … -delete (or -exec rm). With no test besides the folder, it deletes everything under it.
 func findClause(args []string) (clause, bool) {
 	deletes := slices.Contains(args, "-delete")
-	pattern, dir, start := "", "", ""
+	pattern, dir := "", ""
+	var starts []string
+	for len(starts) < len(args) && !strings.HasPrefix(args[len(starts)], "-") && args[len(starts)] != "!" && args[len(starts)] != "(" {
+		starts = append(starts, args[len(starts)])
+	}
+	if len(starts) > 0 && starts[0] != "." {
+		dir = folderName(starts[0])
+	}
 	tests := false
-	for i := 0; i < len(args); i++ {
+	for i := len(starts); i < len(args); i++ {
 		a := args[i]
 		switch {
 		case (a == "-exec" || a == "-execdir") && i+1 < len(args) && path.Base(args[i+1]) == "rm":
@@ -226,11 +233,6 @@ func findClause(args []string) (clause, bool) {
 			pattern = fileName(args[i+1])
 			tests = true
 			i++
-		case i == 0 && !strings.HasPrefix(a, "-"):
-			start = a
-			if a != "." {
-				dir = folderName(a)
-			}
 		default:
 			tests = true
 		}
@@ -238,11 +240,13 @@ func findClause(args []string) (clause, bool) {
 	if !deletes {
 		return clause{}, false
 	}
-	if start == "" {
-		start = "."
+	if len(starts) == 0 {
+		starts = []string{"."}
 	}
-	if w := wideTarget(start); w != "" && !tests {
-		return wideClause(w, true), true
+	for _, st := range starts {
+		if w := wideTarget(st); w != "" && !tests {
+			return wideClause(w, true), true
+		}
 	}
 	what := "찾은 파일을"
 	if pattern != "" {

@@ -77,6 +77,8 @@ func TestApprovalEffect(t *testing.T) {
 		{rec, `rm -rf ~ /tmp/x`, "홈 폴더 안의 모든 것을 지우고 x 폴더를 폴더째 지워요"},
 		{find, `find ~ -delete`, "홈 폴더 안의 모든 것을 지워요"},
 		{find, `find . -delete`, "지금 폴더 안의 모든 것을 지워요"},
+		{find, `find /tmp/a ~ -delete`, "홈 폴더 안의 모든 것을 지워요"},
+		{find, `find ~ -maxdepth 1 -delete`, "홈 폴더의 찾은 파일을 지워요"},
 		{findRm, `find / -exec rm -rf {} +`, "루트 폴더 전체를 지워요"},
 		{find, `find ~ -name '*.log' -delete`, "홈 폴더의 log 파일을 지워요"},
 		{rec, `rm -rf ~/old`, "old 폴더를 폴더째 지워요"},
