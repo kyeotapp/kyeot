@@ -14,17 +14,18 @@ import (
 
 // numberCells are the row fields the app draws only when they are JSON numbers.
 var numberCells = map[string][]string{
-	"stats":    {"value"},
-	"bars":     {"value"},
-	"hbars":    {"value"},
-	"donut":    {"value"},
-	"funnel":   {"value"},
-	"treemap":  {"value"},
-	"rank":     {"value"},
-	"calendar": {"value"},
-	"scatter":  {"x", "y"},
-	"guides":   {"value"},
-	"marks":    {"index"},
+	"stats":      {"value"},
+	"bars":       {"value"},
+	"hbars":      {"value"},
+	"donut":      {"value"},
+	"funnel":     {"value"},
+	"treemap":    {"value"},
+	"rank":       {"value"},
+	"calendar":   {"value"},
+	"scatter":    {"x", "y"},
+	"guides":     {"value"},
+	"rangeStats": {"value"},
+	"marks":      {"index"},
 }
 
 // boolCells are the row fields the app compares with true.
@@ -36,7 +37,8 @@ var boolCells = map[string][]string{
 
 // textCells are the row fields the app leaves blank unless they are text.
 var textCells = map[string][]string{
-	"stats":       {"label", "unit"},
+	"stats":       {"unit"},
+	"rangeStats":  {"label", "unit"},
 	"guides":      {"label"},
 	"connections": {"name", "state", "account", "note"},
 	"status":      {"state"},
@@ -49,7 +51,7 @@ var nestedCells = []string{"link", "entries", "tags", "alert", "action", "values
 // rowKind names the rows of a slot: a list prop shared by several components goes by its own name.
 func rowKind(typ, key string) string {
 	switch key {
-	case "guides", "marks", "series", "stats":
+	case "guides", "marks", "series", "rangeStats":
 		return key
 	}
 	return typ
@@ -80,7 +82,7 @@ func badCell(kind, field string, v any) string {
 		}
 	case slices.Contains(textCells[kind], field):
 		if !isText {
-			return fmt.Sprintf("%s is not text, so it is left blank", show(v))
+			return fmt.Sprintf("%s is not text, so the app does not use it", show(v))
 		}
 	case field == "values":
 		list, ok := v.([]any)
@@ -138,7 +140,11 @@ func blankRows(typ, key, path string, got any) []cellNote {
 			o, _ := r.(map[string]any)
 			for _, k := range sortedKeys(o) {
 				if _, ok := rangeLists[k]; ok {
-					out = append(out, blankRows(typ, k, fmt.Sprintf("%s.%d.%s", path, i, k), o[k])...)
+					slot := k
+					if k == "stats" {
+						slot = "rangeStats" // drawn apart from the stats block, stricter about text
+					}
+					out = append(out, blankRows(typ, slot, fmt.Sprintf("%s.%d.%s", path, i, k), o[k])...)
 				}
 			}
 		}
@@ -323,7 +329,7 @@ func wrongDeckKind(path, slot string, fields []string) string {
 	kind := deckKind(path)
 	if kind == "items" && slot == "items" {
 		rows := cat.DeckData[path].Fields
-		if len(fields) > 0 && slices.Contains(rows, fields[0]) {
+		if len(fields) > 0 && (slices.Contains(rows, fields[0]) || fields[0] == "time" && slices.Contains(rows, "title")) { // a timeline row needs no time
 			return ""
 		}
 		want := "plain values"
