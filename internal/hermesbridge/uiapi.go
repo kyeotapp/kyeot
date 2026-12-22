@@ -122,7 +122,7 @@ func (b *Bridge) uiHandler() http.Handler {
 			return
 		}
 		id, _ := spec["id"].(string)
-		b.uiAck(w, protocol.AgentMessage{Type: "ui.put", Screen: raw, Place: r.URL.Query().Get("place")}, id)
+		b.uiAck(w, protocol.AgentMessage{Type: "ui.put", Screen: raw, Place: r.URL.Query().Get("place"), Replace: r.URL.Query().Get("replace")}, id)
 	})
 	m.HandleFunc("POST /ui/remove", func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := readBody(w, r)

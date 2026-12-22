@@ -72,9 +72,9 @@ Fields with no type noted are strings. Fields in parentheses are optional. `task
 | `report` | `report` object | When reporting the routine list and costs. The deck server normalizes and stores it, then passes it to the app (see "Reports" below). Not an object → `error` |
 | `room.create` | `name`, (`routines`, `routine`) | When creating a room to group conversations. Names are cut at 40 characters. `routines` is an array of routine IDs that post results to this room (up to 20). `routine` is the old single-value form — if both arrive, they are merged. Adding or removing routines afterwards is done by the user in the app |
 | `room.rename` | `id`, `name` | When renaming one of this agent's rooms. Another agent's room → `error` |
-| `ui.put` | `screen` object, (`place`) | When uploading or updating a screen spec. The result comes as `ui.ack`. `place` is the screen's position: `tab` (end of the tab bar; if full, placed off the tab bar with a note in `reason`), `off` (off the tab bar), or `hidden` (hidden, opened only by link). If empty, a new screen goes to the end of the tab bar when there is room (if full, off the tab bar with a note in `reason`), and an existing screen keeps its position |
+| `ui.put` | `screen` object, (`place`, `replace`) | When uploading or updating a screen spec. The result comes as `ui.ack`. `place` is the screen's position: `tab` (end of the tab bar; if full, placed off the tab bar with a note in `reason` that lists the current tabs; with `replace` set to a current tab id, that tab moves off the tab bar, not deleted, and the screen takes its slot), `off` (off the tab bar), or `hidden` (hidden, opened only by link). If empty, a new screen goes to the end of the tab bar when there is room (if full, off the tab bar with a note in `reason`), and an existing screen keeps its position |
 | `ui.remove` | `id` | When deleting a screen. Result is `ui.ack` |
-| `ui.layout` | `tabs` string array | When setting which screen IDs show in the tab bar and in what order. Result is `ui.ack` |
+| `ui.layout` | `tabs` string array | When reordering the tab bar or adding screens to free slots. A list that leaves out a current tab is rejected; to swap a tab out, use `ui.put` with `place` `tab` and `replace`. Result is `ui.ack` |
 | `ui.list` | none | When reading the current screens, tabs, data bundles, and composite parts. The answer is `ui.state` |
 | `ui.versions` | `id` | When listing a screen's saved versions (latest 20). The answer is `ui.ack` whose `ui` is `{versions: [{version, createdAt, current, summary}]}`, newest first. `summary` is one line (title, block count, block types) |
 | `ui.revert` | `id`, `to` number | When going back to an earlier version. The deck uploads that version's spec again as a new version. Result is `ui.ack`, with the new version number in `reason` |
@@ -217,7 +217,7 @@ The deck server checks the spec against the catalog. If it passes, it is stored 
 
 On rejection, `ok` is false and `reason` says what was wrong. For example, an unknown component gives a reason starting with `blocks[2]:` that names `"map"` as unknown, and a missing required property gives one starting with `blocks[0]:` saying `stat` needs `value`. The server currently writes these reasons in Korean. The agent reads this sentence, fixes the spec, and uploads it again. For a language-model agent, passing `reason` straight back to the model is usually enough for it to fix itself.
 
-Uploading again with the same `id` creates a new revision of that screen. Earlier revisions are not deleted, and the owner can restore an old one with `POST /api/agents/{id}/ui/screens/{sid}/revert`. To delete a screen, send `ui.remove`. To change tab order, send `ui.layout`. The `tabs` of `ui.layout` may contain only existing screen IDs, without duplicates, up to `maxVisibleTabs`.
+Uploading again with the same `id` creates a new revision of that screen. Earlier revisions are not deleted, and the owner can restore an old one with `POST /api/agents/{id}/ui/screens/{sid}/revert`. To delete a screen, send `ui.remove`. To change tab order, send `ui.layout`. The `tabs` of `ui.layout` may contain only existing screen IDs, without duplicates, up to `maxVisibleTabs`, and must keep every current tab: an agent cannot drop the user's tabs this way. To put a screen in a full tab bar, send `ui.put` with `"place": "tab", "replace": "<tab id>"`; the replaced screen moves off the tab bar and is not deleted. Tell the user which tab moved.
 
 ```json
 {"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
@@ -297,7 +297,7 @@ A bridge can also open screen features to an agent that cannot speak the deck pr
 |---|---|---|
 | `GET /ui/catalog` | None. Forwards the deck's `GET /ui/catalog` as is | Raw catalog |
 | `GET /ui` | `ui.list` | `ui` of `ui.state` |
-| `POST /ui/put` | Body spec becomes `screen` of `ui.put`. Position via `?place=tab\|off\|hidden` | `{"ok", "id", "reason"}` |
+| `POST /ui/put` | Body spec becomes `screen` of `ui.put`. Position via `?place=tab\|off\|hidden`, the tab to swap out via `&replace=<id>` | `{"ok", "id", "reason"}` |
 | `POST /ui/remove` | Body `{"id"}` becomes `ui.remove` | Same shape |
 | `POST /ui/layout` | Body `{"tabs"}` becomes `ui.layout` | Same shape |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 404 if the agent has no such screen |
