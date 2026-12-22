@@ -14,6 +14,7 @@ func (s *Server) roomListRoutes() {
 	m.HandleFunc("GET /api/rooms", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		rooms, err := s.store.Rooms(owner)
 		if err == nil {
+			s.hub.MarkAgentOffline(rooms)
 			writeJSON(w, http.StatusOK, rooms)
 		}
 		return err

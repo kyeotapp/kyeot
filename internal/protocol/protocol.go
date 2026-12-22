@@ -239,6 +239,8 @@ type Room struct {
 	Pinned     *int     `json:"pinned,omitempty"`    // only in GET /api/rooms; the viewer's pin order
 	GroupID    string   `json:"groupId,omitempty"`   // only in GET /api/rooms; the viewer's group
 	FilterOff  bool     `json:"filterOff,omitempty"` // rooms.filter: the room owner turned off banned-word masking (default on)
+	// when Shared, the owner's agent is detached, so an ask is refused (409). Members cannot see the owner's agents; the owner reads the agent itself
+	AgentOffline bool `json:"agentOffline,omitempty"`
 }
 
 type Agent struct {
