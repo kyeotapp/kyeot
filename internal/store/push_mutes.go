@@ -21,9 +21,9 @@ type PushMute struct {
 	Kinds []string `json:"kinds"`
 }
 
-// PushMutes is that person's choices by agent id. Agents with every push on are absent.
+// PushMutes is that person's choices by agent id, only for agents they can still mute. Agents with every push on are absent.
 func (s *Store) PushMutes(ownerID string) (map[string]PushMute, error) {
-	rows, err := s.db.Query(`SELECT agent_id, off, kinds FROM push_mutes WHERE owner_id = ?`, ownerID)
+	rows, err := s.db.Query(`SELECT agent_id, off, kinds FROM push_mutes WHERE owner_id = ?1 AND agent_id IN (`+mutable+`)`, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -69,10 +69,13 @@ func (s *Store) PushMuted(ownerID, agentID, kind string) bool {
 // CanMuteAgent: the person's own live agent, or the agent of a room they are a member of.
 func (s *Store) CanMuteAgent(ownerID, agentID string) bool {
 	var one int
-	err := s.db.QueryRow(`SELECT 1 FROM agents WHERE id = ?1 AND owner_id = ?2 AND removed_at IS NULL
-		UNION SELECT 1 FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE r.agent_id = ?1 AND m.owner_id = ?2`, agentID, ownerID).Scan(&one)
+	err := s.db.QueryRow(`SELECT 1 WHERE ?2 IN (`+mutable+`)`, ownerID, agentID).Scan(&one)
 	return err == nil
 }
+
+// mutable lists the agents person ?1 may mute: own live agents and live agents of rooms they are a member of.
+const mutable = `SELECT id FROM agents WHERE owner_id = ?1 AND removed_at IS NULL
+	UNION SELECT r.agent_id FROM rooms r JOIN room_members m ON m.room_id = r.id JOIN agents a ON a.id = r.agent_id AND a.removed_at IS NULL WHERE m.owner_id = ?1`
 
 func splitKinds(s string) []string {
 	if s == "" {

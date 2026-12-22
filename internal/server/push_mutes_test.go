@@ -132,6 +132,16 @@ func TestMemberMuteSilencesOnlyThatMember(t *testing.T) {
 		t.Fatalf("Bob's choice leaked to the owner: %+v", m)
 	}
 
+	var me struct{ OwnerID string }
+	h.APIAs(tok2, "GET", "/api/me", nil, &me)
+	if s := h.APIAs(tok2, "DELETE", "/api/rooms/"+room.ID+"/members/"+me.OwnerID, nil, nil); s != http.StatusNoContent {
+		t.Fatalf("Bob leaves the room: %d", s)
+	}
+	m = mutes{}
+	h.APIAs(tok2, "GET", "/api/push/mutes", nil, &m)
+	if len(m.Agents) != 0 {
+		t.Fatalf("a room Bob left still lists its agent: %+v", m)
+	}
 	if s := h.APIAs(tok2, "DELETE", "/api/me", nil, nil); s != http.StatusNoContent {
 		t.Fatalf("Bob leaves with a mute row: %d", s)
 	}
