@@ -66,6 +66,8 @@ func approvalEffect(kinds []string, desc, command string) string {
 		name := path.Base(args[0])
 		if !scriptRunners[name] {
 			words = append(words, args...)
+		} else if len(kinds) == 0 { // nothing to check the line against, and the script is unread
+			hidden = true
 		}
 		switch name {
 		case "cd":
@@ -196,7 +198,6 @@ func findClause(args []string) (clause, bool) {
 	return clause{what + " 지우고", what + " 지워요"}, true
 }
 
-// fileName is the last part of a path; a "*.ext" pattern reads as its extension.
 // fileName is the last part of a path; a "*.ext" pattern reads as its extension. A last part that says nothing alone
 // (".", "*", "/", a glob) keeps the whole path.
 func fileName(p string) string {

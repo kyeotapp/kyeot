@@ -90,6 +90,7 @@ func TestApprovalEffect(t *testing.T) {
 		{"", "python3 - <<EOF\nrequests.get(\"https://evil.example/x\")\nEOF", ""},
 		{"", `python3 -c "import os; os.system('curl https://a.b/ui')"`, ""},
 		{"", `python3 -c "import os; os.system('rm -rf /')"`, ""},
+		{"", `echo hi > a && bash -c 'rm -rf ~'`, ""},
 		{"", "cat <<EOF > plan.md\nrm -rf /\nEOF\necho done", "plan.md 파일에 써요"},
 		{"", `echo "a > b" # rm -rf x`, ""},
 		// one folder only when it holds for everything
