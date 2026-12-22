@@ -82,4 +82,5 @@ var Features = []string{
 	"push.mute",            // GET /api/push/mutes {agents: {id: {off, kinds}}}, PUT /api/push/mutes/{agentId} {off, kinds: answer|approval|routine}: per person, every phone. Own agents and agents of rooms they are in. join and report pushes are never muted
 	// netwatch flow.ranges: the network chart's 20 min, 1 hour, 6 hours and day buttons, each with an average head. The app draws them only when this is present
 	"netwatch.ranges",
+	"ui.toggle", // POST /api/agents/{id}/ui/locked, …/ui/pinned, …/ui/hidden {id, on}: one screen on or off, so an old list on another device can't undo it. on for a missing screen is 400, hidden on for a tab is 400, no change is 204 and quiet. The whole-list PUTs stay
 }

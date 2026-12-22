@@ -191,6 +191,27 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		return nil
 	}))
 
+	// One screen on or off: {id, on}. The whole-list PUTs above stay for older apps
+	toggle := func(list string) http.HandlerFunc {
+		return s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+			var b struct {
+				ID string `json:"id"`
+				On *bool  `json:"on"`
+			}
+			if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8<<10)).Decode(&b) != nil || b.ID == "" || b.On == nil {
+				return reject(http.StatusBadRequest, "id and on are required")
+			}
+			if err := s.hub.ToggleScreen(owner, r.PathValue("id"), list, b.ID, *b.On); err != nil {
+				return err
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return nil
+		})
+	}
+	for _, list := range []string{"locked", "pinned", "hidden"} {
+		m.HandleFunc("POST /api/agents/{id}/ui/"+list, toggle(list))
+	}
+
 	m.HandleFunc("PUT /api/agents/{id}/ui/tabs", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Tabs []string `json:"tabs"`
