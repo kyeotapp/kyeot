@@ -22,22 +22,37 @@ var (
 	mdItalic    = regexp.MustCompile(`(^|[^\w*])\*(\S(?:[^*]*?\S)?)\*`)
 	mdCode      = regexp.MustCompile("`+([^`]*)`+")
 
-	boldLine   = regexp.MustCompile(`^(\*\*[^*]+\*\*|__[^_]+__)$`)
-	bareStatus = regexp.MustCompile(`(?i)^[\w \[\]()-]*(fail|error|blocked)[\w \[\]()-]*$`) // "script failed": the reason is on a later line
+	boldLine    = regexp.MustCompile(`^[^\p{L}\p{N}*_]*(\*{2,3}[^*]+\*{2,3}|__[^_]+__)$`) // marks and emoji may lead
+	setextRule  = regexp.MustCompile(`^=+$`)
+	dateEnd     = regexp.MustCompile(`(^|[·|(-]\s*)\d{1,4}[./-]\d{1,2}([./-]\d{1,2})?\.?\)?(\s*\(\S{1,3}\))?$`) // "Weekly contests · 12/21"
+	sentenceEnd = regexp.MustCompile(`[.!?。！？요다]$`)
+	bareStatus  = regexp.MustCompile(`(?i)^[\w \[\]()-]*(fail|error|blocked|exited with)[\w \[\]()-]*\.?$|^[^:：]*실패[^\s:：]*$`) // the reason is on a later line
 )
 
-const minSummaryRunes = 8
+const (
+	minSummaryRunes = 8
+	titleRunes      = 20 // up to this long and not ending like a sentence, a line reads as a title
+	failedRunes     = 40 // a failed run's first line needs this much to hold a reason
+)
 
 // routineText is the part of a routine result its notification shows: the first line, or all of it when that line
-// is only a title, a lead-in ending in ":", a bare status, or too short to say what happened.
-func routineText(s string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(dropHidden(s)), "\n")
+// alone would hide the news (a title, a lead-in ending in ":", a bare status, too short). All of it starts with the
+// same line, so a doubtful line counts as a title.
+func routineText(s string, failed bool) string {
+	first, rest, _ := strings.Cut(strings.TrimSpace(dropHidden(s)), "\n")
 	first = strings.TrimSpace(first)
-	if mdHeading.MatchString(first) || boldLine.MatchString(first) || strings.HasPrefix(first, "|") {
+	second, _, _ := strings.Cut(rest, "\n")
+	if mdHeading.MatchString(first) || boldLine.MatchString(first) || strings.HasPrefix(first, "|") || setextRule.MatchString(strings.TrimSpace(second)) {
 		return s
 	}
 	plain := pushText(first, pushBodyRunes)
-	if utf8.RuneCountInString(plain) < minSummaryRunes || strings.HasSuffix(plain, ":") || bareStatus.MatchString(plain) {
+	n := utf8.RuneCountInString(plain)
+	switch {
+	case n < minSummaryRunes,
+		n <= titleRunes && !sentenceEnd.MatchString(plain),
+		failed && n < failedRunes,
+		strings.HasSuffix(plain, ":"), strings.HasSuffix(plain, "："),
+		dateEnd.MatchString(plain), bareStatus.MatchString(plain):
 		return s
 	}
 	return first

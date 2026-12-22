@@ -191,6 +191,10 @@ func TestRoutinePushShowsTheFirstLineOnly(t *testing.T) {
 			t.Fatalf("the stored result must stay whole: %d %s", c, stored)
 		}
 	}
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r2", Text: "The agent stopped early.\n\nHTTP 401", OK: new(bool)})
+	if s := nextPush(t, f); s.notice.Body != "The agent stopped early. HTTP 401" {
+		t.Fatalf("a failed run keeps its reason: %q", s.notice.Body)
+	}
 	openTask(agent, "t1", text)
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
 	if s := nextPush(t, f); s.notice.Body != "3 new contests, the first closes on Jan 3 one two" {
