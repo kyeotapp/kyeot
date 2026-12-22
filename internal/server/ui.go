@@ -712,7 +712,8 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		id = msg.Name
 		note, err = h.agentPutData(a.OwnerID, a.ID, msg.Task, msg.Name, msg.Data)
 	case "data.remove":
-		id, err = msg.Name, h.agentRemoveData(a.OwnerID, a.ID, msg.Task, msg.Name)
+		id = msg.Name
+		note, err = h.agentRemoveData(a.OwnerID, a.ID, msg.Task, msg.Name)
 	}
 	ok := err == nil
 	ack := protocol.ServerMessage{Type: "ui.ack", ID: id, OK: &ok, Reason: note, Req: msg.Req, UI: body}
@@ -896,7 +897,9 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 		if r.Version == version {
 			var note string
 			var err error
+			drafted := false
 			if agent {
+				_, drafted = h.openDraft(ownerID, agentID, screenID)
 				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "", "")
 			} else {
 				_, note, err = h.putScreen(ownerID, agentID, r.Spec, "", "")
@@ -905,6 +908,9 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 				return "", err
 			}
 			done := fmt.Sprintf("restored version %d as version %d", version, rows[0].Version+1)
+			if drafted {
+				done = fmt.Sprintf("version %d is restored in the draft only, no new version yet", version)
+			}
 			if note != "" {
 				done += "; " + note
 			}
