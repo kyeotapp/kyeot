@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description, output and cost rules."
-version: 1.2.51
+version: 1.2.52
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -239,7 +239,11 @@ Options per component:
 
 `pending` on `bars`, `stackbars`, `groupbars` (and inside each range of `bars`, `stackbars`; a range with its own `items` or `labels` uses only its own `pending`) lists the cell numbers, from 0, whose numbers are not in yet, like `[5, 6]` for the last two days. Those cells are hatched with no value and left out of the total. Send 0 as their value: older apps draw it as is.
 
-In `labels` of `line` and `area`, put each point's time as is (for example `15:02:20`). The app shows only a few ticks where the label changes, fitted to the chart width, and when the user taps or drags across the chart it shows that point's label and per-series values on the top line. Do not blank labels or round them to minutes to reduce ticks.
+`"showHead": false` on `bars`, `stackbars` and `groupbars` hides the big number above the chart at rest. While the user presses or drags across the bars, the app still shows that cell's label and every value beside the finger. Older apps show no value there, so leave the head on unless a number block above already says the total.
+
+Negative values on `bars`, `stackbars` and `groupbars` hang below a zero line; a stack piles its losses down from 0 and its total is the net. Send real negative numbers: never clip them to 0 and never flip the sign. Older apps leave those bars out.
+
+In `labels` of `line` and `area`, put each point's time as is (for example `15:02:20`). The app shows only a few ticks where the label changes, fitted to the chart width, and when the user taps or drags across the chart it shows that point's label and per-series values. Do not blank labels or round them to minutes to reduce ticks.
 
 Inside items, the deck only checks item names, `color`, and `link`. The fixed-value fields below are not checked, so wrong values are still saved, and the app draws unknown values with the default look. If you want text to show, put it in a text field such as `note` or `subtitle`, not in these fields.
 
