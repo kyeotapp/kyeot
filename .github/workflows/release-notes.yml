@@ -3,7 +3,7 @@ name: release-notes
 # release-build.sh checks the notes file; this checks what was really published, however it was published.
 on:
   release:
-    types: [published, edited]
+    types: [published, released, edited] # released: a prerelease made final
 
 permissions:
   contents: read
