@@ -9,6 +9,8 @@ if ! printf '%s\n' "$VERSION" | LC_ALL=C grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || [
 fi
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NOTES="release-notes/$VERSION.md"
+(cd "$ROOT" && go run ./scripts/releasenotes "$NOTES") || exit 1 # the app shows these lines before an update
 KEY="${KYEOT_RELEASE_KEY:-$HOME/.config/kyeot/release-signing/id_ed25519}"
 if [ "${KYEOT_RELEASE_UNSIGNED:-}" != 1 ] && [ ! -f "$KEY" ]; then
 	echo "signing key not found: $KEY  (create it with scripts/release-key.sh or restore from backup)" >&2
@@ -29,6 +31,7 @@ for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
 done
 
 cp scripts/install.sh "$OUT/install.sh"
+cp "$NOTES" "$OUT/notes.md"
 printf '%s\n' "$VERSION" > "$OUT/VERSION"
 cd "$OUT"
 shasum -a 256 kyeot_* install.sh VERSION > checksums.txt
@@ -40,4 +43,4 @@ else
 	ssh-keygen -q -Y sign -f "$KEY" -n kyeot-release checksums.txt
 	SIG=" $OUT/checksums.txt.sig"
 fi
-echo "done: $OUT  → gh release create v$VERSION $OUT/kyeot_* $OUT/install.sh $OUT/VERSION $OUT/checksums.txt$SIG -R kyeotapp/kyeot"
+echo "done: $OUT  → gh release create v$VERSION $OUT/kyeot_* $OUT/install.sh $OUT/VERSION $OUT/checksums.txt$SIG --notes-file $OUT/notes.md -R kyeotapp/kyeot"

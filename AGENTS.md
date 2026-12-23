@@ -45,6 +45,7 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | DB backups (`.bak-*` before schema changes, daily `backups/`, removal on server close) | `internal/store/backup.go`, daily schedule in `internal/server/backup.go`. Changing a data-fix function run on upgrade (`migrate` etc.) breaks the fingerprint in `schemaversion_internal_test.go` — bump `SchemaVersion` |
 | `kyeot backup`, `kyeot restore` (folders and keys in the bundle) | `bundleDirs`, `bundleKeys` in `cmd/kyeot/backup.go`. Add new user data kept in the data folder here |
 | Release build and install script | `scripts/release-build.sh`, `scripts/install.sh` (`docs/self-host.md` "Binary releases") |
+| Release notes the app shows before an update | `release-notes/<version>.md`, required by `scripts/release-build.sh` and `TestVersionHasNotes` when `VERSION` goes up. Rules and parsing: `internal/releasenotes`. Reading the release list and `/version` `newReleases`: `internal/server/notes.go` |
 | Check for values that must not go public | `scripts/check-public.sh` |
 
 ## Don't
