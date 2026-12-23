@@ -54,7 +54,7 @@ func (s *Store) AddEvent(taskID, source, typ string, payload json.RawMessage) (p
 	return e, err
 }
 
-// AddEventWithState records an event and bumps the task time. If state is given, the task state is changed too and returned. One commit.
+// AddEventWithState records an event and bumps the task time (not for a "screen" link: it is nothing new to read). If state is given, the task state is changed too and returned. One commit.
 func (s *Store) AddEventWithState(taskID, source, typ string, payload json.RawMessage, state string) (protocol.Event, protocol.Task, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -67,7 +67,9 @@ func (s *Store) AddEventWithState(taskID, source, typ string, payload json.RawMe
 	if err != nil {
 		return protocol.Event{}, protocol.Task{}, err
 	}
-	if state == "" {
+	if state == "" && typ == protocol.EventScreen {
+		// no bump
+	} else if state == "" {
 		_, err = tx.Exec(`UPDATE tasks SET updated_at = ? WHERE id = ?`, t, taskID)
 	} else {
 		_, err = tx.Exec(`UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`, state, t, taskID)

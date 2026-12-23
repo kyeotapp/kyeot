@@ -169,6 +169,50 @@ func TestDraftWriteLinksNoOtherConversation(t *testing.T) {
 	l.want(other, "detail made")
 }
 
+// A write between a lone conversation's tool calls came from elsewhere, such as a routine; an agent that reports no tools keeps its links.
+func TestScreenLinkNeedsTheToolOpen(t *testing.T) {
+	r := newLinkRig(t)
+	task := r.ask("")
+	r.put("before", "")
+	r.tool(task, "started")
+	r.put("during", "")
+	r.tool(task, "completed")
+	r.put("routine", "")
+	r.want(task, "before made", "during made")
+}
+
+// A screen link is not an answer: the task stays open when the agent goes idle, and a late link does not make it look new.
+func TestScreenLinkIsNoAnswer(t *testing.T) {
+	r := newLinkRig(t)
+	get := func(id string) (task protocol.Task) {
+		var all []protocol.Task
+		r.h.API("GET", "/api/tasks", nil, &all)
+		for _, x := range all {
+			if x.ID == id {
+				return x
+			}
+		}
+		t.Fatal("no task " + id)
+		return
+	}
+	id := r.ask("")
+	r.put("runs", "")
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "status", State: protocol.AgentIdle})
+	r.put("sync", id) // its ack: the idle before it is handled
+	if got := get(id).State; got != protocol.TaskRunning {
+		t.Fatalf("task %s after only a screen link, want running", got)
+	}
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: id, Text: "done"})
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: id, Result: "done"})
+	r.put("sync2", "")
+	before := get(id)
+	r.put("late", id)
+	if after := get(id); before.State != protocol.TaskDone || after.State != before.State || after.UpdatedAt != before.UpdatedAt {
+		t.Fatalf("a late link changed the task: %+v, was %+v", after, before)
+	}
+	r.want(id, "runs made", "sync made", "late made")
+}
+
 // The link goes to the owner only: a room member reads the conversation without the owner's screens.
 func TestRoomMemberGetsNoScreenLinks(t *testing.T) {
 	r := newLinkRig(t)

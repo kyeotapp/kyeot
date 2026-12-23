@@ -44,7 +44,8 @@ func touchedScreens(msg protocol.AgentMessage, id string, before []store.ScreenR
 
 // writeTask is the task an agent's screen write belongs to. A write may name it; most do not (the Hermes bridge tags none),
 // so then it is the agent's one running task, or among several the only one with a tool call open. "" when it cannot be told:
-// no link is better than one in the wrong conversation.
+// no link is better than one in the wrong conversation. A lone task that called tools this turn but has none open did not make
+// the write either (a routine or another session did). A routine writing while its tool is open still cannot be told apart.
 func (h *hub) writeTask(agentID, named string) string {
 	if named != "" {
 		if t, err := h.store.Task(named); err == nil && t.AgentID == agentID {
@@ -61,7 +62,7 @@ func (h *hub) writeTask(agentID, named string) string {
 	if len(open) > 1 {
 		open = slices.DeleteFunc(open, func(t store.OwnedTask) bool { return !h.store.ToolOpen(t.ID) })
 	}
-	if len(open) != 1 {
+	if len(open) != 1 || h.store.ToolSeen(open[0].ID) && !h.store.ToolOpen(open[0].ID) {
 		return ""
 	}
 	return open[0].ID

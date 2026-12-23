@@ -36,17 +36,20 @@ func (s *Store) openTasks(where string, args ...any) ([]OwnedTask, error) {
 	return out, rows.Err()
 }
 
-// LastEventSource is who left the task's last event (user, agent); empty if none.
+// LastEventID and LastEventSource skip "screen" events: the server writes those, sometimes by guessing the task, so they are no
+// sign that the agent answered or is still at work.
+
 // LastEventID is the task's last event number; 0 if none.
 func (s *Store) LastEventID(taskID string) int64 {
 	var id sql.NullInt64
-	logLookup("LastEventID", s.db.QueryRow(`SELECT MAX(id) FROM events WHERE task_id = ?`, taskID).Scan(&id))
+	logLookup("LastEventID", s.db.QueryRow(`SELECT MAX(id) FROM events WHERE task_id = ? AND type <> 'screen'`, taskID).Scan(&id))
 	return id.Int64
 }
 
+// LastEventSource is who left the task's last event (user, agent); empty if none.
 func (s *Store) LastEventSource(taskID string) string {
 	var src sql.NullString
-	logLookup("LastEventSource", s.db.QueryRow(`SELECT source FROM events WHERE task_id = ? ORDER BY id DESC LIMIT 1`, taskID).Scan(&src))
+	logLookup("LastEventSource", s.db.QueryRow(`SELECT source FROM events WHERE task_id = ? AND type <> 'screen' ORDER BY id DESC LIMIT 1`, taskID).Scan(&src))
 	return src.String
 }
 
@@ -85,6 +88,13 @@ func (s *Store) ToolOpen(taskID string) bool {
 		AND NOT EXISTS (SELECT 1 FROM events d WHERE d.task_id = e.task_id AND d.id > e.id AND d.type = 'tool'
 			AND json_extract(d.payload, '$.phase') = 'completed' AND json_extract(d.payload, '$.call') = json_extract(e.payload, '$.call'))
 		LIMIT 1`, taskID).Scan(&one) == nil
+}
+
+// ToolSeen is whether the task's current turn has any tool call.
+func (s *Store) ToolSeen(taskID string) bool {
+	var one int
+	return s.db.QueryRow(`SELECT 1 FROM events WHERE task_id = ?1 AND type = 'tool'
+		AND id > COALESCE((SELECT max(id) FROM events WHERE task_id = ?1 AND type IN ('task.end', 'cancel')), 0) LIMIT 1`, taskID).Scan(&one) == nil
 }
 
 // SameApprovalPending reports whether an unanswered approval with the same id and content already exists; filters approvals resent on reconnect.
