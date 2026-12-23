@@ -25,8 +25,8 @@ func (s *Server) versionRoutes() {
 			body["pushRelay"] = relay.Address()
 		}
 		if v := s.latestVersion(); v != "" {
-			body["latest"] = v // newest public release, from the daily update check
-			if n := s.notes.Load(); n != nil {
+			body["latest"] = v                                         // newest public release, from the daily update check
+			if n := s.notes.Load(); n != nil && (*n)[0].Release == v { // two checks at once may leave notes of the version before
 				newest := (*n)[0]
 				if len(newest.Notes) > 0 {
 					body["latestNotes"] = newest.Notes

@@ -342,6 +342,8 @@ func TestSelfUpdateNoReasonWhileRunning(t *testing.T) {
 func TestNotesRetried(t *testing.T) {
 	var fails atomic.Int32
 	fails.Store(1)
+	var body atomic.Value
+	body.Store("* back")
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/VERSION" {
 			w.Write([]byte("0.2.0\n"))
@@ -351,7 +353,7 @@ func TestNotesRetried(t *testing.T) {
 			http.Error(w, "busy", http.StatusBadGateway)
 			return
 		}
-		json.NewEncoder(w).Encode([]map[string]string{{"tag_name": "v0.2.0", "body": "* back"}})
+		json.NewEncoder(w).Encode([]map[string]string{{"tag_name": "v0.2.0", "body": body.Load().(string)}})
 	}))
 	t.Cleanup(ts.Close)
 	srv, err := New(Options{DBPath: ":memory:", OwnerToken: testOwner, UploadDir: t.TempDir(), Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/n", LatestClient: ts.Client(), LatestEvery: time.Hour})
@@ -369,6 +371,23 @@ func TestNotesRetried(t *testing.T) {
 	srv.checkLatest(context.Background())
 	if n := srv.notes.Load(); n == nil || !slices.Equal((*n)[0].Notes, []string{"back"}) {
 		t.Fatalf("notes not retried: %v", n)
+	}
+	body.Store("* fixed after publishing")
+	srv.checkLatest(context.Background())
+	if n := srv.notes.Load(); !slices.Equal((*n)[0].Notes, []string{"fixed after publishing"}) {
+		t.Fatalf("edited notes not read: %v", n)
+	}
+	fails.Store(1)
+	srv.checkLatest(context.Background())
+	if n := srv.notes.Load(); n == nil || !slices.Equal((*n)[0].Notes, []string{"fixed after publishing"}) {
+		t.Fatalf("a failed read must keep the notes: %v", n)
+	}
+	older := "0.1.9"
+	srv.latest.Store(&older)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/version", nil))
+	if strings.Contains(rec.Body.String(), "fixed after publishing") {
+		t.Fatalf("notes of another version: %s", rec.Body)
 	}
 }
 

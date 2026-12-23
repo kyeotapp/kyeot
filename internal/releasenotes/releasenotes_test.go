@@ -52,6 +52,7 @@ func TestCheck(t *testing.T) {
 		"six lines":       strings.Replace(good, "- New thing\n", strings.Repeat("- New thing\n", 6), 1),
 		"wrapped line":    strings.Replace(good, "- New thing\n", "- New thing\n  goes on\n", 1),
 		"too long":        strings.Replace(good, "New thing", strings.Repeat("a", 201), 1),
+		"unfinished":      strings.Replace(good, "New thing", "TODO", 1),
 		"only a link":     strings.Replace(good, "New thing", "https://x.test", 1),
 		"not 해요 style":    strings.Replace(good, "생겼어요", "생겼다", 1),
 		"Korean on top":   "## 바뀐 점\n- 새 기능이 생겼어요\n## Changes\n- New thing\n",

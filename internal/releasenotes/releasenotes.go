@@ -129,6 +129,9 @@ func Check(body string) []string {
 				out = append(out, head+": a line without text: "+l)
 				continue
 			}
+			if strings.Contains(l, "TODO") {
+				out = append(out, head+": unfinished: "+l)
+			}
 			if len([]rune(l)) > MaxRunes {
 				out = append(out, head+": over 200 characters, the app would cut it: "+l)
 			}

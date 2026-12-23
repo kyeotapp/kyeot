@@ -69,7 +69,8 @@ func (s *Server) checkLatest(ctx context.Context) {
 	s.checkLatestWith(ctx, latestClient(s.opts.LatestClient))
 }
 
-// checkLatestWith stores the newest version and, when it changed, the notes of every release up to it.
+// checkLatestWith stores the newest version and the notes of every release up to it.
+// Notes are read on every check, so ones fixed after publishing arrive; a failed read keeps the last ones of the same version.
 func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 	v, err := fetchLatest(ctx, client, s.opts.LatestURL, s.opts.Version)
 	if err != nil {
@@ -79,9 +80,6 @@ func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 		return
 	}
 	s.latestAt.Store(time.Now().UnixMilli())
-	if old := s.latest.Load(); old != nil && *old == v && (s.notes.Load() != nil || s.opts.NotesURL == "") {
-		return
-	}
 	if old := s.latest.Load(); old == nil || *old != v {
 		s.latest.Store(&v)
 		s.notes.Store(nil)
