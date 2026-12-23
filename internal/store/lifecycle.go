@@ -77,6 +77,16 @@ func (s *Store) OpenApprovalIDs(taskID string) ([]string, error) {
 	return ids, rows.Err()
 }
 
+// ToolOpen is whether the task's current turn has a tool call started and not completed.
+func (s *Store) ToolOpen(taskID string) bool {
+	var one int
+	return s.db.QueryRow(`SELECT 1 FROM events e WHERE e.task_id = ? AND e.type = 'tool' AND json_extract(e.payload, '$.phase') = 'started'
+		AND e.id > COALESCE((SELECT max(id) FROM events WHERE task_id = e.task_id AND type IN ('task.end', 'cancel')), 0)
+		AND NOT EXISTS (SELECT 1 FROM events d WHERE d.task_id = e.task_id AND d.id > e.id AND d.type = 'tool'
+			AND json_extract(d.payload, '$.phase') = 'completed' AND json_extract(d.payload, '$.call') = json_extract(e.payload, '$.call'))
+		LIMIT 1`, taskID).Scan(&one) == nil
+}
+
 // SameApprovalPending reports whether an unanswered approval with the same id and content already exists; filters approvals resent on reconnect.
 func (s *Store) SameApprovalPending(taskID, id string, payload []byte) (bool, error) {
 	var n int

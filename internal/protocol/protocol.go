@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -335,11 +336,17 @@ const (
 
 	AgentOffline = "offline"
 	AgentIdle    = "idle"
+
+	// EventScreen is written by the server when the agent makes or changes a screen during a task (tasks.screens)
+	EventScreen = "screen"
 )
 
 func TaskFinished(state string) bool {
 	return state == TaskDone || state == TaskFailed || state == TaskCancelled
 }
+
+// AgentTypes are the message types an agent can send.
+func AgentTypes() []string { return slices.Sorted(maps.Keys(required)) }
 
 var required = map[string][]string{
 	"status":          {"state"},

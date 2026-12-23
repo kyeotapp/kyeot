@@ -117,6 +117,9 @@ func (h *hub) toTask(ownerID, taskID string, msg protocol.ClientMessage) {
 	if !h.othersOnline(ownerID) {
 		return // alone, so no need to look up members
 	}
+	if msg.Event != nil && msg.Event.Type == protocol.EventScreen {
+		return // a member cannot open the owner's screens
+	}
 	for _, m := range h.audience(ownerID, taskID) {
 		if m != ownerID {
 			h.toClients(m, msg)
