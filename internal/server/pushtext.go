@@ -60,14 +60,6 @@ func routineText(s string) string {
 // rawError matches a body that is program output: a failure whose sender left ok out, such as an older bridge.
 var rawError = regexp.MustCompile(`Traceback \(most|^(script failed|monitor source failed|BLOCKED (\(configuration\)|The assembled prompt)|blocked \(unrunnable job\)|Script execution failed:|Script exited with code -?[1-9]|[\w.]*(Error|Exception): )`)
 
-// routineFailedText is empty when nothing of the name is left as plain text.
-func routineFailedText(name string) string {
-	if name = pushText(name, routineNameRunes); name == "" {
-		return ""
-	}
-	return name + " 실행이 실패했어요"
-}
-
 // dropHidden removes zero-width characters, except a joiner inside an emoji such as 👩‍💻.
 func dropHidden(s string) string {
 	r := []rune(s)

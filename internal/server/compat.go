@@ -79,6 +79,7 @@ var Features = []string{
 	"ui.template",          // screen spec template: the app template the screen came from. A put without it keeps the one the screen had (also in drafts). Older servers refuse the key
 	"requests.idempotency", // Idempotency-Key on owner write requests (POST, PUT, PATCH, DELETE under /api): the same key from the same person within 24 hours gets the first response again (Idempotent-Replayed: true) instead of a second run. 409 while the first is still running, 422 for another method, path or body, 5xx is not kept
 	"ui.chartFloor",        // line and area props floor ("auto": the y axis starts near the lowest value) and split (one small plot per line, each on its own axis). Older servers drop them, older apps draw one plot from 0
+	"push.lang",            // POST /api/devices takes lang (ko, en): notifications the server words itself go to that phone in it. Absent or unknown is Korean
 	"push.mute",            // GET /api/push/mutes {agents: {id: {off, kinds}}}, PUT /api/push/mutes/{agentId} {off, kinds: answer|approval|routine}: per person, every phone. Own agents and agents of rooms they are in. join and report pushes are never muted
 	// netwatch flow.ranges: the network chart's 20 min, 1 hour, 6 hours and day buttons, each with an average head. The app draws them only when this is present
 	"netwatch.ranges",

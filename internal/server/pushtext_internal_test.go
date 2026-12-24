@@ -115,13 +115,13 @@ func TestRoutineTextTakesTheSummaryLine(t *testing.T) {
 }
 
 func TestRoutineFailedText(t *testing.T) {
-	if got := routineFailedText("코인-자동매매-갱신"); got != "코인-자동매매-갱신 실행이 실패했어요" {
+	if got := routineFailedText("코인-자동매매-갱신"); got != (words{"코인-자동매매-갱신 실행이 실패했어요", "코인-자동매매-갱신 failed"}) {
 		t.Errorf("got %q", got)
 	}
-	if got := routineFailedText(strings.Repeat("긴 이름 ", 40)); utf8.RuneCountInString(got) > pushBodyRunes || !strings.HasSuffix(got, "… 실행이 실패했어요") {
+	if got := routineFailedText(strings.Repeat("긴 이름 ", 40)).ko; utf8.RuneCountInString(got) > pushBodyRunes || !strings.HasSuffix(got, "… 실행이 실패했어요") {
 		t.Errorf("a long name must leave room for the sentence: %q", got)
 	}
-	if got := routineFailedText("---"); got != "" {
+	if got := routineFailedText("---"); got != (words{}) {
 		t.Errorf("a name with no plain text must fall back: %q", got)
 	}
 }

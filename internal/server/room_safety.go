@@ -18,13 +18,6 @@ const TermsVersion = "2026-11-22"
 
 const reportNoteRunes = 300
 
-var reasonLabel = map[string]string{
-	"spam":          "스팸이나 광고",
-	"harassment":    "괴롭힘이나 욕설",
-	"inappropriate": "부적절한 내용",
-	"other":         "기타",
-}
-
 // needTerms rejects posting to a shared room (one with members, or one I'm a member of) without having agreed to the terms.
 // A solo room is invisible to others, so it isn't asked.
 func (s *Server) needTerms(roomID, roomOwner, writer string) error {
@@ -99,7 +92,9 @@ func (h *hub) FileReport(room protocol.Room, r store.NewReport) (protocol.RoomRe
 	if fresh {
 		h.toClients(r.HandlerID, protocol.ClientMessage{Type: "room.report", RoomReport: &rep})
 		if h.push != nil {
-			h.pushTo(r.HandlerID, push.Notice{Kind: "report", Title: room.Name + "에 신고가 들어왔어요", Body: reasonLabel[r.Reason], RoomID: room.ID, Text: room.Name})
+			h.pushTo(r.HandlerID, func(lang string) push.Notice {
+				return push.Notice{Kind: "report", Title: reportTitle(room.Name).in(lang), Body: reportReason[r.Reason].in(lang), RoomID: room.ID, Text: room.Name}
+			})
 		}
 	}
 	if r.MessageID != 0 { // reported is seen only by the reporter, so it is resent to that person only
