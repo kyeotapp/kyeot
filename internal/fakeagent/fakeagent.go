@@ -80,7 +80,7 @@ func (a *Agent) Run(ctx context.Context) error {
 				send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 				continue
 			}
-			if a.editScreen(send, msg) {
+			if a.editScreen(send, msg) || makeScreen(send, msg) {
 				continue
 			}
 			if a.Demo && strings.Contains(msg.Text, "골라") {
@@ -131,7 +131,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			case a.Quotes <- msg.Quote:
 			default:
 			}
-			if a.editScreen(send, msg) {
+			if a.editScreen(send, msg) || makeScreen(send, msg) {
 				continue
 			}
 			if a.Demo {
@@ -323,6 +323,25 @@ func (a *Agent) editScreen(send func(protocol.AgentMessage), msg protocol.Server
 	spec, _ := json.Marshal(map[string]any{"version": 1, "id": id, "title": "습관", "icon": "check", "blocks": []map[string]string{{"type": "text", "text": line}}})
 	send(protocol.AgentMessage{Type: "ui.put", Screen: spec})
 	send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "「" + line + "」 줄을 넣었어요"})
+	send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
+	return true
+}
+
+// makeScreen answers "「title」 화면 만들어 줘" (or 고쳐 줘) as the Hermes bridge does: a tool call, puts that name no task
+// (a detail screen opened only by link, then the screen itself), and an answer that does not mention where the screen is.
+func makeScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bool {
+	title, ok := quoted(msg.Text)
+	if !ok || !(strings.Contains(msg.Text, "화면 만들어 줘") || strings.Contains(msg.Text, "화면 고쳐 줘")) {
+		return false
+	}
+	done := true
+	send(protocol.AgentMessage{Type: "tool", Task: msg.Task, Call: "ui-1", Phase: "started", Name: "terminal", Summary: "curl ui/put"})
+	for _, s := range [][3]string{{"run-log-detail", title + " 자세히", "hidden"}, {"run-log", title, ""}} {
+		spec, _ := json.Marshal(map[string]any{"version": 1, "id": s[0], "title": s[1], "icon": "figure.run", "blocks": []map[string]string{{"type": "text", "text": title + " 내용"}}})
+		send(protocol.AgentMessage{Type: "ui.put", Screen: spec, Place: s[2]})
+	}
+	send(protocol.AgentMessage{Type: "tool", Task: msg.Task, Call: "ui-1", Phase: "completed", Name: "terminal", Summary: "ok", OK: &done})
+	send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "요청한 대로 해 뒀어요"})
 	send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 	return true
 }

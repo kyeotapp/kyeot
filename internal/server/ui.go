@@ -774,6 +774,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	}
 	var id, note string
 	var body json.RawMessage
+	drafted := false // the write goes to the draft of an open tab edit: nothing saved to link to
+	switch msg.Type {
+	case "ui.put", "ui.revert", "ui.template":
+		_, drafted, _ = h.draftFor(a.OwnerID, a.ID, writeTarget(msg), msg.Task)
+	}
 	switch msg.Type {
 	case "ui.versions":
 		id = msg.ID
@@ -808,8 +813,23 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	if err != nil {
 		ack.Reason = err.Error()
 	}
+	if ok && !drafted {
+		h.recordTurnScreens(a, msg, id, state.Screens)
+	}
 	h.toAgent(a.ID, ack)
 	return nil
+}
+
+// writeTarget is the screen id a ui.put, ui.revert or ui.template names.
+func writeTarget(msg protocol.AgentMessage) string {
+	if msg.Type != "ui.put" {
+		return msg.ID
+	}
+	var head struct {
+		ID string `json:"id"`
+	}
+	json.Unmarshal(msg.Screen, &head)
+	return head.ID
 }
 
 // ownedUI takes the lock, checks ownership, and runs f with the template already filled in.

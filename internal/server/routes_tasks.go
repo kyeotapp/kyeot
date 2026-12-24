@@ -79,6 +79,9 @@ func (s *Server) taskRoutes() {
 		}
 		events, err := s.store.Events(t.ID)
 		if err == nil {
+			if t.OwnerID != owner {
+				events = withoutScreens(events)
+			}
 			writeJSON(w, http.StatusOK, s.signEvents(events))
 		}
 		return err
