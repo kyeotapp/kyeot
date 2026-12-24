@@ -27,7 +27,7 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 		}
 		added, err := h.store.RecordQuietRun(a.ID, msg.Routine, msg.Run, at, status)
 		if err == nil && added && status == "ok" { // a quiet failure alerts nobody, so it must not use up the alert
-			_, err = h.store.RoutineOutcome(a.ID, msg.Routine, at, false)
+			_, err = h.store.RoutineOutcome(a.ID, msg.Routine, "", at, false)
 		}
 		return err
 	}
@@ -50,20 +50,44 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 	if state == protocol.TaskFailed && msg.Reason == protocol.RunBusy {
 		return nil
 	}
-	startedFailing, err := h.store.RoutineOutcome(a.ID, msg.Routine, at, state == protocol.TaskFailed)
+	alert, err := h.store.RoutineOutcome(a.ID, msg.Routine, t.ID, at, state == protocol.TaskFailed)
 	if err != nil { // the run is stored; alert rather than stay silent
 		log.Printf("routine %s: outcome not stored: %v", msg.Routine, err)
-		startedFailing = true
+		alert = true
 	}
 	if state == protocol.TaskFailed { // the reason stays in the conversation
-		if !startedFailing {
+		if !alert {
 			return nil
 		}
-		h.notify(a, t.ID, routineFailedText(name), routineFailed, "routine.failed", true)
+		sent := h.notify(a, t.ID, routineFailedText(name), routineFailed, "routine.failed", true)
+		h.releaseUnsent(a.ID, msg.Routine, t.ID, sent)
 	} else {
 		h.notify(a, t.ID, routineText(msg.Text), answerFallback, "routine", true)
 	}
 	return nil
+}
+
+// releaseUnsent waits for the sends of a failure alert and gives the alert back if no phone got it.
+func (h *hub) releaseUnsent(agentID, routineID, taskID string, sent []<-chan bool) {
+	release := func() {
+		if err := h.store.ReleaseRoutineAlert(agentID, routineID, taskID); err != nil {
+			log.Printf("routine %s: unsent alert not released: %v", routineID, err)
+		}
+	}
+	if len(sent) == 0 {
+		release()
+		return
+	}
+	h.pushes.Add(1)
+	go func() {
+		defer h.pushes.Done()
+		for _, ok := range sent {
+			if <-ok {
+				return
+			}
+		}
+		release()
+	}()
 }
 
 // why routine commands are not sent to an agent that declared features in hello without routines.manage

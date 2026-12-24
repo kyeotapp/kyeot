@@ -4,13 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/fakeagent"
@@ -592,6 +596,10 @@ func TestRepeatedRoutineFailureAlertsOnce(t *testing.T) {
 	noPush(t, f)
 	send(failRun("job1", 12)) // neither of the two used up the alert
 	wantKind(t, f, "routine.failed", third)
+	silent.Run, silent.At = "m13", failRun("job1", 13).At
+	send(silent) // nor is a quiet failure a recovery
+	send(failRun("job1", 14))
+	noPush(t, f)
 }
 
 func TestReplyToAFailedRunDoesNotCountAsRecovery(t *testing.T) {
@@ -633,4 +641,69 @@ func TestRepeatedFailureStaysSilentAfterRestart(t *testing.T) {
 	wantKind(t, f, "routine", "")
 	agent.Send(context.Background(), failRun("job1", 4))
 	wantKind(t, f, "routine.failed", "")
+}
+
+type flakySender struct {
+	fakeSender
+	down atomic.Bool
+}
+
+func (f *flakySender) Send(_ context.Context, d push.Device, n push.Notice) error {
+	f.got <- sent{d, n}
+	if f.down.Load() {
+		return errors.New("network down")
+	}
+	return nil
+}
+
+func TestUnsentFailureAlertIsNotUsedUp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k.db")
+	f := &flakySender{fakeSender: fakeSender{got: make(chan sent, 16)}}
+	h := decktest.NewWith(t, func(o *server.Options) { o.Push, o.DBPath = f, path })
+	a := h.CreateAgent("모카")
+	agent := h.StartFakeAgent(a.Token)
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	run := func(minute int) {
+		t.Helper()
+		agent.Send(context.Background(), failRun("job1", minute))
+		for deadline := time.Now().Add(testlimit.Wait); ; time.Sleep(5 * time.Millisecond) {
+			var n int
+			if err := db.QueryRow(`SELECT count(*) FROM agent_routines WHERE outcome_at = ? AND alerted_task = ''`, failRun("job1", minute).At).Scan(&n); err == nil && n == 1 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("run %d: the alert was not given back", minute)
+			}
+		}
+	}
+
+	run(1) // no phone registered
+	registerDevice(t, h, iosToken, "sandbox")
+	tab, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(h.URL, "http")+"/client?token="+decktest.OwnerToken, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tab.CloseNow()
+	tab.CloseRead(context.Background())
+	if err := tab.Ping(context.Background()); err != nil { // answered once the server counts the tab
+		t.Fatal(err)
+	}
+	run(2) // a web tab is open
+	noPush(t, &f.fakeSender)
+	tab.CloseNow()
+	f.down.Store(true)
+	minute := 3
+	for ; len(f.got) == 0 && minute < 1000; minute++ { // until the server notices the closed tab
+		run(minute)
+	}
+	wantKind(t, &f.fakeSender, "routine.failed", "") // tried, but the network is down
+	f.down.Store(false)
+	agent.Send(context.Background(), failRun("job1", minute))
+	wantKind(t, &f.fakeSender, "routine.failed", "")
+	agent.Send(context.Background(), failRun("job1", minute+1))
+	noPush(t, &f.fakeSender)
 }
