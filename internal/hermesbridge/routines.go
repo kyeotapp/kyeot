@@ -48,16 +48,34 @@ func routineRuns(home string, now time.Time, seen func(key string) bool) []proto
 				continue
 			}
 			text := runBody(string(raw))
-			quiet := text == "" || quietRun(text) // kept only in the run history, not as a conversation
-			if quiet {
-				text = ""
+			msg := protocol.AgentMessage{Type: "routine.run", Routine: d.Name(),
+				RoutineName: cmp.Or(names[d.Name()], d.Name()), Run: run, At: at.UnixMilli()}
+			switch {
+			case runFailed(string(raw), text):
+				msg.OK, text = new(bool), cmp.Or(text, noFailureReason)
+			case text == "" || quietRun(text): // kept only in the run history, not as a conversation
+				msg.Quiet, text = true, ""
 			}
-			out = append(out, protocol.AgentMessage{Type: "routine.run", Routine: d.Name(),
-				RoutineName: cmp.Or(names[d.Name()], d.Name()), Run: run, Text: clipText(text, maxRoutineText), At: at.UnixMilli(), Quiet: quiet})
+			msg.Text = clipText(text, maxRoutineText)
+			out = append(out, msg)
 		}
 	}
 	slices.SortFunc(out, func(a, b protocol.AgentMessage) int { return cmp.Compare(a.At, b.At) })
 	return out
+}
+
+const noFailureReason = "실패했어요"
+
+// failedRunDoc matches the head of every run document Hermes 0.22.4 writes for a failed run (cron/scheduler.py,
+// scheduler_authority.py): "(FAILED)" in the title, a failed or blocked Status line, or a bare "Error:" body.
+// Only header lines may come before the Status line, so text the job printed never counts.
+var failedRunDoc = regexp.MustCompile(`^# Cron Job:[^\n]*(?: \(FAILED\)\r?\n|\r?\n\r?\nError: |` +
+	`\n(?:\r?\n|\*\*(?:Job ID|Run Time|Schedule|Mode):\*\*[^\n]*\n)*\*\*Status:\*\* [^\n]*(?i:failed|blocked))`)
+
+// runFailed: a failed run document, or an answer that opens with Hermes' own failure marker line.
+func runFailed(md, body string) bool {
+	first, _, _ := strings.Cut(body, "\n")
+	return failedRunDoc.MatchString(md) || (strings.HasPrefix(md, "# Cron Job") && strings.TrimSpace(first) == "[CRON_FAILURE]")
 }
 
 // quietRun checks whether Hermes would deliver nothing for this body: a silence marker (hermesSilent),

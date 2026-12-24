@@ -131,7 +131,7 @@ func (b *Bridge) routineCommand(ctx context.Context, id, verb string) {
 }
 
 // runRoutine runs hermes cron run separately (it runs to completion in place, so it can take long).
-// routineRuns sends successful results. Failures, timeouts and duplicate runs are reported as routine.run ok=false.
+// routineRuns sends every run that left a result file. A failure without one, a timeout or a duplicate run is reported here as ok=false.
 func (b *Bridge) runRoutine(ctx context.Context, id string) {
 	if !b.knownRoutine(id) {
 		return
@@ -192,7 +192,7 @@ func (b *Bridge) routineFailed(id string, at time.Time, kind, text string) {
 	}
 	ok := false
 	b.send(protocol.AgentMessage{Type: "routine.run", Routine: id, RoutineName: name, Run: at.Format("2006-01-02_15-04-05.000") + "-" + kind,
-		Text: cmp.Or(strings.TrimSpace(text), "실패했어요"), OK: &ok, At: at.UnixMilli()})
+		Text: cmp.Or(strings.TrimSpace(text), noFailureReason), OK: &ok, At: at.UnixMilli()})
 }
 
 // tail cuts the last n bytes at a character boundary.
