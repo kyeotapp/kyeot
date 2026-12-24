@@ -77,7 +77,7 @@ func runFailed(md, name string) bool {
 	}
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	end := strings.Index(md, "\n\n**Job ID:** ") // an unnamed job's title is the start of its prompt, line breaks included
-	if end < 0 { // the shortest failure documents have no Job ID line
+	if end < 0 {                                 // the shortest failure documents have no Job ID line
 		known := "# Cron Job: " + name
 		if !strings.HasPrefix(md, known) {
 			known = ""

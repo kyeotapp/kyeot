@@ -495,7 +495,7 @@ func TestFailurePushNeverCarriesTheRawError(t *testing.T) {
 
 	// not a shape rawError knows, so only the fixed sentence keeps it out
 	unknown := "Hermes 실행 실패: HTTP 401 /opt/jobs/x.py"
-	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r2", Text: unknown, OK: new(bool)})
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job2", RoutineName: "코인-갱신", Run: "r2", Text: unknown, OK: new(bool)})
 	if s := nextPush(t, f); s.notice.Body != "코인-갱신 실행이 실패했어요" || s.notice.Text != s.notice.Body {
 		t.Fatalf("failed routine: %+v", s.notice)
 	}
@@ -520,4 +520,117 @@ func TestFailurePushNeverCarriesTheRawError(t *testing.T) {
 	if s := nextPush(t, f); s.notice.Body != "3 new contests this week." {
 		t.Fatalf("a result is sent whatever its reason says: %+v", s.notice)
 	}
+}
+
+// failRun and okRun report one run of a routine, minutes after a fixed time in the past.
+func failRun(routine string, minute int) protocol.AgentMessage {
+	m := okRun(routine, minute)
+	m.Text, m.OK = "boom", new(bool)
+	return m
+}
+
+func okRun(routine string, minute int) protocol.AgentMessage {
+	at := time.Now().Add(-24 * time.Hour).Truncate(time.Hour).Add(time.Duration(minute) * time.Minute)
+	return protocol.AgentMessage{Type: "routine.run", Routine: routine, Run: "m" + strconv.Itoa(minute), At: at.UnixMilli(), Text: "3 new contests this week."}
+}
+
+func wantKind(t *testing.T, f *fakeSender, kind, taskNot string) string {
+	t.Helper()
+	s := nextPush(t, f)
+	if s.notice.Kind != kind || s.notice.TaskID == taskNot {
+		t.Fatalf("want a new %s: %+v", kind, s.notice)
+	}
+	return s.notice.TaskID
+}
+
+func TestRepeatedRoutineFailureAlertsOnce(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+	send := func(m protocol.AgentMessage) { agent.Send(context.Background(), m) }
+
+	send(failRun("job1", 1)) // the first run ever
+	first := wantKind(t, f, "routine.failed", "")
+	send(failRun("job1", 2))
+	send(failRun("job1", 3))
+	noPush(t, f)
+	var tasks []protocol.Task
+	h.API("GET", "/api/tasks", nil, &tasks)
+	if len(tasks) != 3 {
+		t.Fatalf("every failed run stays a conversation: %d", len(tasks))
+	}
+	send(failRun("job2", 3)) // each routine on its own
+	wantKind(t, f, "routine.failed", first)
+
+	send(okRun("job1", 4))
+	wantKind(t, f, "routine", first)
+	send(failRun("job1", 5))
+	second := wantKind(t, f, "routine.failed", first)
+
+	quiet := okRun("job1", 6)
+	quiet.Quiet, quiet.Text = true, ""
+	send(quiet)
+	send(failRun("job1", 7))
+	third := wantKind(t, f, "routine.failed", second)
+
+	send(quiet) // a restarted bridge sends old quiet runs again
+	late := okRun("job1", 5)
+	late.Run, late.Quiet = "late", true // older than the last failure
+	send(late)
+	send(failRun("job1", 8))
+	noPush(t, f)
+
+	send(okRun("job1", 9))
+	wantKind(t, f, "routine", third)
+	busy := failRun("job1", 10)
+	busy.Reason = protocol.RunBusy
+	send(busy)
+	silent := failRun("job1", 11)
+	silent.Quiet = true
+	send(silent)
+	noPush(t, f)
+	send(failRun("job1", 12)) // neither of the two used up the alert
+	wantKind(t, f, "routine.failed", third)
+}
+
+func TestReplyToAFailedRunDoesNotCountAsRecovery(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+	ctx := context.Background()
+
+	agent.Send(ctx, failRun("job1", 1))
+	id := wantKind(t, f, "routine.failed", "")
+	if c := h.API("POST", "/api/tasks/"+id+"/messages", map[string]string{"text": "why?"}, nil); c >= 300 {
+		t.Fatalf("reply: %d", c)
+	}
+	agent.Send(ctx, protocol.AgentMessage{Type: "message", Task: id, Text: "The disk was full."})
+	agent.Send(ctx, protocol.AgentMessage{Type: "task.end", Task: id, Result: "done"})
+	wantKind(t, f, "task.done", "")
+	agent.Send(ctx, failRun("job1", 2))
+	noPush(t, f)
+}
+
+func TestRepeatedFailureStaysSilentAfterRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k.db")
+	f := &fakeSender{got: make(chan sent, 16)}
+	open := func() *decktest.Harness {
+		return decktest.NewWith(t, func(o *server.Options) { o.Push, o.DBPath = f, path })
+	}
+	h := open()
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "sandbox")
+	h.StartFakeAgent(a.Token).Send(context.Background(), failRun("job1", 1))
+	wantKind(t, f, "routine.failed", "")
+	h.Close()
+
+	agent := open().StartFakeAgent(a.Token)
+	agent.Send(context.Background(), failRun("job1", 2))
+	noPush(t, f)
+	agent.Send(context.Background(), okRun("job1", 3))
+	wantKind(t, f, "routine", "")
+	agent.Send(context.Background(), failRun("job1", 4))
+	wantKind(t, f, "routine.failed", "")
 }

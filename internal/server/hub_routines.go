@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"encoding/json"
+	"log"
 	"net/http"
 	"time"
 
@@ -24,7 +25,11 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 		if msg.OK != nil && !*msg.OK {
 			status = "error"
 		}
-		return h.store.RecordQuietRun(a.ID, msg.Routine, msg.Run, at, status)
+		added, err := h.store.RecordQuietRun(a.ID, msg.Routine, msg.Run, at, status)
+		if err == nil && added && status == "ok" { // a quiet failure alerts nobody, so it must not use up the alert
+			_, err = h.store.RoutineOutcome(a.ID, msg.Routine, at, false)
+		}
+		return err
 	}
 	name := cmp.Or(msg.RoutineName, msg.Routine)
 	title := name + " · " + time.UnixMilli(at).Format("01/02 15:04")
@@ -45,7 +50,15 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 	if state == protocol.TaskFailed && msg.Reason == protocol.RunBusy {
 		return nil
 	}
+	startedFailing, err := h.store.RoutineOutcome(a.ID, msg.Routine, at, state == protocol.TaskFailed)
+	if err != nil { // the run is stored; alert rather than stay silent
+		log.Printf("routine %s: outcome not stored: %v", msg.Routine, err)
+		startedFailing = true
+	}
 	if state == protocol.TaskFailed { // the reason stays in the conversation
+		if !startedFailing {
+			return nil
+		}
 		h.notify(a, t.ID, routineFailedText(name), routineFailed, "routine.failed", true)
 	} else {
 		h.notify(a, t.ID, routineText(msg.Text), answerFallback, "routine", true)
