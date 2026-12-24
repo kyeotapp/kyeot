@@ -3,6 +3,7 @@ package hermesbridge
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -20,6 +21,8 @@ func TestRoutineRunsMarkFailedRuns(t *testing.T) {
 		{"blocked configuration", runHead + "**Status:** BLOCKED (configuration)\n\n**Reason:** no key\n", true, false},
 		{"blocked prompt", runHead + "**Status:** BLOCKED\n\nThe agent was NOT run.\n", true, false},
 		{"unreadable config", "# Cron Job: x\n\nError: config.yaml line 3\n", true, false},
+		{"unreadable config, unnamed job with a blank line in its title", "# Cron Job: check the site\n\nthen tell me\n\nError: config.yaml line 3\n", true, false},
+		{"CRLF line endings", "# Cron Job: x (FAILED)\r\n\r\n**Job ID:** j\r\n\r\nboom\r\n", true, false},
 		{"agent run failed", "# Cron Job: x (FAILED)\n\n**Job ID:** j\n\n## Prompt\n\ndo it\n\n## Error\n\n```\nRuntimeError: HTTP 401\n```\n", true, false},
 		{"agent run failed with its error cut off", "# Cron Job: x (FAILED)\n\n**Job ID:** j\n\n## Prompt\n\ndo it", true, false},
 		{"job owner died", "# Cron Job: j (FAILED)\n\nworker lost\n", true, false},
@@ -37,12 +40,15 @@ func TestRoutineRunsMarkFailedRuns(t *testing.T) {
 		{"silent", runHead + "**Mode:** no_agent (script)\n**Status:** silent (empty output)\n", false, true},
 		{"no change", runHead + "**Mode:** monitor\n**Status:** no_change (agent run suppressed)\n", false, true},
 	} {
-		home, now := t.TempDir(), time.Now()
+		home, now, jobName := t.TempDir(), time.Now(), `"Retry (FAILED)"`
+		if strings.HasPrefix(c.name, "unreadable config, unnamed") {
+			jobName = `"check the site\n\nthen tell me"`
+		}
 		dir := filepath.Join(home, "cron", "output", "j")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(home, "cron", "jobs.json"), []byte(`{"jobs":[{"id":"j","name":"Retry (FAILED)"}]}`), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(home, "cron", "jobs.json"), []byte(`{"jobs":[{"id":"j","name":`+jobName+`}]}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, now.Add(-time.Minute).Format("2006-01-02_15-04-05")+".md"), []byte(c.md), 0o644); err != nil {

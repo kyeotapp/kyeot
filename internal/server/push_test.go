@@ -516,4 +516,8 @@ func TestFailurePushNeverCarriesTheRawError(t *testing.T) {
 	// a run that never started because the routine is still running did not fail
 	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r4", Text: "이미 돌고 있어요", OK: new(bool), Reason: protocol.RunBusy})
 	noPush(t, f)
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r5", Text: "3 new contests this week.", Reason: protocol.RunBusy})
+	if s := nextPush(t, f); s.notice.Body != "3 new contests this week." {
+		t.Fatalf("a result is sent whatever its reason says: %+v", s.notice)
+	}
 }

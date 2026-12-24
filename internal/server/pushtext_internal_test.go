@@ -133,6 +133,8 @@ func TestRawError(t *testing.T) {
 		"Script execution failed: [Errno 2] No such file":         true,
 		"monitor source failed timeout":                           true,
 		"BLOCKED (configuration) The pre-run configuration check": true,
+		"BLOCKED The assembled prompt tripped":                    true,
+		"blocked (unrunnable job) — auto-paused":                  true,
 		"RuntimeError: HTTP 401 from /opt/a.py":                   true,
 		"requests.exceptions.HTTPException: 500":                  true,
 		"갱신 실패: Traceback (most recent call last): File":          true,
