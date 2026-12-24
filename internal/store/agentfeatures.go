@@ -51,10 +51,15 @@ func (s *Store) LearnRoutine(agentID, routineID, name string, at int64) error {
 // RoutineOutcome records the routine's latest run. True for a failure nobody was alerted to since the last success; that alert is then
 // taken by taskID until a success or ReleaseRoutineAlert. A run older than the recorded one changes nothing. The routine must be learned first.
 func (s *Store) RoutineOutcome(agentID, routineID, taskID string, at int64, failed bool) (alert bool, err error) {
-	at = min(at, now()) // an agent clock ahead of ours must not block later runs
+	at = min(at, now())     // an agent clock ahead of ours must not block later runs
+	tx, err := s.db.Begin() // ReleaseRoutineAlert runs outside the hub lock
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
 	var alerted string
 	var last int64
-	if err := s.db.QueryRow(`SELECT alerted_task, outcome_at FROM agent_routines WHERE agent_id = ? AND routine_id = ?`, agentID, routineID).Scan(&alerted, &last); err != nil {
+	if err := tx.QueryRow(`SELECT alerted_task, outcome_at FROM agent_routines WHERE agent_id = ? AND routine_id = ?`, agentID, routineID).Scan(&alerted, &last); err != nil {
 		return false, err
 	}
 	if at < last && last <= now() { // a last in the future was stored while our own clock was wrong
@@ -67,8 +72,10 @@ func (s *Store) RoutineOutcome(agentID, routineID, taskID string, at int64, fail
 	case alert:
 		alerted = taskID
 	}
-	_, err = s.db.Exec(`UPDATE agent_routines SET alerted_task = ?, outcome_at = ? WHERE agent_id = ? AND routine_id = ?`, alerted, at, agentID, routineID)
-	return alert, err
+	if _, err := tx.Exec(`UPDATE agent_routines SET alerted_task = ?, outcome_at = ? WHERE agent_id = ? AND routine_id = ?`, alerted, at, agentID, routineID); err != nil {
+		return false, err
+	}
+	return alert, tx.Commit()
 }
 
 // ReleaseRoutineAlert gives back an alert that reached no phone, so the next failure alerts.

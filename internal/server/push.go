@@ -123,9 +123,9 @@ func (h *hub) pushTo(owner string, n push.Notice) <-chan bool {
 			ctx, cancel := context.WithTimeout(h.pushCtx, 20*time.Second)
 			err := h.push.Send(ctx, to, n)
 			cancel()
+			accepted = accepted || err == nil || errors.Is(err, push.ErrWrongEnv) // a wrong env was still delivered
 			switch {
 			case err == nil:
-				accepted = true
 			case errors.Is(err, push.ErrBadToken):
 				if relay {
 					log.Printf("push relay: %.8s invalid, removing", push.GrantID(d.RelayGrant))

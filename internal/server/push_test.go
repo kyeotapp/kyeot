@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -688,7 +689,13 @@ func TestUnsentFailureAlertIsNotUsedUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tab.CloseNow()
-	tab.CloseRead(context.Background())
+	go func() {
+		for {
+			if _, _, err := tab.Read(context.Background()); err != nil {
+				return
+			}
+		}
+	}()
 	if err := tab.Ping(context.Background()); err != nil { // answered once the server counts the tab
 		t.Fatal(err)
 	}
@@ -706,4 +713,17 @@ func TestUnsentFailureAlertIsNotUsedUp(t *testing.T) {
 	wantKind(t, &f.fakeSender, "routine.failed", "")
 	agent.Send(context.Background(), failRun("job1", minute+1))
 	noPush(t, &f.fakeSender)
+}
+
+func TestAlertDeliveredViaTheOtherEnvCounts(t *testing.T) {
+	f := &fakeSender{got: make(chan sent, 16), err: fmt.Errorf("%w (production)", push.ErrWrongEnv)}
+	h := decktest.NewWith(t, func(o *server.Options) { o.Push = f })
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+	agent.Send(context.Background(), failRun("job1", 1))
+	wantKind(t, f, "routine.failed", "")
+	noPush(t, f) // time for the alert to be given back
+	agent.Send(context.Background(), failRun("job1", 2))
+	noPush(t, f)
 }

@@ -108,7 +108,7 @@ func (b *Bridge) routineCommand(ctx context.Context, id, verb string) {
 	b.sendReport()
 }
 
-// sendRuns sends the result files not sent yet on this connection.
+// sendRuns sends the result files not sent yet.
 func (b *Bridge) sendRuns() {
 	now := time.Now()
 	b.mu.Lock()
