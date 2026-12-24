@@ -218,6 +218,21 @@ func TestRelayPushSealsWithThePhoneKey(t *testing.T) {
 	if p := next("task-k"); p.Text != "private reply task-k" {
 		t.Fatalf("kept key %+v", p)
 	}
+	// the sealed text the server words itself follows the phone's language
+	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "lang": "en"}, nil); s != 200 {
+		t.Fatalf("registration with lang %d", s)
+	}
+	agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "r1", RoutineName: "Coins", Run: "1", Text: "boom", OK: new(bool)})
+	select {
+	case body := <-sent:
+		var req struct{ Kind, Enc string }
+		json.Unmarshal([]byte(body), &req)
+		if p, err := push.Open(push.ParseRelayKey(key), grantID, req.Kind, req.Enc); err != nil || p.Text != "Coins failed" || p.From != "모카" {
+			t.Fatalf("sealed failure in English: %+v %v", p, err)
+		}
+	case <-time.After(testlimit.Wait):
+		t.Fatal("relay send missing")
+	}
 	// an explicit empty key clears it: the fixed text again
 	if s := h.API("POST", "/api/devices", map[string]string{"relay_grant": grant, "relay_key": ""}, nil); s != 200 {
 		t.Fatalf("registration clearing the key %d", s)

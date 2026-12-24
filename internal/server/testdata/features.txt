@@ -58,6 +58,7 @@ uploads.delete
 ui.template
 requests.idempotency
 ui.chartFloor
+push.lang
 push.mute
 netwatch.ranges
 ui.toggle

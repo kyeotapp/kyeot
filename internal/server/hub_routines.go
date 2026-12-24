@@ -62,7 +62,7 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 		sent := h.notify(a, t.ID, routineFailedText(name), routineFailed, "routine.failed", true)
 		h.releaseUnsent(a.ID, msg.Routine, t.ID, sent)
 	} else {
-		h.notify(a, t.ID, routineText(msg.Text), answerFallback, "routine", true)
+		h.notify(a, t.ID, asWritten(routineText(msg.Text)), answerFallback, "routine", true)
 	}
 	return nil
 }

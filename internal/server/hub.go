@@ -466,7 +466,7 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 	case "task.end":
 		switch msg.Result {
 		case protocol.TaskDone:
-			h.notify(a, task.ID, h.store.LastAgentText(task.ID), answerFallback, "task.done", false)
+			h.notify(a, task.ID, asWritten(h.store.LastAgentText(task.ID)), answerFallback, "task.done", false)
 		case protocol.TaskFailed: // the last message is often a raw error
 			h.notify(a, task.ID, taskFailedText, taskFailedText, "task.failed", false)
 		}

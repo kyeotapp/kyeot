@@ -84,13 +84,13 @@ func newPoll() (string, [32]byte) {
 }
 
 // toAdmins sends to the owner and admin screens. Pushes if the app is closed. Called outside the hub lock.
-func (h *hub) toAdmins(msg protocol.ClientMessage, notice *push.Notice) {
+func (h *hub) toAdmins(msg protocol.ClientMessage, notice func(lang string) push.Notice) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, id := range h.store.Admins() {
 		h.toClients(id, msg)
 		if notice != nil && h.push != nil {
-			h.pushTo(id, *notice)
+			h.pushTo(id, notice)
 		}
 	}
 }
@@ -176,7 +176,9 @@ func (s *Server) joinRoutes() {
 		log.Printf("join request: %.8s (room %.8s), %s", req.ID, room.ID, r.RemoteAddr)
 		jr := req.JoinRequest
 		s.hub.toAdmins(protocol.ClientMessage{Type: "join.request", Join: &jr},
-			&push.Notice{Kind: "join", RoomID: room.ID, Title: "곁", Body: name + " 님이 " + jr.InviterName + " 님의 방 「" + room.Name + "」에 들어오려 해요", From: name, Text: room.Name})
+			func(lang string) push.Notice {
+				return push.Notice{Kind: "join", RoomID: room.ID, Title: joinTitle.in(lang), Body: joinText(name, jr.InviterName, room.Name).in(lang), From: name, Text: room.Name}
+			})
 		writeJSON(w, http.StatusAccepted, map[string]string{"status": "pending", "requestId": req.ID, "poll": poll})
 	})
 
