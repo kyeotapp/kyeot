@@ -23,28 +23,6 @@ import (
 func (b *Bridge) watchRoutines(ctx context.Context) {
 	runsEvery := cmp.Or(b.cfg.RunsEvery, 30*time.Second)
 	reportEvery := cmp.Or(b.cfg.ReportEvery, 5*time.Minute)
-	sendRuns := func() {
-		now := time.Now()
-		b.mu.Lock()
-		for key := range b.sent {
-			if at, err := time.ParseInLocation("2006-01-02_15-04-05", key[strings.LastIndex(key, "/")+1:], time.Local); err != nil || now.Sub(at) > runWindow+24*time.Hour {
-				delete(b.sent, key)
-			}
-		}
-		b.mu.Unlock()
-		seen := func(key string) bool {
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			return b.sent[key]
-		}
-		for _, m := range routineRuns(b.cfg.HermesHome, now, seen) {
-			if b.send(m) {
-				b.mu.Lock()
-				b.sent[m.Routine+"/"+m.Run] = true
-				b.mu.Unlock()
-			}
-		}
-	}
 	jobs := filepath.Join(b.cfg.HermesHome, "cron", "jobs.json")
 	var jobsAt time.Time
 	sendReport := func() {
@@ -54,7 +32,7 @@ func (b *Bridge) watchRoutines(ctx context.Context) {
 		b.sendReport()
 	}
 	sendReport()
-	sendRuns()
+	b.sendRuns()
 	runs, report := time.NewTicker(runsEvery), time.NewTicker(reportEvery)
 	defer runs.Stop()
 	defer report.Stop()
@@ -63,7 +41,7 @@ func (b *Bridge) watchRoutines(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-runs.C:
-			sendRuns()
+			b.sendRuns()
 			if fi, err := os.Stat(jobs); err == nil && !fi.ModTime().Equal(jobsAt) { // report right away when a conversation creates or changes a routine
 				sendReport()
 			}
@@ -130,6 +108,30 @@ func (b *Bridge) routineCommand(ctx context.Context, id, verb string) {
 	b.sendReport()
 }
 
+// sendRuns sends the result files not sent yet on this connection.
+func (b *Bridge) sendRuns() {
+	now := time.Now()
+	b.mu.Lock()
+	for key := range b.sent {
+		if at, err := time.ParseInLocation("2006-01-02_15-04-05", key[strings.LastIndex(key, "/")+1:], time.Local); err != nil || now.Sub(at) > runWindow+24*time.Hour {
+			delete(b.sent, key)
+		}
+	}
+	b.mu.Unlock()
+	seen := func(key string) bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.sent[key]
+	}
+	for _, m := range routineRuns(b.cfg.HermesHome, now, seen) {
+		if b.send(m) {
+			b.mu.Lock()
+			b.sent[m.Routine+"/"+m.Run] = true
+			b.mu.Unlock()
+		}
+	}
+}
+
 // runRoutine runs hermes cron run separately (it runs to completion in place, so it can take long).
 // routineRuns sends every run that left a result file. A failure without one, a timeout or a duplicate run is reported here as ok=false.
 func (b *Bridge) runRoutine(ctx context.Context, id string) {
@@ -167,6 +169,7 @@ func (b *Bridge) runRoutine(ctx context.Context, id string) {
 				err = fmt.Errorf("%s 안에 끝나지 않아 멈췄어요", limit)
 			}
 			log.Printf("hermes cron run %s: %v", id, err)
+			b.sendRuns() // earlier results first: the server ignores the outcome of a run older than one it has
 			b.routineFailed(id, start, "failed", tail(strings.TrimSpace(string(out))+"\n"+err.Error(), 800))
 		}
 		b.sendReport()
@@ -183,7 +186,8 @@ func (b *Bridge) outputs(id string) map[string]bool {
 	return names
 }
 
-func (b *Bridge) routineFailed(id string, at time.Time, kind, text string) {
+// routineFailed names the run by its start and dates it now, like a result file, which Hermes writes at the end.
+func (b *Bridge) routineFailed(id string, start time.Time, kind, text string) {
 	name := id
 	for _, j := range readJobs(b.cfg.HermesHome) {
 		if j.ID == id {
@@ -194,8 +198,8 @@ func (b *Bridge) routineFailed(id string, at time.Time, kind, text string) {
 	if kind == protocol.RunBusy {
 		reason = kind
 	}
-	b.send(protocol.AgentMessage{Type: "routine.run", Reason: reason, Routine: id, RoutineName: name, Run: at.Format("2006-01-02_15-04-05.000") + "-" + kind,
-		Text: cmp.Or(strings.TrimSpace(text), noFailureReason), OK: &ok, At: at.UnixMilli()})
+	b.send(protocol.AgentMessage{Type: "routine.run", Reason: reason, Routine: id, RoutineName: name, Run: start.Format("2006-01-02_15-04-05.000") + "-" + kind,
+		Text: cmp.Or(strings.TrimSpace(text), noFailureReason), OK: &ok, At: time.Now().UnixMilli()})
 }
 
 // tail cuts the last n bytes at a character boundary.
