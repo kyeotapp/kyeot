@@ -51,7 +51,7 @@ func routineRuns(home string, now time.Time, seen func(key string) bool) []proto
 			msg := protocol.AgentMessage{Type: "routine.run", Routine: d.Name(),
 				RoutineName: cmp.Or(names[d.Name()], d.Name()), Run: run, At: at.UnixMilli()}
 			switch {
-			case runFailed(string(raw), text):
+			case runFailed(string(raw), names[d.Name()]):
 				msg.OK, text = new(bool), cmp.Or(text, noFailureReason)
 			case text == "" || quietRun(text): // kept only in the run history, not as a conversation
 				msg.Quiet, text = true, ""
@@ -66,16 +66,29 @@ func routineRuns(home string, now time.Time, seen func(key string) bool) []proto
 
 const noFailureReason = "실패했어요"
 
-// failedRunDoc matches the head of every run document Hermes 0.22.4 writes for a failed run (cron/scheduler.py,
-// scheduler_authority.py): "(FAILED)" in the title, a failed or blocked Status line, or a bare "Error:" body.
-// Only header lines may come before the Status line, so text the job printed never counts.
-var failedRunDoc = regexp.MustCompile(`^# Cron Job:[^\n]*(?: \(FAILED\)\r?\n|\r?\n\r?\nError: |` +
-	`\n(?:\r?\n|\*\*(?:Job ID|Run Time|Schedule|Mode):\*\*[^\n]*\n)*\*\*Status:\*\* [^\n]*(?i:failed|blocked))`)
+// failedStatus is a failed or blocked Status line with only header lines before it, so text the job printed never counts.
+var failedStatus = regexp.MustCompile(`^(?:\r?\n|\*\*(?:Job ID|Run Time|Schedule|Mode):\*\*[^\n]*\n)*\*\*Status:\*\* [^\n]*(?i:failed|blocked)`)
 
-// runFailed: a failed run document, or an answer that opens with Hermes' own failure marker line.
-func runFailed(md, body string) bool {
-	first, _, _ := strings.Cut(body, "\n")
-	return failedRunDoc.MatchString(md) || (strings.HasPrefix(md, "# Cron Job") && strings.TrimSpace(first) == "[CRON_FAILURE]")
+// runFailed recognizes every run document Hermes 0.22.4 writes for a failed run (cron/scheduler.py, scheduler_authority.py):
+// "(FAILED)" after the job's name, a failed or blocked Status, a bare "Error:" body, or an agent answer opening with its failure marker.
+func runFailed(md, name string) bool {
+	if !strings.HasPrefix(md, "# Cron Job:") {
+		return false
+	}
+	end := strings.Index(md, "\n\n**Job ID:** ") // an unnamed job's title is the start of its prompt, line breaks included
+	if end < 0 {
+		end = strings.Index(md, "\n\n")
+	}
+	if end < 0 {
+		return false
+	}
+	title, rest := strings.TrimSpace(strings.TrimPrefix(md[:end], "# Cron Job:")), md[end+2:]
+	if (strings.HasSuffix(title, " (FAILED)") && title != name) || strings.HasPrefix(rest, "Error: ") || failedStatus.MatchString(rest) {
+		return true
+	}
+	answer, _ := agentAnswer(md)
+	first, _, _ := strings.Cut(answer, "\n")
+	return strings.TrimSpace(first) == "[CRON_FAILURE]"
 }
 
 // quietRun checks whether Hermes would deliver nothing for this body: a silence marker (hermesSilent),

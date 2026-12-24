@@ -142,7 +142,7 @@ func (b *Bridge) runRoutine(ctx context.Context, id string) {
 	b.running[id] = true
 	b.mu.Unlock()
 	if busy {
-		b.routineFailed(id, start, "busy", "이미 돌고 있어요. 끝나면 결과가 올라와요")
+		b.routineFailed(id, start, protocol.RunBusy, "이미 돌고 있어요. 끝나면 결과가 올라와요")
 		return
 	}
 	go func() {
@@ -190,8 +190,11 @@ func (b *Bridge) routineFailed(id string, at time.Time, kind, text string) {
 			name = cmp.Or(j.Name, id)
 		}
 	}
-	ok := false
-	b.send(protocol.AgentMessage{Type: "routine.run", Routine: id, RoutineName: name, Run: at.Format("2006-01-02_15-04-05.000") + "-" + kind,
+	ok, reason := false, ""
+	if kind == protocol.RunBusy {
+		reason = kind
+	}
+	b.send(protocol.AgentMessage{Type: "routine.run", Reason: reason, Routine: id, RoutineName: name, Run: at.Format("2006-01-02_15-04-05.000") + "-" + kind,
 		Text: cmp.Or(strings.TrimSpace(text), noFailureReason), OK: &ok, At: at.UnixMilli()})
 }
 
