@@ -1,0 +1,27 @@
+name: release-notes
+
+# release-build.sh checks the notes file; this checks what was really published, however it was published.
+on:
+  release:
+    types: [published, released, edited] # released: a prerelease made final
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - env:
+          BODY: ${{ github.event.release.body }}
+        run: |
+          printf '%s\n' "$BODY" >"$RUNNER_TEMP/notes.md"
+          go run ./scripts/releasenotes "$RUNNER_TEMP/notes.md"
