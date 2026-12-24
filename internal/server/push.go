@@ -66,6 +66,9 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 		body = ""
 	}
 	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: body}
+	if kind == "task.failed" { // the relay's own text already says it failed, in the phone's language
+		n.From, n.Text = "", name
+	}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)

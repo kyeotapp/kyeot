@@ -493,19 +493,27 @@ func TestFailurePushNeverCarriesTheRawError(t *testing.T) {
 		t.Fatalf("the conversation must keep the reason: %d %s", c, stored)
 	}
 
-	openTask(agent, "t1", rawFailure)
+	// not a shape rawError knows, so only the fixed sentence keeps it out
+	unknown := "Hermes 실행 실패: HTTP 401 /opt/jobs/x.py"
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r2", Text: unknown, OK: new(bool)})
+	if s := nextPush(t, f); s.notice.Body != "코인-갱신 실행이 실패했어요" || s.notice.Text != s.notice.Body {
+		t.Fatalf("failed routine: %+v", s.notice)
+	}
+	openTask(agent, "t1", unknown)
 	agent.Send(ctx, protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "failed"})
-	s = nextPush(t, f)
-	assertNoRawError(t, s.notice)
-	if s.notice.Kind != "task.failed" || s.notice.Body != "작업이 끝나지 못했어요" {
+	if s := nextPush(t, f); s.notice.Kind != "task.failed" || s.notice.Body != "작업이 끝나지 못했어요" || s.notice.Text != "모카" || s.notice.From != "" {
 		t.Fatalf("failed task: %+v", s.notice)
 	}
 
 	// an agent or an older bridge that leaves ok out
-	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r2", Text: rawFailure})
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r3", Text: rawFailure})
 	s = nextPush(t, f)
 	assertNoRawError(t, s.notice)
 	if s.notice.Body != "답이 도착했어요" || s.notice.Text != "" {
 		t.Fatalf("unmarked failure: %+v", s.notice)
 	}
+
+	// a run that never started because the routine is still running did not fail
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r4", Text: "이미 돌고 있어요", OK: new(bool), Reason: protocol.RunBusy})
+	noPush(t, f)
 }

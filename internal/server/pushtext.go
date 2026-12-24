@@ -57,11 +57,15 @@ func routineText(s string) string {
 	return first
 }
 
-// rawError matches program output that reached a notification body: a stack trace or a script's exit line.
-var rawError = regexp.MustCompile(`Traceback \(|(?i:\bexited with (code|status) -?\d)|^script failed\b`)
+// rawError matches a body that is program output: a failure whose sender left ok out, such as an older bridge.
+var rawError = regexp.MustCompile(`Traceback \(most|^(script failed|monitor source failed|BLOCKED \(configuration\)|Script execution failed:|Script exited with code -?[1-9]|[\w.]*(Error|Exception): )`)
 
+// routineFailedText is empty when nothing of the name is left as plain text.
 func routineFailedText(name string) string {
-	return pushText(name, routineNameRunes) + " 실행이 실패했어요"
+	if name = pushText(name, routineNameRunes); name == "" {
+		return ""
+	}
+	return name + " 실행이 실패했어요"
 }
 
 // dropHidden removes zero-width characters, except a joiner inside an emoji such as 👩‍💻.

@@ -42,6 +42,9 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 		e = h.sign(e)
 	}
 	h.toTask(a.OwnerID, t.ID, protocol.ClientMessage{Type: "event", Event: &e})
+	if msg.Reason == protocol.RunBusy {
+		return nil
+	}
 	if state == protocol.TaskFailed { // the reason stays in the conversation
 		h.notify(a, t.ID, routineFailedText(name), routineFailed, "routine.failed", true)
 	} else {

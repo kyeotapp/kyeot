@@ -121,4 +121,28 @@ func TestRoutineFailedText(t *testing.T) {
 	if got := routineFailedText(strings.Repeat("긴 이름 ", 40)); utf8.RuneCountInString(got) > pushBodyRunes || !strings.HasSuffix(got, "… 실행이 실패했어요") {
 		t.Errorf("a long name must leave room for the sentence: %q", got)
 	}
+	if got := routineFailedText("---"); got != "" {
+		t.Errorf("a name with no plain text must fall back: %q", got)
+	}
+}
+
+func TestRawError(t *testing.T) {
+	for in, want := range map[string]bool{
+		"script failed Script exited with code 2":                 true,
+		"Script exited with code 1 HTTP 401":                      true,
+		"Script execution failed: [Errno 2] No such file":         true,
+		"monitor source failed timeout":                           true,
+		"BLOCKED (configuration) The pre-run configuration check": true,
+		"RuntimeError: HTTP 401 from /opt/a.py":                   true,
+		"requests.exceptions.HTTPException: 500":                  true,
+		"갱신 실패: Traceback (most recent call last): File":          true,
+		"Build exited with code 0, all 312 tests passed.":         false,
+		"야간 빌드가 exited with code 1 로 멈춰서 다시 돌렸어요.":                false,
+		"내 앱 정보 갱신 실패: 서버가 401 을 돌려줬어요":                           false,
+		"The script failed twice overnight and then recovered.":   false,
+	} {
+		if got := rawError.MatchString(in); got != want {
+			t.Errorf("rawError(%q) = %v", in, got)
+		}
+	}
 }
