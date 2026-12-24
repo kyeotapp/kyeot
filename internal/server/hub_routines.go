@@ -42,11 +42,11 @@ func (h *hub) routineRun(a store.AgentAuth, msg protocol.AgentMessage) error {
 		e = h.sign(e)
 	}
 	h.toTask(a.OwnerID, t.ID, protocol.ClientMessage{Type: "event", Event: &e})
-	kind := "routine"
-	if state == protocol.TaskFailed {
-		kind = "routine.failed"
+	if state == protocol.TaskFailed { // the reason stays in the conversation
+		h.notify(a, t.ID, routineFailedText(name), routineFailed, "routine.failed", true)
+	} else {
+		h.notify(a, t.ID, routineText(msg.Text), answerFallback, "routine", true)
 	}
-	h.notify(a, t.ID, routineText(msg.Text, state == protocol.TaskFailed), answerFallback, kind, true)
 	return nil
 }
 

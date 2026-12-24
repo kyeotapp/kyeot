@@ -29,6 +29,8 @@ var deviceID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 const (
 	answerFallback   = "답이 도착했어요"
 	approvalFallback = "확인이 필요해요"
+	taskFailedText   = "작업이 끝나지 못했어요"
+	routineFailed    = "루틴이 실패했어요"
 )
 
 const noEffect = "하는 일 설명이 없어요"
@@ -60,6 +62,9 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 	}
 	title := cmp.Or(name, a.ID)
 	body = pushText(body, pushBodyRunes)
+	if rawError.MatchString(body) {
+		body = ""
+	}
 	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: body}
 	to := []string{a.OwnerID}
 	if members {

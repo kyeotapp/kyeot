@@ -107,7 +107,7 @@ func TestPushOnTaskEndWhenAppClosed(t *testing.T) {
 
 	openTask(agent, "t2")
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t2", Result: "failed"})
-	if s := nextPush(t, f); s.notice.Body != "답이 도착했어요" || s.notice.TaskID != "t2" {
+	if s := nextPush(t, f); s.notice.Body != "작업이 끝나지 못했어요" || s.notice.TaskID != "t2" {
 		t.Fatalf("failed without message: %+v", s.notice)
 	}
 
@@ -203,20 +203,17 @@ func TestRoutinePushShowsTheFirstLineOnly(t *testing.T) {
 	agent := h.StartFakeAgent(a.Token)
 
 	text := "3 new contests, the first closes on Jan 3\n\n- one\n- two"
-	for i, ok := range []bool{true, false} {
-		agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r" + strconv.Itoa(i), Text: text, OK: &ok})
+	yes := true
+	for i, ok := range []*bool{nil, &yes} {
+		agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r" + strconv.Itoa(i), Text: text, OK: ok})
 		s := nextPush(t, f)
 		if s.notice.Body != "3 new contests, the first closes on Jan 3" || s.notice.Text != s.notice.Body {
-			t.Fatalf("ok=%v: body %q text %q", ok, s.notice.Body, s.notice.Text)
+			t.Fatalf("run %d: body %q text %q", i, s.notice.Body, s.notice.Text)
 		}
 		var stored json.RawMessage
 		if c := h.API("GET", "/api/tasks/"+s.notice.TaskID+"/events", nil, &stored); c != http.StatusOK || !strings.Contains(string(stored), "- two") {
 			t.Fatalf("the stored result must stay whole: %d %s", c, stored)
 		}
-	}
-	agent.Send(context.Background(), protocol.AgentMessage{Type: "routine.run", Routine: "job1", Run: "r2", Text: "The agent stopped early.\n\nHTTP 401", OK: new(bool)})
-	if s := nextPush(t, f); s.notice.Body != "The agent stopped early. HTTP 401" {
-		t.Fatalf("a failed run keeps its reason: %q", s.notice.Body)
 	}
 	openTask(agent, "t1", text)
 	agent.Send(context.Background(), protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "done"})
@@ -461,5 +458,54 @@ func TestOldAppKeepsTheIDItsTokenHas(t *testing.T) {
 	}
 	if got := registerDevice(t, h, otherToken, "sandbox"); got == deviceA || got == first {
 		t.Fatalf("a new token gets a fresh id: %q", got)
+	}
+}
+
+// A script failure as the Hermes bridge sends it (the push a user got on 12-24).
+const rawFailure = "script failed\n\nScript exited with code 1\nstdout:\n갱신 실패: Traceback (most recent call last):\n  File \"/opt/jobs/deck.py\", line 394, in <module>\n    main()\nAssertionError: bars differ"
+
+func assertNoRawError(t *testing.T, n push.Notice) {
+	t.Helper()
+	for _, shown := range []string{n.Title, n.Body, n.From, n.Text} {
+		for _, raw := range []string{"Traceback", "/opt/", "File \"", "deck.py", "exited with", "script failed", "stdout", "Error"} {
+			if strings.Contains(shown, raw) {
+				t.Fatalf("raw error %q in the notification: %+v", raw, n)
+			}
+		}
+	}
+}
+
+func TestFailurePushNeverCarriesTheRawError(t *testing.T) {
+	h, f := pushHarness(t)
+	a := h.CreateAgent("모카")
+	registerDevice(t, h, iosToken, "sandbox")
+	agent := h.StartFakeAgent(a.Token)
+	ctx := context.Background()
+
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r1", Text: rawFailure, OK: new(bool)})
+	s := nextPush(t, f)
+	assertNoRawError(t, s.notice)
+	if want := "코인-갱신 실행이 실패했어요"; s.notice.Kind != "routine.failed" || s.notice.Body != want || s.notice.Text != want {
+		t.Fatalf("failed routine: %+v", s.notice)
+	}
+	var stored json.RawMessage
+	if c := h.API("GET", "/api/tasks/"+s.notice.TaskID+"/events", nil, &stored); c != http.StatusOK || !strings.Contains(string(stored), "AssertionError: bars differ") {
+		t.Fatalf("the conversation must keep the reason: %d %s", c, stored)
+	}
+
+	openTask(agent, "t1", rawFailure)
+	agent.Send(ctx, protocol.AgentMessage{Type: "task.end", Task: "t1", Result: "failed"})
+	s = nextPush(t, f)
+	assertNoRawError(t, s.notice)
+	if s.notice.Kind != "task.failed" || s.notice.Body != "작업이 끝나지 못했어요" {
+		t.Fatalf("failed task: %+v", s.notice)
+	}
+
+	// an agent or an older bridge that leaves ok out
+	agent.Send(ctx, protocol.AgentMessage{Type: "routine.run", Routine: "job1", RoutineName: "코인-갱신", Run: "r2", Text: rawFailure})
+	s = nextPush(t, f)
+	assertNoRawError(t, s.notice)
+	if s.notice.Body != "답이 도착했어요" || s.notice.Text != "" {
+		t.Fatalf("unmarked failure: %+v", s.notice)
 	}
 }
