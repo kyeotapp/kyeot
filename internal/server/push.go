@@ -29,6 +29,8 @@ var deviceID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 const (
 	answerFallback   = "답이 도착했어요"
 	approvalFallback = "확인이 필요해요"
+	taskFailedText   = "작업이 끝나지 못했어요"
+	routineFailed    = "루틴이 실패했어요"
 )
 
 const noEffect = "하는 일 설명이 없어요"
@@ -49,10 +51,11 @@ func approvalPushBody(msg protocol.AgentMessage) string {
 }
 
 // notify pushes only to people whose app is closed. With members, also to members of shared rooms holding that task as a post (routine results only). Called under the hub lock.
-func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, members bool) {
+// Each returned channel gives one person's pushTo result.
+func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, members bool) (sent []<-chan bool) {
 	screen := h.store.ScreenOfTask(taskID)
 	if h.push == nil || (h.store.TaskHidden(taskID) && screen == "") {
-		return
+		return nil
 	}
 	var name string
 	if ag, err := h.store.Agent(a.ID); err == nil {
@@ -60,7 +63,13 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 	}
 	title := cmp.Or(name, a.ID)
 	body = pushText(body, pushBodyRunes)
+	if rawError.MatchString(body) {
+		body = ""
+	}
 	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: body}
+	if kind == "task.failed" { // the relay's own text already says it failed, in the phone's language
+		n.From, n.Text = "", name
+	}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)
@@ -70,11 +79,15 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 		if mk != "" && h.store.PushMuted(owner, a.ID, mk) {
 			continue
 		}
-		h.pushTo(owner, n)
+		if ok := h.pushTo(owner, n); ok != nil {
+			sent = append(sent, ok)
+		}
 	}
+	return sent
 }
 
-func (h *hub) pushTo(owner string, n push.Notice) {
+// pushTo returns nil when nothing is to be sent, else a channel that gives whether any phone's push was accepted.
+func (h *hub) pushTo(owner string, n push.Notice) <-chan bool {
 	n.ServerID = h.store.ServerID()
 	open := map[string]bool{} // phones whose app is open now
 	for p, o := range h.clients {
@@ -82,17 +95,20 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			continue
 		}
 		if p.device == "" {
-			return // a web tab, a phone not registered here yet, or an older app can't say which phone it is: treat all of them as open
+			return nil // a web tab, a phone not registered here yet, or an older app can't say which phone it is: treat all of them as open
 		}
 		open[p.device] = true
 	}
 	devices, err := h.store.Devices(owner)
 	if err != nil || len(devices) == 0 {
-		return
+		return nil
 	}
+	result := make(chan bool, 1)
 	h.pushes.Add(1)
 	go func() {
 		defer h.pushes.Done()
+		accepted := false
+		defer func() { result <- accepted }()
 		for _, d := range devices {
 			_, relay := h.push.(*push.Relay)
 			if d.Platform != "ios" || open[d.DeviceID] || relay != (d.RelayGrant != "") {
@@ -107,6 +123,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			ctx, cancel := context.WithTimeout(h.pushCtx, 20*time.Second)
 			err := h.push.Send(ctx, to, n)
 			cancel()
+			accepted = accepted || err == nil || errors.Is(err, push.ErrWrongEnv) // a wrong env was still delivered
 			switch {
 			case err == nil:
 			case errors.Is(err, push.ErrBadToken):
@@ -127,6 +144,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			}
 		}
 	}()
+	return result
 }
 
 var deviceToken = regexp.MustCompile(`^[0-9a-fA-F]{32,200}$`)

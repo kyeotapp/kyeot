@@ -467,8 +467,11 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 	case "approval":
 		h.notify(a, task.ID, approvalPushBody(msg), approvalFallback, "approval", false)
 	case "task.end":
-		if msg.Result == protocol.TaskDone || msg.Result == protocol.TaskFailed {
-			h.notify(a, task.ID, h.store.LastAgentText(task.ID), answerFallback, "task."+msg.Result, false)
+		switch msg.Result {
+		case protocol.TaskDone:
+			h.notify(a, task.ID, h.store.LastAgentText(task.ID), answerFallback, "task.done", false)
+		case protocol.TaskFailed: // the last message is often a raw error
+			h.notify(a, task.ID, taskFailedText, taskFailedText, "task.failed", false)
 		}
 	}
 	return nil

@@ -94,7 +94,6 @@ func TestRoutineTextTakesTheSummaryLine(t *testing.T) {
 		{"table", "| 이름 | 지난달 값 |\n|---|---|\n| cpu | 3% |", "이름 지난달 값 cpu 3%"},
 		{"lead-in", "오늘 새로 올라온 글이에요:\n- 하나", "오늘 새로 올라온 글이에요: 하나"},
 		{"too short", "요약\n새 글 3개", "요약 새 글 3개"},
-		{"bare status", "script failed\n\nScript exited with code 1", "script failed Script exited with code 1"},
 		{"emoji and bold title", "📊 **주간 리포트 · 이번 주 매출 정리**\n\n매출이 12% 줄었어요", "📊 주간 리포트 · 이번 주 매출 정리 매출이 12% 줄었어요"},
 		{"bold title in a list", "- **이번 주 대회와 컨퍼런스 알림 모음**\n- 새 대회 3건", "이번 주 대회와 컨퍼런스 알림 모음 새 대회 3건"},
 		{"bold italic title", "***이번 주 전체 매출 리포트 모음입니다***\n매출", "이번 주 전체 매출 리포트 모음입니다 매출"},
@@ -105,23 +104,47 @@ func TestRoutineTextTakesTheSummaryLine(t *testing.T) {
 		{"date alone", "2026-12-21 (월)\n새 대회 3건", "2026-12-21 (월) 새 대회 3건"},
 		{"summary ending in a date", "새 대회 3건, 가장 빠른 마감은 1/3\n\n- 하나", "새 대회 3건, 가장 빠른 마감은 1/3"},
 		{"full-width lead-in", "오늘 새로 올라온 글을 모두 모았어요：\n- 하나", "오늘 새로 올라온 글을 모두 모았어요： 하나"},
-		{"exit code", "Script exited with code 1\n\nHTTP 401", "Script exited with code 1 HTTP 401"},
 		{"bare failure in Korean", "작업이 실패했습니다.\n\n원인: HTTP 401", "작업이 실패했습니다. 원인: HTTP 401"},
 		{"failure with its reason", "내 앱 정보 갱신 실패: 서버가 401 을 돌려줬어요\n\n자세히", "내 앱 정보 갱신 실패: 서버가 401 을 돌려줬어요"},
 		{"failure marker", "[CRON_FAILURE]\n하위 작업이 멈췄어요", "[CRON_FAILURE] 하위 작업이 멈췄어요"},
 	} {
-		if got := pushText(routineText(c.in, false), pushBodyRunes); got != c.want {
+		if got := pushText(routineText(c.in), pushBodyRunes); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
 }
 
-func TestRoutineTextFailedRunKeepsTheReason(t *testing.T) {
-	in := "The agent stopped early.\n\nHTTP 401"
-	if got := pushText(routineText(in, true), pushBodyRunes); got != "The agent stopped early. HTTP 401" {
-		t.Errorf("failed run: %q", got)
+func TestRoutineFailedText(t *testing.T) {
+	if got := routineFailedText("코인-자동매매-갱신"); got != "코인-자동매매-갱신 실행이 실패했어요" {
+		t.Errorf("got %q", got)
 	}
-	if got := routineText(in, false); got != "The agent stopped early." {
-		t.Errorf("finished run: %q", got)
+	if got := routineFailedText(strings.Repeat("긴 이름 ", 40)); utf8.RuneCountInString(got) > pushBodyRunes || !strings.HasSuffix(got, "… 실행이 실패했어요") {
+		t.Errorf("a long name must leave room for the sentence: %q", got)
+	}
+	if got := routineFailedText("---"); got != "" {
+		t.Errorf("a name with no plain text must fall back: %q", got)
+	}
+}
+
+func TestRawError(t *testing.T) {
+	for in, want := range map[string]bool{
+		"script failed Script exited with code 2":                 true,
+		"Script exited with code 1 HTTP 401":                      true,
+		"Script execution failed: [Errno 2] No such file":         true,
+		"monitor source failed timeout":                           true,
+		"BLOCKED (configuration) The pre-run configuration check": true,
+		"BLOCKED The assembled prompt tripped":                    true,
+		"blocked (unrunnable job) — auto-paused":                  true,
+		"RuntimeError: HTTP 401 from /opt/a.py":                   true,
+		"requests.exceptions.HTTPException: 500":                  true,
+		"갱신 실패: Traceback (most recent call last): File":          true,
+		"Build exited with code 0, all 312 tests passed.":         false,
+		"야간 빌드가 exited with code 1 로 멈춰서 다시 돌렸어요.":                false,
+		"내 앱 정보 갱신 실패: 서버가 401 을 돌려줬어요":                           false,
+		"The script failed twice overnight and then recovered.":   false,
+	} {
+		if got := rawError.MatchString(in); got != want {
+			t.Errorf("rawError(%q) = %v", in, got)
+		}
 	}
 }
