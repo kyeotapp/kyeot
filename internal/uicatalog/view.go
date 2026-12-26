@@ -61,7 +61,7 @@ const (
 
 // newProps are props the last released apps do not know, with what those draw instead.
 var newProps = map[string]string{
-	"list.notes": "an older app draws a plain list without the line to write in",
+	"list.notes": "an older app draws a plain list and no way to write in it",
 }
 
 // oneLiners are parts with one-line text whose room depends on what the app draws around it.
@@ -309,7 +309,7 @@ func (w *viewer) block(b map[string]json.RawMessage, at string) {
 	var notes bool
 	json.Unmarshal(b["notes"], &notes)
 	if notes {
-		bv.Press = append(bv.Press, Press{"the line on top", "input", "the person types and the server saves it as a row, without you"})
+		bv.Press = append(bv.Press, Press{"the pen button on top of the screen, or a row", "input", "opens a note to write in; the server saves it as a row, without you"})
 	}
 	key := "items"
 	if typ == "table" {
