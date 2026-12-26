@@ -62,6 +62,8 @@ func TestLookFindsWhatIsWrong(t *testing.T) {
 		{"a fixed color lost in the dark", `[{"type":"stat","label":"a","value":1,"color":"#101010"}]`, `{}`, "theme fix"},
 		{"a fixed color lost in the light, in a row", `[{"type":"list","items":{"$data":"gym.rows"},"emptyText":"x"}]`, `{"rows":[{"title":"a","value":"1","color":"#FFF2A0"}]}`, "theme fix"},
 		{"two blocks colored", `[{"type":"stat","label":"a","value":1,"color":"blue"},{"type":"progress","label":"b","value":1,"goal":2,"color":"teal"}]`, `{}`, "emphasis look"},
+		{"hidden by its data and empty", `[{"type":"button","label":"Start","say":"go","hideWhenData":"gym"},{"type":"list","hideWhenEmpty":true,"items":{"$data":"gym.rows"}}]`, `{"rows":[]}`, "empty fix"},
+		{"a check mark typed", `[{"type":"list","items":[{"title":"Run","subtitle":"✓ 30 minutes"}]}]`, `{}`, "wording look"},
 		{"part an older app lacks", `[{"type":"list","notes":true,"items":{"$data":"gym.rows"},"emptyText":"x"}]`, `{"rows":[]}`, "old-app look"},
 	} {
 		data := map[string]string{}
@@ -187,7 +189,10 @@ func TestEveryCheckIsInTheGuides(t *testing.T) {
 func TestButtonsThatPromiseToWrite(t *testing.T) {
 	for label, want := range map[string]bool{
 		"Delete done": false, "완료한 일 지우기": false, "기록 보기": false, "Show done": false, "Check prices": false, "메모 정리하기": false,
-		"Add expense": true, "지출 추가": true, "적어 두기": false, "기록해 보기": true, "완료": true, "Done": true, "Log a run": true,
+		"Ask to add a habit": false, "추가로 물어보기": false, "추가 질문": false, "입력 도와줘": false, "체크리스트 열기": false,
+		"기록 갱신": false, "최고 기록": false, "Record high": false, "Log in": false,
+		"Add expense": true, "지출 추가": true, "적어 두기": true, "기록해 보기": true, "오늘 한 일 적어 보기": true, "완료": true, "완료하기": true,
+		"Done!": true, "Log a run": true, "Review and save": true, "Add and view": true, "정리해서 저장": true, "요약 저장": true, "Check-in": true,
 	} {
 		v := look(t, `[{"type":"button","label":"`+label+`","say":"x"}]`, nil)
 		if got := slices.Contains(found(v), "taps fix"); got != want {
@@ -276,5 +281,30 @@ func TestNoRoomLeftEnds(t *testing.T) {
 		if got := found(Look([]byte(raw), nil, nil)); !slices.Contains(got, "long-text fix") {
 			t.Errorf("%s: %v", blocks[:20], got)
 		}
+	}
+}
+
+// Each of these once took the server's lock for tens of seconds: every row's sheet reads every row again.
+func TestTooMuchToReadIsSaid(t *testing.T) {
+	blocks := strings.TrimSuffix(strings.Repeat(`{"type":"list","items":{"$data":"gym.rows"}},`, 2500), ",")
+	for name, data := range map[string]string{
+		"a sheet a row":      strings.TrimSuffix(strings.Repeat(`{"title":"a","link":{"sheet":[{"type":"list","items":{"$data":"gym.rows"}}]}},`, 3000), ","),
+		"a very large sheet": `{"title":"a","link":{"sheet":[` + blocks + `]}}`,
+	} {
+		v := look(t, `[{"type":"list","items":{"$data":"gym.rows"},"emptyText":"x"}]`, map[string]string{"gym": `{"rows":[` + data + `]}`})
+		if name == "a sheet a row" && !slices.ContainsFunc(v.Checks, func(c Check) bool { return c.Check == "taps" && c.Result == "unknown" }) {
+			t.Errorf("%s: %+v", name, v.Checks)
+		}
+	}
+}
+
+// What the app does not draw is not measured, and a faint line is meant.
+func TestPartsTheAppLeavesOut(t *testing.T) {
+	long := strings.Repeat("긴 제목 ", 12)
+	v := look(t, `[{"type":"status","showNote":false,"items":[{"label":"홈 서버","state":"ok","note":"`+long+`"}]},
+		{"type":"refresh","style":"icon","label":"`+long+`","say":"again"},
+		{"type":"divider","color":"#E5E5EA"},{"type":"divider","color":"#E5E5EA"}]`, nil)
+	if got := found(v); len(got) != 0 {
+		t.Errorf("%+v", v.Checks)
 	}
 }

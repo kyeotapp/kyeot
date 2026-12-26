@@ -56,6 +56,8 @@ const (
 	viewRows    = 5
 	manyRows    = 20
 	maxPerCheck = 10
+	maxWork     = 40000 // rows, with a block as blockWork of them. The report is made under the server's lock
+	blockWork   = 20
 	phoneWidth  = 393
 	smallPhone  = 320
 	largeText   = 1.3
@@ -93,6 +95,7 @@ type viewer struct {
 	at      string // the block being told
 	inSheet bool
 	told    map[Check]bool
+	work    *int // what is left of maxWork, shared with sheets
 	texts   map[string]textKind
 	parsed  map[string]any // bundles by their text: every prop that reads one would parse it again
 }
@@ -102,7 +105,8 @@ func Look(raw []byte, data map[string]json.RawMessage, screens []string) View {
 	var s parsedScreen
 	json.Unmarshal(raw, &s)
 	v := View{ID: s.ID, Title: s.Title, Blocks: []BlockView{}}
-	w := &viewer{v: &v, data: data, screens: map[string]bool{}, told: map[Check]bool{}, parsed: map[string]any{}, texts: map[string]textKind{}}
+	w := &viewer{v: &v, data: data, screens: map[string]bool{}, told: map[Check]bool{}, work: new(int), parsed: map[string]any{}, texts: map[string]textKind{}}
+	*w.work = maxWork
 	for _, id := range append(slices.Clone(cat.Links.Targets), screens...) {
 		w.screens[id] = true
 	}
@@ -124,7 +128,13 @@ func Look(raw []byte, data map[string]json.RawMessage, screens []string) View {
 	}
 	v.bound = len(named) > 0
 	w.blocks(s.Blocks, "blocks")
-	if len(s.Blocks) > 0 && !slices.ContainsFunc(s.Blocks, func(b map[string]json.RawMessage) bool { return !vanishes(b) }) {
+	if *w.work < 0 {
+		for _, name := range []string{"long-text", "narrow", "large-type", "no-link", "taps", "wording"} {
+			w.check(name, "unknown", "blocks", "", "there is too much on this screen to read it all, so some rows or sheets were not checked. Show fewer rows")
+		}
+	}
+	blank := !slices.ContainsFunc(v.Blocks, func(b BlockView) bool { return b.Hidden == "" && b.Type != "divider" })
+	if len(s.Blocks) > 0 && (blank || !slices.ContainsFunc(s.Blocks, func(b map[string]json.RawMessage) bool { return !vanishes(b) })) {
 		w.check("empty", "fix", "blocks", "", "every block goes away when it has nothing, so the person gets a blank screen. Let one stay, with emptyText that says what will come")
 	}
 	w.looks(s.Blocks, s.Title)
@@ -187,6 +197,12 @@ func (v *View) checklist(found []Check) {
 // Tell adds findings the server made.
 func (v *View) Tell(found ...Check) {
 	v.checklist(append(slices.DeleteFunc(v.Checks, func(c Check) bool { return c.Result == "ok" }), found...))
+}
+
+// spend takes n of the work left and reports whether there was any.
+func (w *viewer) spend(n int) bool {
+	*w.work -= n
+	return *w.work >= 0
 }
 
 func (w *viewer) check(name, result, at, text, note string) {
@@ -300,6 +316,9 @@ func (w *viewer) blocks(blocks []map[string]json.RawMessage, path string) {
 	outer := w.data
 	defer func() { w.data = outer }()
 	for i, b := range blocks {
+		if !w.spend(blockWork) {
+			return
+		}
 		at := fmt.Sprintf("%s[%d]", path, i)
 		w.block(b, at)
 		if typeOf(b) == "pick" {
@@ -326,7 +345,7 @@ func (w *viewer) pick(items json.RawMessage) {
 	val, _, _ := w.value(items)
 	list, _ := val.([]any)
 	var bundle map[string]any
-	if len(list) == 0 || json.Unmarshal(w.data[name], &bundle) != nil {
+	if len(list) == 0 || !w.spend(len(w.data[name])/100) || json.Unmarshal(w.data[name], &bundle) != nil {
 		return
 	}
 	first, _ := list[0].(map[string]any)
@@ -439,6 +458,10 @@ func (w *viewer) hidden(b map[string]json.RawMessage) string {
 			return p, len(t) > 0
 		case string:
 			return p, t != ""
+		case bool:
+			return p, t
+		case map[string]any:
+			return p, len(t) > 0
 		}
 		return p, true
 	}
@@ -546,6 +569,9 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 	}
 	does := map[string]int{}
 	for i, r := range rows {
+		if !w.spend(1) {
+			break
+		}
 		here := fmt.Sprintf("%s.items.%d", at, i)
 		if typ == "table" {
 			cells, _ := r.([]any)
@@ -574,6 +600,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			}
 			add(plain(o["date"]), plain(o["time"]), name, sub, val, plain(o["state"]))
 		}
+		w.hex(here, plain(o["color"]))
 		alert, _ := o["alert"].(map[string]any)
 		w.wording(here, append(tagTexts(o["tags"]), name, sub, plain(o["value"]), plain(o["state"]), plain(alert["text"]))...)
 		switch typ {
@@ -589,7 +616,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 					right += textWidth(v, style, scale)
 				}
 				if right > 0 {
-					x -= math.Min(right, x*0.7) + 12
+					x -= right + 12 // the value keeps its width and the title gives way
 				}
 				if linked {
 					x -= 20 + 12
@@ -599,18 +626,28 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			w.cut(here+".title", name, bodyText, 1, oneLine, width)
 			w.cut(here+".subtitle", sub, subText, 2, twoLines, width)
 			w.cut(here+".alert", plain(alert["text"]), subText, 2, twoLines, func(phone, scale float64) float64 { return width(phone, scale) - 6 - 6 })
-			w.cut(here+".value", plain(o["value"]), style, 1, oneLine, func(phone, scale float64) float64 { return room(phone)*0.7 - tagsWidth(o["tags"], scale) })
+			w.cut(here+".value", plain(o["value"]), style, 1, oneLine, func(phone, scale float64) float64 {
+				x := room(phone) - 12 - tagsWidth(o["tags"], scale)
+				if linked {
+					x -= 20 + 12
+				}
+				return x
+			})
 			if !linked && w.kind(name).pressable {
 				w.check("taps", "fix", here, name, "it reads like something to press or write in, and nothing happens. Use a part that does it (a list with notes: true takes text), or drop the row")
 			}
 		case "status":
-			said := plain(o["state"])
+			said, aside := plain(o["state"]), plain(o["note"])
+			var showNote *bool
+			if json.Unmarshal(b["showNote"], &showNote); showNote != nil && !*showNote {
+				aside = ""
+			}
 			if slices.Contains([]string{"ok", "warn", "danger", "off"}, said) { // a lamp, not a text
 				said = ""
 			}
 			// the name and what stands at its right shrink together: past the row's width both end in …
 			w.cut(here, name, labelText, 1, "the name shares one line with the state and the note, and they end in …", func(phone, scale float64) float64 {
-				x := room(phone) - 12 - 16 - tagsWidth(o["tags"], scale) - max(textWidth(said, labelText, scale), textWidth(plain(o["note"]), captionText, scale))
+				x := room(phone) - 12 - 16 - tagsWidth(o["tags"], scale) - max(textWidth(said, labelText, scale), textWidth(aside, captionText, scale))
 				if linked {
 					x -= 28
 				}
@@ -746,7 +783,13 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 		var style string
 		json.Unmarshal(b["style"], &style)
 		on := cmp.Or(label, "refresh")
-		w.cut(at, label, buttonText, 1, oneLine, func(phone, _ float64) float64 { return phone - 32 - 32 })
+		switch style {
+		case "icon": // the label is only for a screen reader
+		case "text":
+			w.cut(at, label, captionText, 1, oneLine, func(phone, _ float64) float64 { return phone - 32 })
+		default:
+			w.cut(at, label, buttonText, 1, oneLine, func(phone, _ float64) float64 { return phone - 32 - 32 })
+		}
 		switch {
 		case b["routine"] != nil:
 			out = append(out, Press{on, "run", "runs the routine " + w.text(b["routine"])})
@@ -759,11 +802,24 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 	return out
 }
 
-// A label promises to write something down here, unless it is about reading or removing what is there ("Delete done", "기록 보기").
+// A label promises to write something down here, unless it asks, reads or removes ("Delete done", "기록 보기", "Ask to add a habit").
 var (
-	writes    = regexp.MustCompile(`(?i)(적기|쓰기|기록|입력|추가|체크|저장|완료\s*$|했어요|\b(add|write|log|save|check (in|off)|record|enter)\b|\bdone\s*$)`)
-	notWrites = regexp.MustCompile(`(?i)(지우|지워|삭제|비우|숨기|보여|찾기|분석|요약|정리|(^|[^해어아여려\s])\s*보기|\b(delete|remove|clear|hide|show|view|see|open|find|review|summari[sz]e|analy[sz]e)\b)`)
+	writes     = regexp.MustCompile(`(?i)(적기|적어|쓰기|기록|입력|추가|체크|저장|완료(하기|\s?처리)?[!.]?\s*$|했어요|\b(add|write|log|save|check[ -](in|off)|record|enter)\b|\bdone[!.]?\s*$)`)
+	writesLast = regexp.MustCompile(`(추가|저장|입력|적기|쓰기|기록)(하기)?[!.]?\s*$`)
+	notWrites  = regexp.MustCompile(`(?i)(지우|지워|삭제|비우|숨기|보여|찾기|분석|요약|정리|열기|갱신|최고|물어|질문|도와|(^|[^해어아여려\s])\s*보기|\b(delete|remove|clear|hide|show|view|see|open|find|review|summari[sz]e|analy[sz]e|ask|help|log (in|out)|record high)\b)`)
+	readOnly   = regexp.MustCompile(`(삭제|갱신|최고)`) // "최고 기록" names a thing, and its last word promises nothing
+	joinedActs = regexp.MustCompile(`(?i)\s+(?:and|then|&)\s+|해서\s+|하고\s+`)
 )
+
+func promisesToWrite(label string) bool {
+	return slices.ContainsFunc(joinedActs.Split(label, -1), func(act string) bool {
+		if writesLast.MatchString(act) && !readOnly.MatchString(act) {
+			return true
+		}
+		return writes.MatchString(act) && !notWrites.MatchString(act)
+	})
+}
+
 var starts = regexp.MustCompile(`(?i)시작|\bstart`)
 
 func (w *viewer) button(b map[string]json.RawMessage, label, at string) Press {
@@ -796,7 +852,7 @@ func (w *viewer) button(b map[string]json.RawMessage, label, at string) Press {
 	if chat {
 		then = "opens this screen's own chat with " + say + " written in"
 	}
-	if writes.MatchString(label) && !notWrites.MatchString(label) {
+	if promisesToWrite(label) {
 		result := "fix"
 		if starts.MatchString(label) { // starting to keep something is what a first conversation does
 			result = "look"
@@ -883,7 +939,7 @@ func (w *viewer) looks(blocks []map[string]json.RawMessage, title string) {
 				w.check("type-sizes", "look", at, "", "three text sizes stand one under another. Two are enough: a heading and one size of text")
 			}
 		}
-		if w.text(b["color"]) != "" && !slices.Contains(charts, typ) {
+		if w.text(b["color"]) != "" && typ != "divider" && !slices.Contains(charts, typ) {
 			colored = append(colored, at)
 		}
 	}
@@ -907,20 +963,31 @@ const (
 	minSeen   = 3 // the WCAG floor for graphics and large text
 )
 
-// hexes checks fixed colors, in the spec and in the rows, against the card of both modes. Names change with the mode; a fixed one does not.
+// hexes checks the fixed colors of a block against the card of both modes. Names change with the mode; a fixed one does not.
 func (w *viewer) hexes(b map[string]json.RawMessage, at string) {
+	if typeOf(b) == "divider" { // a line is meant to be faint
+		return
+	}
 	spec, _ := json.Marshal(b)
-	for _, key := range []string{"items", "rows", "series"} {
-		if v, bound, _ := w.value(b[key]); bound {
-			rows, _ := json.Marshal(v)
-			spec = append(spec, rows...)
+	for _, m := range hexProp.FindAllSubmatch(spec, -1) {
+		w.hex(at, string(m[1]))
+	}
+	if v, bound, _ := w.value(b["series"]); bound {
+		list, _ := v.([]any)
+		for i, x := range list {
+			if o, _ := x.(map[string]any); w.spend(1) {
+				w.hex(fmt.Sprintf("%s.series.%d", at, i), plain(o["color"]))
+			}
 		}
 	}
-	for _, m := range hexProp.FindAllSubmatch(spec, -1) {
-		l := luminance(string(m[1]))
+}
+
+func (w *viewer) hex(at, color string) {
+	if hexColor.MatchString(color) {
+		l := luminance(color)
 		for mode, card := range map[string]float64{"light": lightCard, "dark": darkCard} {
 			if c := (max(l, card) + 0.05) / (min(l, card) + 0.05); c < minSeen {
-				w.check("theme", "fix", at, string(m[1]), fmt.Sprintf("in %s mode it hardly shows on the card (contrast %.1f, under %d). Use a color name, which changes with the mode", mode, c, minSeen))
+				w.check("theme", "fix", at, color, fmt.Sprintf("in %s mode it hardly shows on the card (contrast %.1f, under %d). Use a color name, which changes with the mode", mode, c, minSeen))
 			}
 		}
 	}
