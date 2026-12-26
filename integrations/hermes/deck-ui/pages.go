@@ -94,7 +94,7 @@ const deckToken = "{DECK}"
 func deckAddress(text, base string) string { return strings.ReplaceAll(text, deckToken, base) }
 
 // SkillVersion is the version written into the generated SKILL.md.
-const SkillVersion = "2.0.0"
+const SkillVersion = "2.0.1"
 
 // description is what Hermes shows its model: only the first 57 characters reach the system prompt, so they say when to read the skill.
 const description = "Kyeot (곁) app: tabs, screens, notes, routines. Start here before you build or change a tab or screen, write down or find a note, handle a message sent from a screen, or create or edit any routine."

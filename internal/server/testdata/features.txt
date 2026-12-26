@@ -69,3 +69,5 @@ tasks.draft
 ui.view
 guide
 approvals.refuse
+notes.digests
+notes.ask

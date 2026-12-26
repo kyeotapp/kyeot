@@ -169,12 +169,13 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		var b struct {
 			List string `json:"list"`
 			Key  string `json:"key"`
+			URL  string `json:"url"`
 			Lang string `json:"lang"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 16<<10)).Decode(&b) != nil {
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
-		if err := s.hub.AskDigest(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.Lang); err != nil {
+		if err := s.hub.AskDigest(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.URL, b.Lang); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

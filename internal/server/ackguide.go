@@ -14,6 +14,7 @@ import (
 const (
 	guideCheckScreen = "check-screen"
 	guideData        = "data"
+	guideFindNote    = "find-note"
 	guideLinks       = uicatalog.TopicLinks
 	guideNotes       = uicatalog.TopicNotes
 	guideParts       = "parts"
@@ -26,7 +27,7 @@ const (
 )
 
 // ackGuidePages is every page name an ack can carry.
-var ackGuidePages = []string{guideCheckScreen, guideData, guideLinks, guideNotes, guideParts, guidePlace, guideRefresh, guideRemove, guideReplies, guideTemplates, guideVersions}
+var ackGuidePages = []string{guideCheckScreen, guideData, guideFindNote, guideLinks, guideNotes, guideParts, guidePlace, guideRefresh, guideRemove, guideReplies, guideTemplates, guideVersions}
 
 // rejectedGuide is the page for a rejected message of each type when the rejection itself names none.
 var rejectedGuide = map[string]string{
@@ -42,7 +43,7 @@ var rejectedGuide = map[string]string{
 	"data.put":       guideData,
 	"data.remove":    guideRemove,
 	"note.add":       guideNotes,
-	"note.find":      guideNotes,
+	"note.find":      guideFindNote,
 }
 
 // rejectTo is reject with the guide page that explains the refusal. An empty page leaves the choice to the message type.

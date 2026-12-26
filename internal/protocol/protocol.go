@@ -78,6 +78,8 @@ type AgentMessage struct {
 	To int `json:"to,omitempty"`
 	// data.put — bundle value (JSON object); the bundle name is Name
 	Data json.RawMessage `json:"data,omitempty"`
+	// note.find — the key of one note, instead of words to look for
+	Ref string `json:"ref,omitempty"`
 }
 
 // server → agent

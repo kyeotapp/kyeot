@@ -851,7 +851,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	case "note.add":
 		id, note, err = h.agentAddNote(a, msg.Name, msg.Text)
 	case "note.find":
-		body, err = h.agentFindNotes(a.ID, msg.Text)
+		if msg.Ref != "" {
+			body, err = h.agentReadNote(a.ID, msg.Task, msg.Ref)
+		} else {
+			body, err = h.agentFindNotes(a.ID, msg.Text)
+		}
 	case "data.remove":
 		id = msg.Name
 		note, err = h.agentRemoveData(a.OwnerID, a.ID, msg.Task, msg.Name)
