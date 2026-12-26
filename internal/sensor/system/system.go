@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"math"
 	"strconv"
 	"sync"
@@ -54,6 +55,7 @@ type Bundle struct {
 	SwapGB     *float64     `json:"swap_gb"`
 	BatteryPct *float64     `json:"battery_pct"`
 	Charging   *bool        `json:"charging"`
+	CPU        flow         `json:"cpu"`
 	Checked    string       `json:"checked"`
 	Status     []statusItem `json:"status"`
 	Text       text.Map     `json:"$text"`
@@ -147,16 +149,18 @@ func cmpErr(err error) error {
 }
 
 type Sensor struct {
+	Dir     string        // CPU records, one file a day
 	Every   time.Duration // default 30 seconds
 	Measure func(context.Context) Sample
 	Push    func(json.RawMessage)
 	Now     func() time.Time
 
-	once    sync.Once
-	refresh chan struct{}
+	once         sync.Once
+	refresh      chan struct{}
+	recordFailed bool // the last CPU record could not be saved
 }
 
-func New(push func(json.RawMessage)) *Sensor { return &Sensor{Push: push} }
+func New(dir string, push func(json.RawMessage)) *Sensor { return &Sensor{Dir: dir, Push: push} }
 
 func (s *Sensor) ch() chan struct{} {
 	s.once.Do(func() { s.refresh = make(chan struct{}, 1) })
@@ -180,7 +184,22 @@ func (s *Sensor) Publish(ctx context.Context) {
 		now = time.Now
 	}
 	sample := measure(ctx)
-	if raw, err := json.Marshal(Build(sample, now())); err == nil && s.Push != nil {
+	if ctx.Err() != nil { // shutting down: the cut measurement is no failure to record
+		return
+	}
+	at := now()
+	b := Build(sample, at)
+	err := appendCPU(s.Dir, b.CPUPct, at)
+	if err != nil && !s.recordFailed {
+		log.Printf("system sensor: could not save the CPU record: %v", err)
+	}
+	s.recordFailed = err != nil
+	samples := readCPU(s.Dir, at)
+	if err != nil {
+		samples = append(samples, cpuSample{at.Unix(), b.CPUPct})
+	}
+	b.addCPU(samples, at)
+	if raw, err := json.Marshal(b); err == nil && s.Push != nil {
 		s.Push(raw)
 	}
 }

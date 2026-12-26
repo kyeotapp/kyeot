@@ -157,6 +157,40 @@
    }
   },
   {
+   "type": "line",
+   "title": "CPU 사용률",
+   "unit": "%",
+   "decimals": 0,
+   "showLegend": false,
+   "showDots": false,
+   "labels": {
+    "$data": "system.cpu.labels"
+   },
+   "series": {
+    "$data": "system.cpu.series"
+   },
+   "ranges": {
+    "$data": "system.cpu.ranges"
+   },
+   "range": "20m",
+   "guides": [
+    {
+     "value": 0,
+     "label": "0%"
+    },
+    {
+     "value": 50,
+     "label": "50%"
+    },
+    {
+     "value": 100,
+     "label": "100%"
+    }
+   ],
+   "emptyText": "1분쯤 뒤부터 그려요",
+   "hideWhenEmpty": true
+  },
+  {
    "type": "keyvalue",
    "decimals": 1,
    "items": [

@@ -46,7 +46,7 @@ func (s *Server) startSensors() {
 	if s.opts.DiskMeasure != nil {
 		dk.Measure = s.opts.DiskMeasure
 	}
-	sy := system.New(s.hub.sensorSink(system.BundleName))
+	sy := system.New(filepath.Join(s.opts.SensorDir, system.BundleName), s.hub.sensorSink(system.BundleName))
 	if s.opts.SystemMeasure != nil {
 		sy.Measure = s.opts.SystemMeasure
 	}

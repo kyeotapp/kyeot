@@ -33,6 +33,7 @@
   "system.label.cpu": "CPU",
   "system.label.memory": "메모리",
   "system.label.battery": "배터리",
+  "system.head.avg": "평균",
   "system.pct": "{n}%",
   "system.memory_note": "{used} / {total}GB, {pct}%",
   "disk.usage": "{used} / {total} GB",
