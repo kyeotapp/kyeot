@@ -605,6 +605,9 @@ func isColor(v json.RawMessage) bool {
 
 func isNull(v json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(v), []byte("null")) }
 
+// webLinkHint shows the one shape that opens a web address from a row.
+const webLinkHint = `바깥 주소는 {"sheet": [{"type": "link", "title": 글, "url": 주소}]} 로 연다`
+
 // checkLink accepts {"to": base screen name or screen id, "period": cost period, "as": "screen"|"sheet"}
 // or {"sheet": [blocks], "title": text}, an inline bottom sheet. A sheet's blocks may not hold another inline sheet.
 func checkLink(v json.RawMessage) error { return checkLinkIn(v, false) }
@@ -615,7 +618,7 @@ var sheetPanels = []string{"rooms", "routines", "costs"}
 func checkLinkIn(v json.RawMessage, inSheet bool) error {
 	var l map[string]json.RawMessage
 	if json.Unmarshal(v, &l) != nil || l == nil {
-		return fmt.Errorf(`{"to": 화면} 이나 {"sheet": [부품]} 객체여야 한다`)
+		return fmt.Errorf(`{"to": 화면} 이나 {"sheet": [부품]} 객체여야 한다. ` + webLinkHint)
 	}
 	if raw, ok := l["sheet"]; ok {
 		if inSheet {
@@ -634,6 +637,9 @@ func checkLinkIn(v json.RawMessage, inSheet bool) error {
 			}
 		}
 		return checkSheet(raw)
+	}
+	if _, ok := l["url"]; ok {
+		return fmt.Errorf("link 에 없는 속성 \"url\". " + webLinkHint)
 	}
 	var to, period, as string
 	for k, raw := range l {
