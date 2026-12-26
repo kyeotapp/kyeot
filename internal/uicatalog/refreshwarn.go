@@ -55,9 +55,14 @@ func RefreshWarnings(raw []byte, live func(bundle string) bool) []string {
 		out = append([]string{"blocks[" + strings.Join(fixed, ", ") + "]: 값이 설계도에 박혀 있어 화면을 다시 올리기 전에는 바뀌지 않는다. 바뀌는 숫자면 data.put 묶음에 넣고 {\"$data\": \"묶음.경로\"} 로 가리킨다. 일부러 고정한 기록이면 그대로 둔다"}, out...)
 	}
 	if !hasRefresh {
+		typed := map[string]bool{}
+		for _, to := range Inputs(raw) {
+			name, _, _ := strings.Cut(to, ".")
+			typed[name] = true
+		}
 		var stale []string
 		for name := range BundlesRead(raw) {
-			if !live(name) {
+			if !live(name) && !typed[name] {
 				stale = append(stale, name)
 			}
 		}

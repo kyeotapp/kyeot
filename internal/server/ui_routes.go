@@ -118,6 +118,23 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		return nil
 	}))
 
+	m.HandleFunc("PUT /api/agents/{id}/ui/data/{name}/rows", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			List string  `json:"list"`
+			Key  string  `json:"key"`
+			Text *string `json:"text"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 32<<10)).Decode(&b) != nil {
+			return reject(http.StatusBadRequest, "invalid json")
+		}
+		row, err := s.hub.SetRow(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.Text)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"key": b.Key, "row": row})
+		return nil
+	}))
+
 	m.HandleFunc("PUT /api/agents/{id}/ui/hidden", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Hidden []string `json:"hidden"`

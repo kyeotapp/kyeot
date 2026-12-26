@@ -107,6 +107,16 @@ CREATE TABLE IF NOT EXISTS list_marks (
   at INTEGER NOT NULL,
   PRIMARY KEY (agent_id, bundle, key)
 );
+CREATE TABLE IF NOT EXISTS user_rows (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  list TEXT NOT NULL,
+  key TEXT NOT NULL,
+  row TEXT,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, bundle, list, key)
+);
 CREATE TABLE IF NOT EXISTS owner_tokens (
   token_hash TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES owners(id),

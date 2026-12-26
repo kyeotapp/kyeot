@@ -227,7 +227,8 @@ func (s *Store) RemoveData(agentID, name string) error {
 	return tx.Commit()
 }
 
-// Data returns all of the agent's bundles with the owner's list marks laid over; an empty map if none.
+// Data returns all of the agent's bundles with the owner's list marks and rows laid over; an empty map if none.
+// A bundle the agent has not put yet, or removed, is there when the owner has rows in it.
 func (s *Store) Data(agentID string) (map[string]DataRow, error) {
 	marks, err := s.Marks(agentID)
 	if err != nil {
@@ -239,6 +240,19 @@ func (s *Store) Data(agentID string) (map[string]DataRow, error) {
 			r.Value = ApplyMarks(r.Value, marks[name])
 			out[name] = r
 		}
+	}
+	if err != nil {
+		return out, err
+	}
+	users, err := s.UserRows(agentID)
+	for name, rows := range users {
+		r, ok := out[name]
+		if !ok && !slices.ContainsFunc(rows, func(u UserRow) bool { return u.Row != nil }) {
+			continue
+		}
+		r.Value = ApplyUserRows(r.Value, rows)
+		r.UpdatedAt = max(r.UpdatedAt, rows[len(rows)-1].At)
+		out[name] = r
 	}
 	return out, err
 }

@@ -558,7 +558,11 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if err != nil {
 		return "", err
 	}
-	next, kept, err := keepMoved(value.Bytes(), marks[name], have[name].Value)
+	own, ownNote, err := h.agentsOwn(agentID, name, have[name].Value, value.Bytes())
+	if err != nil {
+		return "", err
+	}
+	next, kept, err := keepMoved(own, marks[name], have[name].Value)
 	if err != nil {
 		return "", err
 	}
@@ -574,7 +578,7 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(slices.Concat(kept, []string{overruledNote(before, value.Bytes(), marks[name])}, notes)), nil
+	return joinNotes(slices.Concat(kept, []string{overruledNote(before, own, marks[name]), ownNote}, notes)), nil
 }
 
 // overruledNote tells the agent which rows it tried to move back that stay where the user moved them. Empty when none.
@@ -678,7 +682,7 @@ func (h *hub) recheck(agentID string) ([]string, error) {
 }
 
 func (h *hub) removeData(ownerID, agentID, name string) error {
-	have, err := h.store.Data(agentID)
+	have, err := h.store.DataRaw(agentID)
 	if err != nil {
 		return err
 	}
@@ -1003,7 +1007,24 @@ func (h *hub) ToggleScreen(ownerID, agentID, list, id string, on bool) error {
 }
 
 func (h *hub) RemoveData(ownerID, agentID, name string) error {
-	return h.ownedUI(ownerID, agentID, func() error { return h.removeData(ownerID, agentID, name) })
+	return h.ownedUI(ownerID, agentID, func() error {
+		users, err := h.store.UserRows(agentID)
+		if err != nil {
+			return err
+		}
+		if len(users[name]) == 0 {
+			return h.removeData(ownerID, agentID, name)
+		}
+		// The owner deletes the whole bundle: what they typed into it goes too. An agent's data.remove keeps it.
+		if err := h.store.DropUserRows(agentID, name); err != nil {
+			return err
+		}
+		if err := h.store.RemoveData(agentID, name); err != nil {
+			return err
+		}
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+		return nil
+	})
 }
 
 func (h *hub) ScreenVersions(ownerID, agentID, screenID string) (rows []store.ScreenRow, err error) {

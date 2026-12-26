@@ -281,7 +281,15 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if err != nil {
 		return "", err
 	}
-	next, kept, err := keepMoved(value.Bytes(), marks[name], d.Data[name], saved[name].Value)
+	stored := d.Data[name]
+	if removedValue(stored) {
+		stored = saved[name].Value
+	}
+	own, ownNote, err := h.agentsOwn(agentID, name, stored, value.Bytes())
+	if err != nil {
+		return "", err
+	}
+	next, kept, err := keepMoved(own, marks[name], d.Data[name], saved[name].Value)
 	if err != nil {
 		return "", err
 	}
@@ -290,7 +298,7 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(slices.Concat([]string{draftNote(d.ScreenID)}, kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name])}, notes)), nil
+	return joinNotes(slices.Concat([]string{draftNote(d.ScreenID)}, kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), own, marks[name]), ownNote}, notes)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
@@ -340,6 +348,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 	if err != nil {
 		return
 	}
+	users, _ := h.store.UserRows(agentID)
 	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
 	for _, d := range drafts {
 		if _, ok, _ := h.draftFor(ownerID, agentID, d.ScreenID, task); !ok {
@@ -353,7 +362,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 			if removedValue(v) {
 				delete(state.Data, name)
 			} else {
-				state.Data[name] = store.DataRow{Value: store.ApplyMarks(v, marks[name]), UpdatedAt: d.UpdatedAt}
+				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), users[name]), UpdatedAt: d.UpdatedAt}
 			}
 		}
 	}
@@ -373,6 +382,10 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 	if err != nil {
 		return nil, err
 	}
+	users, err := h.store.UserRows(agentID)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]DraftView, len(drafts))
 	for _, d := range drafts {
 		v := DraftView{Data: map[string]*store.DataRow{}, UpdatedAt: d.UpdatedAt}
@@ -383,7 +396,7 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 			if removedValue(raw) {
 				v.Data[name] = nil
 			} else {
-				v.Data[name] = &store.DataRow{Value: store.ApplyMarks(raw, marks[name]), UpdatedAt: d.UpdatedAt}
+				v.Data[name] = &store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(raw, marks[name]), users[name]), UpdatedAt: d.UpdatedAt}
 			}
 		}
 		out[d.ScreenID] = v

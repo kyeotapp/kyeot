@@ -42,6 +42,7 @@ agent.rename
 tasks.quiet
 tasks.via
 data.marks
+data.rows
 tasks.get
 ui.chat
 people.avatar

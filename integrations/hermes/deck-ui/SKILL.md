@@ -93,17 +93,31 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
 
 Never imitate a missing component with another one. A button that opens a chat (`say`, `chat`), a `refresh`, or a line of text telling the user to message you is not an input box, and the user reads it as broken. When the user wants something the catalog has no component for:
 
-1. Say so in the same answer, in one sentence: which action is missing ("There is no component for typing straight into a tab yet"). Do not end the turn having only written a note somewhere.
+1. Say so in the same answer, in one sentence: which action is missing ("There is no component for picking a date on a tab yet"). Do not end the turn having only written a note somewhere.
 2. Say what the screen can do without it, and build that part only if the user wants it. Do not call the tab done.
 3. Offer to request the component. Give the user a link that opens a filled-in request; it is public and goes only when they press submit, so never submit it yourself, and put nothing personal in it (names, addresses, their data).
    ```bash
-   jq -rn --arg t "Component request: text input on a tab" \
+   jq -rn --arg t "Component request: date picker on a tab" \
      --arg problem "What the user wants to do on the screen, and which components were checked" \
      --arg proposal "What the component shows, what a tap or an entry does, what is saved and where" \
      '"https://github.com/kyeotapp/kyeot/issues/new?template=feature_request.yml&title=\($t|@uri)&problem=\($problem|@uri)&proposal=\($proposal|@uri)"'
    ```
 
 If the user asked for the same thing before, read the catalog again first: the component may exist now.
+
+## Notes the user types: `input`
+
+When the user wants to write things down on a tab (notes, links, ideas), put an `input` above a `list` that reads the same path:
+
+```json
+{ "type": "input", "to": "memo.items", "placeholder": "Write a link or a note" },
+{ "type": "list", "items": { "$data": "memo.items" }, "emptyText": "Nothing written yet" }
+```
+
+- The server saves what they type, edit and delete. Nothing is sent to you, so do not add a `button`, a `refresh`, or `remove` for it. The bundle does not have to exist first.
+- They can edit and delete the rows you put there too. Their version always wins: an edited row stays as they wrote it, and a deleted row stays hidden when you upload it again.
+- `ui/list` shows the list as the user sees it. Rows with `own` are theirs; the server takes them back out when you upload the bundle, so you cannot overwrite them.
+- Give your own rows a stable `id`. Without one a row is known by the address it opens, else by its title, and a row whose title you change counts as a new row.
 
 ## Example: first screen
 
@@ -248,6 +262,7 @@ Options per component:
 | `link` | `color` | |
 | `countdown` | `color`, `showDate`. `to` must be an ISO time like `2026-12-24T18:00:00+09:00`, otherwise it shows "—" | |
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
+| `input` | `to` (required: `bundle.list`, the same path as the `items` `$data` of a `list` on this screen), `placeholder` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
 | `pick` | `items` (2 to 20 `{key, label, ...values}`, usually `{"$data": "<bundle>.list"}`), `label` (read aloud, e.g. "App"). Blocks below it read `<bundle>.<key>` from the picked choice first, then the outer bundle; keep the first choice's values at the outer keys. 6 or more choices scroll sideways. One per screen | |
 | `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row. `chat: true` (with `say` only) opens the chat sheet tied to this tab ("Edit by talking") instead of a new draft and sends nothing; use it only for an entry that changes the screen itself, such as a metric slot on an empty metric tab. Never use it, or a `say` button, to add an item to a list (a note, a link, a to-do): see "When no component fits" | |
