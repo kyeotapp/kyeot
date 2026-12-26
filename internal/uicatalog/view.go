@@ -770,6 +770,13 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 			}
 		}
 	}
+	if typ == "list" && b["fold"] != nil {
+		then := "the rows fold away and the title and row count stay; the phone remembers it"
+		if w.text(b["fold"]) == "closed" {
+			then = "the rows unfold; until the first press only the title and row count show; the phone remembers it"
+		}
+		out = append(out, Press{"the fold button on the title row", "nothing", then})
+	}
 	if typ == "list" && b["remove"] != nil {
 		out = append(out, Press{"a row swiped away", "send", "the row goes and its removal is told to you in a hidden conversation"})
 	}

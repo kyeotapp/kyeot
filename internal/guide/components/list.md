@@ -8,6 +8,7 @@
 | Item `color` colors the value on the right. Item `valueTone` is `ok`, `danger`, or `sign`. | `sign` draws + as good and - as bad: use it for values that go negative. |
 | Item `alert` is `{text, tone}`, `tone` `danger` or `warn`. | It is a third line that points at a problem. |
 | Put why a row was picked, such as a recommendation, in item `reason` (one line). Keep `subtitle` too. | `reason` is shown instead of `subtitle`, which stays for topic filtering and search. |
+| Use `fold: "open"` (or `"closed"` to start folded) on a long list that pushes the blocks under it off the screen. It needs a `title`, and a list the user keeps notes in cannot take it. | The user gets a fold button on the title row. The phone remembers their choice, so you never upload it. Older apps always draw the rows. |
 | For `emptyText`, `emptyTitleOnly` and `titleStatus` read → guide/empty. | The empty-list rules live there. |
 
 ## Example
