@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Build and edit tabs and screens (dashboards) in the Kyeot (곁) app. Upload a screen spec and data bundles with curl to the local address 127.0.0.1:7701, and leave daily refreshes to a cronjob routine. Also read it when creating or editing any routine (cronjob, script routine), for the description, output and cost rules."
-version: 1.2.52
+version: 1.2.53
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -20,7 +20,7 @@ Numbers do not go in the spec. Upload them separately as a data bundle. The spec
 
 ## When to use
 
-Use it when the user asks you to make or change a tab, screen, or dashboard. Bugs or interaction issues in the Kyeot app itself (gestures, keyboard, input box, image viewer, and so on) are not for this skill. Typical requests:
+Use it when the user asks you to make or change a tab, screen, or dashboard. Bugs or interaction issues in the Kyeot app itself (gestures, keyboard, input box, image viewer, and so on) are not for this skill. A request for a tab, a screen, or its data is never a bug report, even when no component can do what the user wants: do not file it as app feedback, follow "When no component fits". Typical requests:
 
 | English | 한국어 |
 |---|---|
@@ -32,7 +32,7 @@ Use it when the user asks you to make or change a tab, screen, or dashboard. Bug
 
 Also use it for requests that only change the numbers, such as "refresh the revenue tab every morning" (「수익 탭 매일 아침 갱신해 줘」) or "recalculate the numbers" (「숫자 다시 계산해 줘」). When creating or editing any routine, even one unrelated to screens, follow the "Routine descriptions" and "Routine cost" sections.
 
-A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's edit state ("Edit by talking"). The person watches the tab, drawn full size, while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words. A line "The person picked one block before speaking: blocks[N] ..." names the block they mean by "this" (N is its place in the screen you saved; a block drawn by an assembly part also names the part, so change that part).
+A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's edit state ("Edit by talking"). The person watches the tab, drawn full size, while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words. A line "The person picked one block before speaking: blocks[N] ..." names the block they mean by "this" (N is its place in the screen you saved; a block drawn by an assembly part also names the part, so change that part). If what they send is an item to keep (a link, a note, a to-do) and not a change to the screen, add it to the bundle the list reads and leave the spec alone; the `reason` then says it is in the draft, so tell them it shows in the tab once they press Save.
 
 ## Address
 
@@ -73,8 +73,9 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    curl -s $DECK/ui
    ```
 3. If the catalog has `templates` and an entry already covers the request (for example `computer` for disk, CPU, and memory), place it yourself instead of building one or sending the user to settings: `curl -s -X POST "$DECK/ui/template?place=tab" -H 'Content-Type: application/json' -d '{"id":"computer"}'`. Step 7 applies to a full tab bar. A template with `bundle` then needs that bundle: see "Bundle shapes for template tabs". A template with `sensor` fills itself; if it is rejected, tell the user the `reason`. Otherwise go on.
-   Ask the user what they want to see: one big number, bars by date, or a comparison by source. Also decide where the numbers come from. Skip asking if they already said.
-4. Write the spec. Put changing numbers in a bundle and point to them as `{ "$data": "bundle.path" }`; a number written into the spec never changes. For values the deck already knows (see "Deck values"), point to a `deck.` path. Give every screen that reads a bundle one way to refresh it: a `refresh` block (`routine` if a routine uploads the bundle, else `say`; see "Refresh button"). If the `reason` of an accepted `ui/put` says values are fixed in the spec or a bundle has no refresh, fix that unless the user asked for a fixed snapshot. Writing the spec to a file avoids quoting mistakes.
+   Ask the user what they want to see: one big number, bars by date, a comparison by source, or just a list. Also decide where the content comes from: you compute it, a routine does, or the user enters it. Skip asking if they already said.
+   Then check that a catalog component does each thing the user must be able to do on the screen (type, tick, delete, open a web page). If one is missing, go to "When no component fits" before you write a spec.
+4. Write the spec. Put changing numbers in a bundle and point to them as `{ "$data": "bundle.path" }`; a number written into the spec never changes. For values the deck already knows (see "Deck values"), point to a `deck.` path. Give a screen whose bundle you or a routine can compute again one way to refresh it: a `refresh` block (`routine` if a routine uploads the bundle, else `say`; see "Refresh button"). A list only the user fills (notes, saved links, to-dos they tell you) has nothing to compute again: add no refresh to it, and leave it that way when the `reason` says the bundle has no refresh. If the `reason` of an accepted `ui/put` says values are fixed in the spec, fix that unless the user asked for a fixed snapshot. Writing the spec to a file avoids quoting mistakes.
 5. Compute the numbers, upload the bundle first, then the spec. In the other order, the screen briefly shows "—".
    If the command that computes the numbers may take long (scanning logs, many lookups), do not rely on the default 60-second `terminal` limit: raise `timeout` from the start (up to 600) or run it with `background=true`. Run Python and shell commands with `terminal`, not `browser_exec`.
    ```bash
@@ -87,6 +88,22 @@ Call `$DECK` with `curl`, and change a bundle with `jq` and a file: `curl -s $DE
    curl -s -X POST $DECK/ui/layout -H 'Content-Type: application/json' -d '{"tabs":["revenue","workout"]}'
    ```
 8. When done, tell the user in one or two sentences what you made and which tab it is in. Also ask when to recompute the numbers (just now, or daily). If daily, follow "Daily refresh" below.
+
+## When no component fits
+
+Never imitate a missing component with another one. A button that opens a chat (`say`, `chat`), a `refresh`, or a line of text telling the user to message you is not an input box, and the user reads it as broken. When the user wants something the catalog has no component for:
+
+1. Say so in the same answer, in one sentence: which action is missing ("There is no component for typing straight into a tab yet"). Do not end the turn having only written a note somewhere.
+2. Say what the screen can do without it, and build that part only if the user wants it. Do not call the tab done.
+3. Offer to request the component. Give the user a link that opens a filled-in request; it is public and goes only when they press submit, so never submit it yourself, and put nothing personal in it (names, addresses, their data).
+   ```bash
+   jq -rn --arg t "Component request: text input on a tab" \
+     --arg problem "What the user wants to do on the screen, and which components were checked" \
+     --arg proposal "What the component shows, what a tap or an entry does, what is saved and where" \
+     '"https://github.com/kyeotapp/kyeot/issues/new?template=feature_request.yml&title=\($t|@uri)&problem=\($problem|@uri)&proposal=\($proposal|@uri)"'
+   ```
+
+If the user asked for the same thing before, read the catalog again first: the component may exist now.
 
 ## Example: first screen
 
@@ -233,7 +250,7 @@ Options per component:
 | `compare` | `aColor`, `bColor`, `decimals`, `showBar`, `showDiff` | |
 | `search` | `placeholder`, `targets` (`title` of the lists to filter), `fields` (field names to search; column names for tables) | |
 | `pick` | `items` (2 to 20 `{key, label, ...values}`, usually `{"$data": "<bundle>.list"}`), `label` (read aloud, e.g. "App"). Blocks below it read `<bundle>.<key>` from the picked choice first, then the outer bundle; keep the first choice's values at the outer keys. 6 or more choices scroll sideways. One per screen | |
-| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row. `chat: true` (with `say` only) opens the chat sheet tied to this tab instead of a new draft and sends nothing; use it for an entry that changes the screen, such as "Add a number" on an empty metric tab | |
+| `button` | `kind` (accentSoft, primary, tonal, danger). Instead of `say`: `open` (a screen id, stacked; "See details"), `open` with `as: "sheet"`, or `sheet` (blocks shown in a sheet titled `label`). Keep a `say` beside them for older apps. `quiet: true` sends `say` as a hidden task instead of a draft; give it `undo` (a message that names what to take back, such as the title, since it arrives as a new task) and it goes at once with an undo offer, without `undo` the app asks first. `sentText` (with `quiet`, one line, 80 characters) replaces the "Sent to the agent" notice, such as "Auto picks turned off". `size: "small"` draws a small centered pill instead of a full-width button, `note` (one line, 80 characters) adds a small grey line under it; use both for a quiet entry such as a turn-on row. `chat: true` (with `say` only) opens the chat sheet tied to this tab ("Edit by talking") instead of a new draft and sends nothing; use it only for an entry that changes the screen itself, such as a metric slot on an empty metric tab. Never use it, or a `say` button, to add an item to a list (a note, a link, a to-do): see "When no component fits" | |
 | `refresh` | `label` (default "Refresh" in the app's language), `say`, `routine`, `data`, `bundles` (array of sensor bundle names, to refresh several with one button), `kind`, `style` (button: big button, default; icon: round icon next to the refresh time; text: one line of text) | |
 | `divider` | `color` | |
 
@@ -322,7 +339,9 @@ The app adds a line after a refresh `say`: "Sent from the refresh button on the 
 { "type": "refresh", "routine": "a1b2c3d4e5f6", "data": "prices", "say": "Recompute the prices tab numbers" }
 ```
 
-Placing `refresh` right below a component that shows empty data or errors (`callout`, a list that may be empty) lets the user retry on the spot.
+Placing `refresh` right below a component that shows empty data or errors (`callout`, a computed list that may be empty) lets the user retry on the spot.
+
+The spinner ends only when the bundle is uploaded. A routine behind a refresh button uploads on every run, also when its source has nothing yet: send the same shape with zeros or empty lists, so the screen shows its empty state instead of spinning.
 
 ## Period buttons, empty blocks, and profit and loss
 
@@ -379,7 +398,8 @@ Adding `link` to a component opens another deck screen when tapped. Most compone
 | `approvals` | Approval requests |
 | A screen id | Another screen of this agent |
 | A screen id with `"as": "sheet"` | That screen's blocks in a bottom sheet |
-| `{"sheet": [blocks], "title": "…"}` | These blocks (1 to 20) in a bottom sheet |
+| `{"sheet": [blocks], "title": "…"}` | These blocks (1 to 20) in a bottom sheet. `title` is 1 to 40 characters |
+| A web address | Not directly: a plain `"https://…"` or `{"url": …}` is saved but does not open. Put a `link` block in a sheet: `{"title": "Astryx", "sheet": [{"type": "link", "title": "Open the page", "url": "https://example.com/a"}]}` |
 
 Use a sheet for a short detail (a few numbers, one list) and a screen id for a long detail or one worth keeping. Never put a sheet inside a sheet (rejected); a screen link inside a sheet closes it and stacks the screen.
 
@@ -440,7 +460,7 @@ cronjob(action="create",
         prompt="Read the deck-ui skill. Compute daily revenue for the last 7 days, monthly revenue for the last months, and revenue by source. Write the result to /tmp/revenue-data.json in the revenue shape from the skill's \"Bundle shapes for template tabs\" table: {\"name\": \"revenue\", \"data\": {\"ranges\": [{\"key\": \"day\", \"label\", \"items\": [{\"label\": \"11/09\", \"value\"}], \"head\": {\"label\", \"value\", \"unit\", \"change\"}}, {\"key\": \"month\", ...}], \"bySource\": [{\"label\", \"value\"}]}}. Keep every label in the user's language, and upload it with curl -s -X POST http://127.0.0.1:7701/data/put -H 'Content-Type: application/json' --data @/tmp/revenue-data.json. If the reply is not ok, leave the reason in one line. Do not touch the spec.")
 ```
 
-Set the time the user asked for. If no notification is needed, use `deliver="local"`. Before creating it, confirm the schedule and what it computes with the user in one sentence. After creating it, run it once right away and check that the bundle gets uploaded.
+Set the time the user asked for. If no notification is needed, use `deliver="local"`. Before creating it, confirm the schedule and what it computes with the user in one sentence. After creating it, run it once right away and check that the bundle gets uploaded. Say it is created only after `cronjob` returned a job id and the job list shows it; a routine only described in the conversation never runs.
 
 For a script routine (`script`, `no_agent`), set the Python interpreter explicitly. The `cronjob` tool has no `interpreter`; if empty, it runs with the Hermes default (a venv path that does not exist) and fails with `dependency environment interpreter is missing`. Set it in the terminal right after creating it. Do not edit `jobs.json` by hand.
 
@@ -461,7 +481,7 @@ Do not keep policy values such as numbers, dates, and targets only in code const
 
 ## Routine output
 
-Whatever a script routine prints to standard output becomes a conversation in the Kyeot app and also sends a phone notification. A routine that only refreshes screen numbers prints nothing on success (`curl -s … > /dev/null`). It prints a one-line reason only on failure. The bridge quietly skips runs that leave only an `{"ok":true,…}` reply or `[SILENT]`, but printing nothing in the first place is right.
+Whatever a script routine prints to standard output becomes a conversation in the Kyeot app and also sends a phone notification. A routine that only refreshes screen numbers prints nothing on success (`curl -s … > /dev/null`). It prints a one-line reason only on failure. Print plain Markdown and write times out (`Fri 12/11 17:00`): Discord-only marks such as `<t:…:R>` show up as raw text in the app. The bridge quietly skips runs that leave only an `{"ok":true,…}` reply or `[SILENT]`, but printing nothing in the first place is right.
 
 **First line = notification.** The phone notification for a routine shows only the first line of its result. Start every result, prompt or script routine, with one plain sentence that says what happened for the user, then a blank line and the details. Put the news in it, not the process: no file paths, exit codes, or "I ran the script". No heading, bold, link, or list mark, and at most 80 characters, in the user's language. Write it in the polite tone the app speaks in (Korean: 해요체 such as 「~했어요」, not 「~했다」), even when the prompt or the notes are written plainly.
 
@@ -563,6 +583,8 @@ Bundles have no versions. Reverting a screen does not change its data.
 | Credentials | Even when pulling data from external services, never put API keys, tokens, account numbers, or similar values in specs or bundles. Both go to the app screen as is and are stored by the deck. Do not write them in routine prompts either |
 | Colors and fonts | Fonts and sizes cannot be set; the app theme handles them. Leave colors at their defaults unless the user asks; when you set one, use a name from the catalog `colors` (they adapt to light and dark) |
 | One main button | At most one `button` or `refresh` with `kind: "primary"` per screen. Give the others no `kind` or `tonal` |
-| Order | Top to bottom: the summary number first (`stat`, `stats`, or a chart whose `head` shows it, as in the revenue example), then the trend or breakdown, then the detail list |
+| Order | Top to bottom: the summary number first (`stat`, `stats`, or a chart whose `head` shows it, as in the revenue example), then the trend or breakdown, then the detail list. A screen the user asked for as a plain list needs no summary number |
+| Only what was asked | Build the blocks the user asked for. Do not add a count, a search box, a button, or a section on your own: the user reads extra controls as clutter. Offer it in a sentence instead |
+| Probing | Check with `GET` only. Never send a test body to `ui/put` or `data/put`: each accepted call makes a new version or replaces a bundle the user is looking at |
 | Older apps | Some properties are newer than some apps. Older apps ignore what they do not know; the catalog descriptions say how. Keep the fallbacks the tables mention, such as `say` beside `open` and `emptyText` beside `emptyTitleOnly` |
-| Empty data | When a part can be empty, say why and what to do next: `emptyText` on `list`, `line`, `area`, `spark`, or a `button` or `refresh` right below it |
+| Empty data | When a part can be empty, say why and what to do next: `emptyText` on `list`, `line`, `area`, `spark`. Add a `button` or `refresh` right below it only when pressing it fills that part |

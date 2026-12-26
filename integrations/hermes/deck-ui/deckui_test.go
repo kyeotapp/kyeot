@@ -65,6 +65,7 @@ var bodyHashes = map[string]string{
 	"1.2.50": "81d6e28324d0e0fea0468f6cf1ed8925f22d1a05334f80c358d9c71732d4fddf",
 	"1.2.51": "28705fd46223914c0c8f2831b63122689f1874cd3e9864d96a3b47c2ab701551",
 	"1.2.52": "94e175d584aca3660344907109b767c65a0b05b192d251c46f115aa1a5209e2d",
+	"1.2.53": "7592adfc93854b2a9f5aa9b4e02352f4092ca36ac42db735999a5642095c10cf",
 }
 
 func TestVersionMovesWithContent(t *testing.T) {
@@ -81,6 +82,47 @@ func TestVersionMovesWithContent(t *testing.T) {
 	for old := range bodyHashes {
 		if Compare(old, v) > 0 {
 			t.Fatalf("SKILL.md version %s is lower than the already used version %s", v, old)
+		}
+	}
+}
+
+func TestEditedIsSameVersionOtherContent(t *testing.T) {
+	home := t.TempDir()
+	if Edited(home, "") {
+		t.Fatal("nothing installed is not an edited copy")
+	}
+	if _, err := InstallKey(home, "k1"); err != nil {
+		t.Fatal(err)
+	}
+	if Edited(home, "k1") {
+		t.Fatal("a fresh install is not an edited copy")
+	}
+	put := func(b []byte) {
+		if err := os.WriteFile(Path(home), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(append(append([]byte{}, For("k1")...), "\nadded rule\n"...))
+	if !Edited(home, "k1") {
+		t.Fatal("a copy changed under the same version is an edited copy")
+	}
+	put(bytes.Replace(Skill, []byte("version: "+Version(Skill)), []byte("version: 99.0.0"), 1))
+	if Edited(home, "k1") {
+		t.Fatal("another version is not an edited copy of this one")
+	}
+}
+
+// What went wrong when a tab needed an input box: the skill told the agent to add refresh and showed a chat button for adding.
+func TestSkillSaysWhatToDoWithoutAComponent(t *testing.T) {
+	s := string(Skill)
+	for _, want := range []string{"## When no component fits", "Never imitate a missing component", "add no refresh to it", "Never use it, or a `say` button, to add an item to a list", "issues/new?template=feature_request.yml", "| A web address |"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("SKILL.md lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"Give every screen that reads a bundle one way to refresh it", `such as "Add a number"`} {
+		if strings.Contains(s, gone) {
+			t.Errorf("SKILL.md still says %q", gone)
 		}
 	}
 }
