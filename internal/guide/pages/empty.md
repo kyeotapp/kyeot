@@ -18,7 +18,7 @@ Not for: chart cells whose numbers are not in yet (`pending`) → guide/charts; 
    ```call ui.put
    <the whole screen spec, with these blocks among its blocks>
    ```
-   Check: the ack is ok. Read its `reason`.
+   Check: the ack is ok. Read its `reason`. In a conversation the screen is kept as a preview: check it before you tell the user → guide/check-screen.
 
 ## Reference
 | Property | On | Effect |
@@ -48,6 +48,7 @@ A turn-on entry is one quiet title row: a `list` with `emptyTitleOnly`, a `title
 | Add a `button` or `refresh` right below an empty part only when pressing it fills that part | A control that does not fill it is clutter, and the user reads it as broken |
 | Keep an `emptyText` beside `emptyTitleOnly` and `titleStatus` | Older apps do not know them and draw the empty text |
 | Use `hideWhenEmpty` for blocks that show only when there is a problem | An empty alert list would say nothing |
+| Keep at least one block that stays when everything is empty; do not give every block `hideWhenEmpty` | A screen with every block hidden is blank, and a blank tab reads as broken |
 | On a first day with no value, send `null`, not 0, so `emptyText` shows | 0 would be drawn as a real number |
 
 ## Next

@@ -49,7 +49,7 @@ func (p Problem) String() string { return fmt.Sprintf("%s:%d: %s", p.Path, p.Lin
 const (
 	MaxPage     = 6000
 	MaxStart    = 4500
-	MaxPreamble = 1000
+	MaxPreamble = 1100
 	MaxNote     = 2500
 )
 

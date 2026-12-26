@@ -35,6 +35,7 @@ A conversation from the edit state starts with a note such as "This conversation
 | Rule | Why |
 |---|---|
 | Start from the saved spec in `ui.list`, not from memory | The user may have changed the screen since you last wrote it, and the same id replaces all of it |
+| A tab made from a template is changed the same way when the user asks; filling it is not a change → guide/templates | The deck does not save a template again over a tab that is already there |
 | Keep the same `id` | A different id makes a second screen instead of changing this one |
 | Leave `template` out when you rewrite a screen; never invent one | The app sets it to the template the tab came from, and the server keeps the saved one |
 | Change only what was asked; offer other ideas in a sentence | The user reads extra controls as clutter |

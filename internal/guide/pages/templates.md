@@ -37,8 +37,8 @@ To place a template, do steps 1 to 4. When the tab is already there and the user
    ```call ui.template id=computer place=tab
    ```
    `place` is `tab` (the default for a new screen), `off`, or `hidden`. When the tab bar is full the screen goes outside it and `reason` says so; to swap a tab out with `replace=<tab id>`, read → guide/place.
-   Check: the reply is `ok`. Its `id` is the screen id: a copy such as `computer-2` when that id already held another screen. A template already added is not saved again, only moved by `place` → guide/place. If it is rejected, tell the user the `reason`.
-3. **Read the template's card**, such as → guide/template/todos. A template filled by the deck or by sensors is finished here: skip step 4.
+   Check: the reply is `ok`. Its `id` is the screen id: a copy such as `computer-2` when that id already held another screen. A template already added is not saved again, only moved by `place` → guide/place. If it is rejected, tell the user the `reason`. In a conversation a newly placed template is kept as a preview (`reason` starts "kept as a preview") and `replace` is not done: check it → guide/check-screen before you tell the user, and do not say the tab was added.
+3. **Read the template's card**, such as → guide/template/todos. A template filled by the deck or by sensors needs no bundle: skip step 4.
    Check: you have the bundle name and every key of its shape.
 4. **Upload the bundle** with exactly the names and shapes on the card. The request text from the app carries the same shape.
    ```call data.put name=todos
@@ -53,7 +53,8 @@ To place a template, do steps 1 to 4. When the tab is already there and the user
 | Rule | Why |
 |---|---|
 | When a template covers the request, place it yourself. Do not build a copy, and do not send the user to settings | The call adds it the way the app's template list does, so the user has nothing to do in settings |
-| When you fill a template tab, do not touch its spec | The tab already exists; only its bundle is missing |
+| When you fill a template tab, do not touch its spec. Change the spec only when the user asks to change how the tab looks → guide/edit-screen | Filling needs only the bundle. A template tab the user wants changed is a screen like any other, and a new template version keeps their changes |
+| No template lets the user tick or type on the screen. When they must, build the screen instead → guide/new-screen | `habits` and `todos` only show rows you upload |
 | Do not build the My computer tab yourself. Place `computer` | Kyeot measures that computer itself |
 | Do not `data.put` under `netwatch`, `disk`, or `system`, and do not create monitoring scripts or routines for them | Kyeot's sensors upload those bundles |
 | Use the bundle name and key names from the card exactly | A slot whose key name differs stays empty |

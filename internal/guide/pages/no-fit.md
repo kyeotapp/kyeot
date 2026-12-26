@@ -39,4 +39,5 @@ A request for a tab, a screen, or its data is not a bug report, even when no com
 |---|---|
 | The user wants the part that can be built | → guide/new-screen |
 | The part changes a screen that exists | → guide/edit-screen |
-| The user wants to add items to a list (a note, a link, a to-do) | → guide/notes |
+| The user wants to type rows into a list on the tab (notes, links, to-dos without ticks): a `list` with `notes: true` does it | → guide/notes |
+| Typed rows that also need ticks or dates: say it is missing (step 2). Until then the user tells you the item and you add it to the bundle, also on the `todos` template | → guide/edit-screen |

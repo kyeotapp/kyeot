@@ -83,3 +83,18 @@ func TestGuideRefusesOtherNames(t *testing.T) {
 		t.Errorf("POST /guide/start: %d, want 405", res.StatusCode)
 	}
 }
+
+// A proxy in front of the server must not keep a page: an agent would work by old rules.
+func TestGuideIsNeverCached(t *testing.T) {
+	h := decktest.New(t)
+	for _, path := range []string{"/guide", "/guide/notes", "/guide/component/stat", "/guide/template/revenue"} {
+		res, err := http.Get(h.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if got := res.Header.Get("Cache-Control"); res.StatusCode != http.StatusOK || got != "no-store" {
+			t.Errorf("%s: %d, Cache-Control %q, want no-store", path, res.StatusCode, got)
+		}
+	}
+}

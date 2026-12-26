@@ -5,7 +5,7 @@ Not for: a shape used on one tab only → guide/new-screen; deleting a part → 
 
 ## Reference
 
-A composite part is a named template that bundles several basic components. The deck expands it before it sends a screen to the app, so the app receives only basic components. The exact rules are in the catalog: its `parts` section and → guide/component/use.
+A composite part is a named template that bundles several basic components. The deck expands it before it sends a screen to the app, so the app receives only basic components. The limits are on this page; the block that calls a part is on → guide/component/use.
 
 | Field | What goes in |
 |---|---|
@@ -45,7 +45,7 @@ Limits: up to 20 parts per agent. A screen with its parts expanded still has at 
    ```call ui.put
    <the screen spec that holds the use block>
    ```
-   Check: the reply is ok.
+   Check: the reply is ok. In a conversation the screen is kept as a preview: check it before you tell the user → guide/check-screen.
 
 ## Rules
 

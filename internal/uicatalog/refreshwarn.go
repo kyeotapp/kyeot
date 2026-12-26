@@ -97,22 +97,29 @@ func keptByHand(blocks []map[string]json.RawMessage) map[string]bool {
 
 // refreshOnKept reports a refresh whose only work would be a list the user keeps by hand: pressing it asks the agent to build
 // the list again and upload it over what the user wrote. A refresh that names bundles (data, bundles) is judged by those;
-// one that names none (say or routine only) by every bundle the screen reads. One bundle that is computed is enough to stay quiet.
+// one with say and no bundle named by every bundle the screen reads. One bundle that is computed is enough to stay quiet.
+// A refresh with only a routine gets no note: a scheduled routine is a source somebody set up on purpose, what it uploads
+// is not known here, and "kept by hand" is a guess.
+// Only top-level blocks are looked at: a refresh inside another block (a button's sheet) gets no note.
 func refreshOnKept(blocks []map[string]json.RawMessage, read map[string]bool) []string {
 	kept := keptByHand(blocks)
 	var out []string
 	for i, b := range blocks {
-		var typ, data string
+		var typ, data, say string
 		var bundles []string
 		json.Unmarshal(b["type"], &typ)
 		if typ != "refresh" {
 			continue
 		}
 		json.Unmarshal(b["data"], &data)
+		json.Unmarshal(b["say"], &say)
 		json.Unmarshal(b["bundles"], &bundles)
 		named := bundles
 		if data != "" {
 			named = append(named, data)
+		}
+		if len(named) == 0 && strings.TrimSpace(say) == "" {
+			continue // routine only
 		}
 		if len(named) == 0 {
 			for name := range read {

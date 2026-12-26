@@ -673,10 +673,6 @@ type startOpts struct {
 	idem               *store.IdemClaim  // the request's key, settled with the task
 }
 
-// viaGuideLine ends the first words an agent gets from a screen entry (refresh button, quiet button, tick). Those words
-// are the entry's own text, so nothing else in them says they came from the app; the line names the page that handles them.
-const viaGuideLine = "(guide: from-the-app)"
-
 // StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
 // a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
 func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, drafts bool, idem *store.IdemClaim) (protocol.Task, error) {
@@ -737,11 +733,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	if roomID != "" {
 		context = h.roomContext(ownerID, roomID)
 	}
-	agentText := cmp.Or(o.agentText, text)
+	var via string
 	if o.via != nil {
-		agentText += "\n" + viaGuideLine // only the agent's copy: the stored text and the event stay as sent
+		via = o.via.Kind // the words go as sent; where they came from is a field an agent may ignore
 	}
-	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: agentText, Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet}, by))
+	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: cmp.Or(o.agentText, text), Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet, Via: via}, by))
 	return t.Task, nil
 }
 

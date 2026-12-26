@@ -122,8 +122,7 @@ func runConnect(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	fmt.Printf(tr("곁 서버에 붙는다: %s (끄려면 Ctrl+C)\n"), redact(c.URL))
-	installSkill(cfg)
-	if err := hermesbridge.New(cfg).Run(ctx); err != nil && ctx.Err() == nil {
+	if err := hermesbridge.New(skillWithAddress(cfg)).Run(ctx); err != nil && ctx.Err() == nil {
 		return err
 	}
 	return nil

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,10 +55,11 @@ func Body(skill []byte) []byte {
 const (
 	Skipped   = "skipped"    // no Hermes folder
 	Installed = "installed"  // not present, installed
-	Updated   = "updated"    // content differed and was replaced; the old copy is kept as .bak-<time> unless it was ours
+	Updated   = "updated"    // content differed and was replaced; the old copy is kept as .bak-<time> unless it was a release of ours
 	Current   = "current"    // same content
 	Kept      = "kept"       // the file is a link to a copy someone maintains, left alone
 	LinkedDir = "linked-dir" // the skills folder or the deck-ui folder is a link, nothing written
+	Irregular = "irregular"  // something that is not a regular file sits at the skill's path, nothing written
 )
 
 // Path is the skill file location under hermesHome.
@@ -74,23 +76,36 @@ var installedAddr = regexp.MustCompile(`(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\
 
 var listenAddr = regexp.MustCompile(`^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\]):[1-9]\d{0,4}$`)
 
-// For is the skill for a profile that takes a key, at the default address; an empty key returns Skill unchanged.
-func For(key string) []byte { return At("", key) }
+// realPort reports a port a listener can hold; the pattern alone lets 65536 to 99999 through.
+func realPort(addr string) bool {
+	n, err := strconv.Atoi(addr[strings.LastIndexByte(addr, ':')+1:])
+	return err == nil && n >= 1 && n <= 65535
+}
 
-// At is the skill for a bridge that listens on addr (host:port) under a profile key. An empty addr, or one that is not
-// a loopback host with a fixed port, means the default address; an empty key means the default profile.
+// For is the skill for a profile that takes a key, at the default address; an empty key returns Skill unchanged.
+func For(key string) []byte {
+	skill, _ := At("", key)
+	return skill
+}
+
+// At is the skill for a bridge that listens on addr (host:port) under a profile key. An empty addr means the default
+// address and an empty key the default profile. An addr that is not a loopback IP with a fixed port is an error: a skill
+// must never be written for an address its bridge did not open.
 // Every place the skill names the address changes together: the DECK= line and the start page's commands.
-func At(addr, key string) []byte {
-	if !listenAddr.MatchString(addr) {
+func At(addr, key string) ([]byte, error) {
+	switch {
+	case addr == "":
 		addr = defaultAddr
+	case !listenAddr.MatchString(addr) || !realPort(addr):
+		return nil, fmt.Errorf("deck-ui skill: %q is not a loopback host:port", addr)
 	}
 	if key != "" {
 		addr += "/h/" + key
 	}
 	if addr == defaultAddr {
-		return Skill
+		return Skill, nil
 	}
-	return bytes.ReplaceAll(Skill, []byte(defaultAddr), []byte(addr))
+	return bytes.ReplaceAll(Skill, []byte(defaultAddr), []byte(addr)), nil
 }
 
 // unkeyed is the body with the bridge address put back to the default; used to recognize our copy that differs only
@@ -107,15 +122,20 @@ func Install(hermesHome string) (string, error) {
 // InstallKey is like Install but installs the skill with the profile key.
 // The installed copy is judged by content, never by its version line: the agent that reads the file can also write to it,
 // and one line raising the version would otherwise keep an edited copy forever. A copy that differs is kept as
-// .bak-<time> and replaced. The one way to keep a hand-made copy is a link: a linked file or folder is never written.
-// Other files in the folder are not touched.
+// .bak-<time> and replaced; an untouched release of ours (BodyHashes) is replaced without one. The one way to keep a
+// hand-made copy is a link: a linked file or folder is never written.
+// Other files in the folder are not touched, except the skill's own .bak-* copies, whoever made them: of those the
+// oldest and the newest two stay (backupsKept).
 func InstallKey(hermesHome, key string) (string, error) {
 	return InstallAt(hermesHome, "", key)
 }
 
 // InstallAt is InstallKey for a bridge whose local address is addr (BRIDGE_UI_ADDR) instead of the default.
 func InstallAt(hermesHome, addr, key string) (string, error) {
-	skill := At(addr, key)
+	skill, err := At(addr, key)
+	if err != nil {
+		return "", err
+	}
 	if hermesHome == "" {
 		return Skipped, nil
 	}
@@ -128,6 +148,8 @@ func InstallAt(hermesHome, addr, key string) (string, error) {
 	}
 	if fi, err := os.Lstat(dest); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
 		return Kept, nil // dev copy linked to the source
+	} else if err == nil && !fi.Mode().IsRegular() {
+		return Irregular, nil // a folder, a pipe, a device: reading it could hang, and it is nobody's skill file
 	}
 	old, err := os.ReadFile(dest)
 	switch {
@@ -140,8 +162,10 @@ func InstallAt(hermesHome, addr, key string) (string, error) {
 		return "", err
 	case bytes.Equal(old, skill):
 		return Current, nil
-	case bytes.Equal(unkeyed(old), Skill):
-		return Updated, write(dest, skill) // ours with another address or key: nothing of anyone's to keep
+	case bytes.Equal(unkeyed(old), Skill), released(old):
+		// Ours with another address or key, or an untouched release of ours (an older or a newer binary ran here):
+		// nothing of anyone's to keep, so two binaries taking turns leave no backups.
+		return Updated, write(dest, skill)
 	}
 	if err := backup(dest, old); err != nil {
 		return "", err
@@ -162,30 +186,72 @@ func behindLink(hermesHome string) bool {
 	return false
 }
 
-// backupsKept is how many .bak-* copies of the skill file stay.
-const backupsKept = 3
-
+// now is the clock; tests move it.
 var now = time.Now
 
-// backup keeps old beside dest as .bak-<time>, readable by the user only: an edited copy may quote anything.
-// The same content as the newest backup is not written again, and only the newest backupsKept stay.
-func backup(dest string, old []byte) error {
-	names, _ := filepath.Glob(dest + ".bak-*") // sorted by name, which is by time
-	if n := len(names); n > 0 {
-		if last, err := os.ReadFile(names[n-1]); err == nil && bytes.Equal(last, old) {
-			return nil
+// backupsKept is how many .bak-* copies of the skill file stay: the oldest, which is the first copy that differed
+// (most likely what a person wrote), and the newest two.
+const backupsKept = 3
+
+// backupFiles lists the .bak-* files beside dest, oldest first. The folder is read, not globbed: a path may hold * ? [.
+func backupFiles(dest string) []string {
+	entries, _ := os.ReadDir(filepath.Dir(dest))
+	var names []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), filepath.Base(dest)+".bak-") {
+			names = append(names, filepath.Join(filepath.Dir(dest), e.Name()))
 		}
 	}
+	slices.Sort(names) // by name, which is by time
+	return names
+}
+
+// backupName is a name for a new backup of dest that nothing has yet and that sorts after names, the backups there are.
+func backupName(dest string, names []string) string {
 	name := dest + ".bak-" + now().Format("20060102-150405")
 	if len(names) > 0 && name <= names[len(names)-1] {
 		name = names[len(names)-1] + "x" // a second backup in the same second still sorts last
 	}
-	if err := os.WriteFile(name, old, 0o600); err != nil {
+	for {
+		if _, err := os.Lstat(name); err != nil {
+			return name
+		}
+		name += "x" // something already has the name, maybe a link: never write to it
+	}
+}
+
+// backup keeps the copy about to be replaced as dest.bak-<time>, readable by the owner only (it may hold a profile key).
+// Content that any backup already holds is not written again: copies that take turns (two edits, two binaries) must
+// not push the first backup's neighbours out. The file is created new and never through a link.
+func backup(dest string, old []byte) error {
+	names := backupFiles(dest)
+	for _, name := range names {
+		fi, err := os.Lstat(name)
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() != int64(len(old)) {
+			continue // a link or a pipe under a backup's name is never opened
+		}
+		if kept, err := os.ReadFile(name); err == nil && bytes.Equal(kept, old) {
+			return nil
+		}
+	}
+	name := backupName(dest, names)
+	// O_EXCL makes a new file or fails; it does not open what a link at that name points to.
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("백업 %s: %w", name, err)
+	}
+	if _, err := f.Write(old); err != nil {
+		f.Close()
+		return fmt.Errorf("백업 %s: %w", name, err)
+	}
+	if err := f.Close(); err != nil {
 		return fmt.Errorf("백업 %s: %w", name, err)
 	}
 	names = append(names, name)
-	for _, extra := range names[:max(0, len(names)-backupsKept)] {
-		os.Remove(extra)
+	if len(names) > backupsKept {
+		for _, extra := range names[1 : len(names)-(backupsKept-1)] { // the middle goes: never the oldest
+			os.Remove(extra)
+		}
 	}
 	return nil
 }
@@ -195,6 +261,30 @@ const (
 	Removed  = "removed"   // unchanged from our install, removed
 	MovedOld = "moved-old" // content that is not ours (an older release's, or edited), moved to .bak-<time>
 )
+
+// RemoveOurs deletes the skill only when it is our content (at any address or key) and leaves anything else as it is.
+// It is for a bridge that could not open its address: our copy would send the agent to a port somebody else may hold.
+func RemoveOurs(hermesHome string) (string, error) {
+	if hermesHome == "" || behindLink(hermesHome) {
+		return Skipped, nil
+	}
+	dest := Path(hermesHome)
+	if fi, err := os.Lstat(dest); err != nil || !fi.Mode().IsRegular() {
+		return Skipped, nil
+	}
+	old, err := os.ReadFile(dest)
+	if err != nil {
+		return "", err
+	}
+	if !bytes.Equal(unkeyed(old), Skill) {
+		return Kept, nil
+	}
+	if err := os.Remove(dest); err != nil {
+		return "", err
+	}
+	os.Remove(filepath.Dir(dest)) // only removed when empty
+	return Removed, nil
+}
 
 // Remove takes the skill away, judged by content like InstallKey. Our content (including key-only differences) is deleted.
 // Any other regular file is moved to .bak-<time>, whatever its version line says: its text is kept, and no skill is left
@@ -228,10 +318,7 @@ func Remove(hermesHome string) (string, error) {
 		os.Remove(filepath.Dir(dest)) // only removed when empty
 		return Removed, nil
 	}
-	bak := dest + ".bak-" + now().Format("20060102-150405")
-	if _, err := os.Lstat(bak); err == nil {
-		bak += "x" // a backup made in the same second stays
-	}
+	bak := backupName(dest, backupFiles(dest)) // a rename replaces what has the name: every backup made in the same second stays
 	if err := os.Rename(dest, bak); err != nil {
 		return "", err
 	}
@@ -249,7 +336,7 @@ func write(dest string, skill []byte) error {
 		tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(0o600); err != nil { // a profile's copy holds its key
 		tmp.Close()
 		return err
 	}

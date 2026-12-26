@@ -74,13 +74,16 @@ func (b bridge) Call(c guide.Call) ([]string, error) {
 	}
 	target := b.base + path
 	if f.Method == "GET" {
-		cmd := "curl -s " + target
-		for _, k := range f.Query {
+		cmd, args := "curl -s ", ""
+		for _, k := range f.Query { // every query value rides along, not only the last
 			if v := c.Arg(k); v != "" {
-				cmd = "curl -s -G " + target + ` --data-urlencode "` + k + "=" + shellUnsafe.Replace(v) + `"`
+				args += ` --data-urlencode "` + k + "=" + shellUnsafe.Replace(v) + `"`
 			}
 		}
-		return []string{"```bash", cmd, "```"}, nil
+		if args != "" {
+			cmd += "-G "
+		}
+		return []string{"```bash", cmd + target + args, "```"}, nil
 	}
 	var query []string
 	for _, k := range f.Query {

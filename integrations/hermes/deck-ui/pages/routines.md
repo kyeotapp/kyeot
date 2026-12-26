@@ -19,7 +19,7 @@ Not for: the deck-side rules of a daily refresh (when to upload, when not) → g
            name="revenue-tab-refresh",
            schedule="0 8 * * *",
            deliver="local",
-           prompt="Refresh the revenue tab numbers every morning. Read the deck-ui skill first. Compute daily revenue for the last 7 days, monthly revenue for the last months, and revenue by source. Write the result to /tmp/revenue-data.json as {\"name\": \"revenue\", \"data\": {\"ranges\": [{\"key\": \"day\", \"label\", \"items\": [{\"label\": \"11/09\", \"value\"}], \"head\": {\"label\", \"value\", \"unit\", \"change\"}}, {\"key\": \"month\", ...}], \"bySource\": [{\"label\", \"value\"}]}}. Keep every label in the user's language, and upload it with curl -s -X POST {DECK}/data/put -H 'Content-Type: application/json' --data @/tmp/revenue-data.json. If the reply is not ok, leave the reason in one line. Do not touch the spec. If the upload worked, answer only [SILENT]. Start the final answer with one plain sentence that says what happened (no paths, exit codes, or formatting), then a blank line, then the details. Write the answer in the app's polite tone (Korean: 해요체). If there is nothing to tell, answer only [SILENT].")
+           prompt="Refresh the revenue tab numbers every morning. Compute daily revenue for the last 7 days, monthly revenue for the last months, and revenue by source. Write the result to /tmp/revenue-data.json as {\"name\": \"revenue\", \"data\": {\"ranges\": [{\"key\": \"day\", \"label\", \"items\": [{\"label\": \"11/09\", \"value\"}], \"head\": {\"label\", \"value\", \"unit\", \"change\"}}, {\"key\": \"month\", ...}], \"bySource\": [{\"label\", \"value\"}]}}. Keep every label in the user's language, and upload it with curl -s -X POST {DECK}/data/put -H 'Content-Type: application/json' --data @/tmp/revenue-data.json. If the reply is not ok, leave the reason in one line. Do not touch the spec. If the upload worked, answer only [SILENT]. Start the final answer with one plain sentence that says what happened (no paths, exit codes, or formatting), then a blank line, then the details. Write the answer in the app's polite tone (Korean: 해요체). If there is nothing to tell, answer only [SILENT].")
    ```
    Check: `cronjob` returned a job id and the job list shows the job.
 4. **Run it once right away** in the terminal, then read the bundles.
@@ -65,4 +65,4 @@ The bridge quietly skips a run that leaves only `[SILENT]` or an `{"ok":true,…
 |---|---|
 | The routine runs a script, should skip runs when nothing changed, or calls a model from a script | → guide/routine-script |
 | When a run uploads and when it leaves the bundle alone | → guide/schedule |
-| The screen should have a button that runs this routine now | → guide/refresh |
+| The screen should have a button that runs this routine now. Its `routine` field takes this job's id as `jobs.json` lists it | → guide/refresh |

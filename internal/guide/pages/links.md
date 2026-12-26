@@ -20,7 +20,7 @@ Not for: a button that sends a message → guide/actions; where a screen sits (t
    ```call ui.put
    <the whole summary screen spec, with the link on its block>
    ```
-   Check: the ack is ok. Read its `reason`. The screen id in `to` exists.
+   Check: the ack is ok. Read its `reason`. The screen id in `to` exists. In a conversation the screen is kept as a preview: check it before you tell the user → guide/check-screen.
 
 ## Reference
 | `link` | Opens |
@@ -57,6 +57,7 @@ The built-in screens (`costs`, `routines`, `rooms`, `approvals`) open from links
 | Rule | Why |
 |---|---|
 | Never put a sheet inside a sheet | It is rejected |
+| When a list has too many rows for one screen, show the few that matter and link to a screen with the rest | All rows are drawn one under another, and the user scrolls past everything else |
 | Do not build and upload the built-in screens (`costs`, `routines`, `rooms`, `approvals`) yourself | The app already has them and links open them |
 | Open a web address only through a `link` block inside a sheet | A bare address in `link` is rejected in a spec and does not open from a bundle |
 | Make a detail screen reached from a summary screen with `place=hidden` → guide/place | It is opened only by its link and takes no tab slot |

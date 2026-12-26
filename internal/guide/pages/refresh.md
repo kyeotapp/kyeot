@@ -1,6 +1,6 @@
 # Refresh button
 
-Use this page when: a screen needs a button that reloads its numbers without leaving the screen.
+Use this page when: a screen needs a button that reloads its numbers without leaving the screen, or the user says a refresh button did nothing.
 Not for: any other button → guide/actions; a refresh message that just arrived → guide/from-the-app; an update at a set time every day → guide/schedule.
 
 ## Steps
@@ -14,7 +14,7 @@ Not for: any other button → guide/actions; a refresh message that just arrived
    | You | `say` with a refresh request sentence, `data` with the bundle name. Each tap creates a conversation |
 
    Both `routine` and `say` may be set: the app uses `routine` if it can run the routine directly, otherwise `say`.
-   Check: the block has `routine` or `say`. With neither it is rejected.
+   Check: the block has `routine` or `say`. A block with none of `say`, `routine`, `data`, `bundles` is rejected; one with only `data` is accepted but is the sensor form (see Rules).
 3. **Add the block and upload the screen.**
    ```json block
    { "type": "refresh", "label": "Recalculate now", "say": "Recalculate the revenue tab numbers now", "data": "revenue" }
@@ -22,12 +22,17 @@ Not for: any other button → guide/actions; a refresh message that just arrived
    ```call ui.put
    <the whole screen spec, with the refresh block among its blocks>
    ```
-   Check: the ack is ok. Read its `reason`.
+   Check: the ack is ok. Read its `reason`. In a conversation the screen is kept as a preview: check it before you tell the user → guide/check-screen.
 4. **When a tap's message arrives, upload the bundle.** The steps are on → guide/from-the-app.
    ```call data.put name=revenue
    <the whole bundle with current values>
    ```
    Check: the ack is ok. The button on the screen finishes only when the bundle is uploaded.
+5. **When the user says they pressed refresh and nothing changed, read the screen and its bundles.**
+   ```call ui.list
+   ```
+   The bundle is a list the user keeps: the button was a mistake. Take the `refresh` block out (step 3, no need to ask) and tell the user the list is theirs. Otherwise check that `data` names the bundle the screen reads and that `routine` or `say` is set, fix the block, and upload the bundle now (step 4).
+   Check: `data.<name>.updatedAt` in `ui.list` is newer than before.
 
 ## Reference
 | Fact | Detail |

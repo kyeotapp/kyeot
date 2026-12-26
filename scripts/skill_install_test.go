@@ -51,7 +51,7 @@ func TestInstallHermesSkillReplacesOtherContentAndKeepsLinks(t *testing.T) {
 	cur := string(deckui.Skill)
 	for i, other := range []string{
 		cur + "\nmy own note\n",
-		strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 0.0.1", 1),
+		strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 0.0.1", 1) + "\nclaims to be older\n",
 		strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 99.0.0", 1) + "\nclaims to be newer\n",
 	} {
 		if err := os.WriteFile(dest, []byte(other), 0o644); err != nil {
@@ -64,6 +64,15 @@ func TestInstallHermesSkillReplacesOtherContentAndKeepsLinks(t *testing.T) {
 		if baks, _ := filepath.Glob(dest + ".bak-*"); len(baks) != i+1 {
 			t.Fatalf("copy %d: want %d backups, got %v", i, i+1, baks)
 		}
+	}
+	// Our own text under another version line is nobody's edit: replaced, and no fourth backup.
+	os.WriteFile(dest, []byte(strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 0.0.1", 1)), 0o644)
+	run()
+	if got, _ := os.ReadFile(dest); string(got) != cur {
+		t.Fatal("our text under another version line was not replaced")
+	}
+	if baks, _ := filepath.Glob(dest + ".bak-*"); len(baks) != 3 {
+		t.Fatalf("a release of ours was backed up: %v", baks)
 	}
 	src := filepath.Join(t.TempDir(), "SKILL.md")
 	mine := cur + "\nmy own note\n"

@@ -10,12 +10,12 @@ Not for: a button that reloads numbers → guide/refresh; opening a screen or sh
    ```json block
    { "type": "button", "label": "Details", "say": "Tell me more about this month's revenue" }
    ```
-   Check: a `quiet` button has an `undo`, and the `undo` names the thing to take back.
+   Check: a `quiet` button's `undo` names the thing to take back. Without an `undo` the app asks before it sends, which is also fine.
 3. **Upload the screen with the button in it.**
    ```call ui.put
    <the whole screen spec, with the button among its blocks>
    ```
-   Check: the ack is ok. Read its `reason`.
+   Check: the ack is ok. Read its `reason`. In a conversation the screen is kept as a preview: check it before you tell the user → guide/check-screen.
 
 ## Reference
 | Property | A tap does this | When the message reaches you |

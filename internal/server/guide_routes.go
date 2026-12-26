@@ -20,6 +20,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 			http.Error(w, "guide page could not be written", http.StatusInternalServerError)
 		default:
 			w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store") // a proxy must not hand an agent yesterday's rules
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Write([]byte(text))
 		}

@@ -30,7 +30,7 @@ Not for: taking a screen out of the tab bar or hiding it → guide/place; undoin
 
 | Rule | Why |
 |---|---|
-| Do not remove a screen listed in `locked` | The user locked it against deletion; the deck rejects it (「잠긴 화면이라 지울 수 없어요」) |
+| Do not remove a screen listed in `locked` | The user locked it against deletion; the deck rejects it (its `reason` starts "the person locked the screen"), and trying again does not help |
 | Ask the user before every removal → guide/start | A removed tab disappears from the user's phone, and a bundle has no undo |
 | Fix the links on other screens before you remove a screen | A link to a removed screen stops opening anything |
 | Remove a composite part (→ guide/parts) only after no screen uses it | The deck rejects it while a screen uses it |

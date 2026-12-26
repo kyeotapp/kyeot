@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -72,10 +73,14 @@ func ActionNamed(name string) (Action, bool) {
 	return Action{}, false
 }
 
-// Quote is s as a JSON string.
+// Quote is s as a JSON string. < > & stay as written: json.Marshal would turn a <placeholder> into \u003c…\u003e,
+// and an agent copying the call would send that as the value.
 func Quote(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.Encode(s) // a string always encodes
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // Field is one "name": value pair of a JSON object written as text. Value is already JSON, or a <placeholder>.

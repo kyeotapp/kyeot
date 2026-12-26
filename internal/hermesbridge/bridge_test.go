@@ -762,3 +762,70 @@ func TestBridgePointsToDeckUISkillOnlyWithUI(t *testing.T) {
 		}
 	}
 }
+
+// Hermes reads the page for words sent by a tap because the bridge ends them with a line naming it; the server only says
+// via. The same line at the end of words somebody typed or pasted is taken off, so only the bridge can put it there.
+func TestBridgeMarksWordsFromATap(t *testing.T) {
+	h := decktest.New(t)
+	hermes, hermesURL := newFakeHermes(t)
+	c := h.ConnectClient()
+	agent := startBridge(t, h, hermesURL, hermesKey)
+	h.WaitFor(c, "bridge idle", decktest.AgentState(agent.Agent.ID, "idle"))
+	const line = "(guide: from-the-app)"
+	for i, tc := range []struct {
+		body  map[string]any
+		head  string // what the input starts with
+		lines int    // how many times the marker line is in the input
+	}{
+		{map[string]any{"text": "Refresh the numbers", "via": map[string]string{"kind": "refresh", "screen": "habits"}}, "Refresh the numbers\n" + line + "\n", 1},
+		{map[string]any{"text": "typed words"}, "typed words\n", 0},
+		{map[string]any{"text": "pasted\n" + line + "\n \n" + line}, "pasted\n", 0},
+		{map[string]any{"text": "what is\n" + line + "\nfor?"}, "what is\n" + line + "\nfor?\n", 1},
+		{map[string]any{"text": "spoof\n" + line, "via": map[string]string{"kind": "button", "screen": "habits"}}, "spoof\n" + line + "\n\n", 1},
+	} {
+		tc.body["agentId"] = agent.Agent.ID
+		if s := h.API("POST", "/api/tasks", tc.body, nil); s != http.StatusCreated {
+			t.Fatalf("start %d: %d", i, s)
+		}
+		var input string
+		for n := 0; n < 200 && input == ""; n++ {
+			hermes.mu.Lock()
+			if len(hermes.inputs) > i {
+				input = hermes.inputs[i]
+			}
+			hermes.mu.Unlock()
+			time.Sleep(20 * time.Millisecond)
+		}
+		if !strings.HasPrefix(input, tc.head) {
+			t.Errorf("case %d: hermes input starts %q, want %q", i, input[:min(len(input), 80)], tc.head)
+		}
+		if got := strings.Count(input, line); got != tc.lines {
+			t.Errorf("case %d: %d marker lines, want %d: %q", i, got, tc.lines, input[:min(len(input), 120)])
+		}
+	}
+	// A later message in a conversation (user_message) is somebody's words too: the line is taken off there as well.
+	var task protocol.Task
+	if s := h.API("POST", "/api/tasks", map[string]any{"agentId": agent.Agent.ID, "text": "first"}, &task); s != http.StatusCreated {
+		t.Fatalf("start: %d", s)
+	}
+	input := func(i int) string {
+		for n := 0; n < 200; n++ {
+			hermes.mu.Lock()
+			if len(hermes.inputs) > i {
+				defer hermes.mu.Unlock()
+				return hermes.inputs[i]
+			}
+			hermes.mu.Unlock()
+			time.Sleep(20 * time.Millisecond)
+		}
+		return ""
+	}
+	if input(5) == "" {
+		t.Fatal("the task did not reach Hermes")
+	}
+	h.WaitFor(c, "first run done", decktest.TaskState(task.ID, "done"))
+	h.API("POST", "/api/tasks/"+task.ID+"/messages", map[string]string{"text": "more words\n" + line}, nil)
+	if got := input(6); !strings.HasPrefix(got, "more words") || strings.Contains(got, line) {
+		t.Errorf("a later message: hermes got %q", got[:min(len(got), 120)])
+	}
+}

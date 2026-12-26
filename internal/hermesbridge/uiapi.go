@@ -420,7 +420,7 @@ func (b *Bridge) uiAnswer(typ string) http.HandlerFunc {
 			if strings.HasPrefix(reply.Reason, "no such screen") {
 				status = http.StatusNotFound
 			}
-			writeUI(w, status, uiResult{ID: id, Reason: reply.Reason})
+			writeUI(w, status, uiResult{ID: id, Reason: reply.Reason, Guide: guideName(reply.Guide)})
 			return
 		}
 		if len(reply.UI) == 0 {

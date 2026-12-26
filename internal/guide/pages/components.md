@@ -74,7 +74,7 @@ Limits for every component: text up to 2000 characters, 500 items in a list, num
 |---|---|
 | Read the card every time; do not write names or properties from memory | They change between versions, and the deck rejects what the catalog does not have |
 | Leave colors at their defaults unless the user asks. When you set one, use a color name, not `#RRGGBB` | Names adapt to light and dark |
-| Do not try to set fonts or sizes | The app theme handles them; no property does it |
+| Do not try to set fonts. The few size options → guide/design-rules | The app theme handles type; no property sets a font |
 | Keep the fallbacks a card mentions, such as `say` beside `open` and `emptyText` beside `emptyTitleOnly` → guide/empty | Some properties are newer than some apps. Older apps ignore what they do not know |
 
 ## Next

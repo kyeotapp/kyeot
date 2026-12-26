@@ -26,8 +26,8 @@ func TestTaskViaIsKeptOnTaskAndStartEvent(t *testing.T) {
 	putHabits(t, h, a.Agent.ID)
 
 	task := startVia(t, h, a.Agent.ID, map[string]string{"kind": "refresh", "screen": "habits", "title": "spoofed"}, false, http.StatusCreated)
-	if m := readTaskStart(t, conn, task.ID); m.Text != "Refresh the numbers\n(guide: from-the-app)" {
-		t.Fatalf("agent gets the words as sent, then the line naming the page for words from the app: %+v", m)
+	if m := readTaskStart(t, conn, task.ID); m.Text != "Refresh the numbers" || m.Via != "refresh" {
+		t.Fatalf("agent gets the words as sent, and via says they came from a tap: %+v", m)
 	}
 	want := protocol.TaskVia{Kind: "refresh", Screen: "habits", Title: "Habits"}
 	if task.Via == nil || *task.Via != want {
@@ -60,7 +60,7 @@ func TestTaskViaIsKeptOnTaskAndStartEvent(t *testing.T) {
 	if typed.Via != nil {
 		t.Fatalf("typed words carry no via: %+v", typed.Via)
 	}
-	if m := readTaskStart(t, conn, typed.ID); m.Text != "hello" {
+	if m := readTaskStart(t, conn, typed.ID); m.Text != "hello" || m.Via != "" {
 		t.Fatalf("typed words reach the agent unchanged: %+v", m)
 	}
 }
@@ -74,5 +74,28 @@ func TestTaskViaDropsBadShapeAndStillStarts(t *testing.T) {
 		if task := startVia(t, h, a.Agent.ID, via, false, http.StatusCreated); task.Via != nil {
 			t.Fatalf("a malformed via %v is dropped: %+v", via, task.Via)
 		}
+	}
+}
+
+// The server never changes the words on their way to an agent: where a task came from is the via field, which an agent
+// that does not know it ignores. Words that happen to end like a bridge's marker go as written, with no via.
+func TestServerSendsTheWordsAsWritten(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("A")
+	conn, _ := dialAgent(t, h, a.Token)
+	waitState(t, h.URL, a.Agent.ID, protocol.AgentIdle)
+	const sent = "Refresh the numbers\n(guide: from-the-app)"
+	task := startQuiet(t, h, a.Agent.ID, sent, false)
+	if m := readTaskStart(t, conn, task.ID); m.Text != sent || m.Via != "" {
+		t.Errorf("typed words: the agent got %q via %q", m.Text, m.Via)
+	}
+	tapped := startVia(t, h, a.Agent.ID, map[string]string{"kind": "check", "screen": "habits"}, true, http.StatusCreated)
+	if m := readTaskStart(t, conn, tapped.ID); m.Text != "Refresh the numbers" || m.Via != "check" {
+		t.Errorf("a tick: the agent got %q via %q", m.Text, m.Via)
+	}
+	var raw map[string]any
+	b, _ := json.Marshal(protocol.ServerMessage{Type: "task.start", Task: "t", Text: "x"})
+	if json.Unmarshal(b, &raw); raw["via"] != nil {
+		t.Errorf("typed words carry no via key at all: %s", b)
 	}
 }

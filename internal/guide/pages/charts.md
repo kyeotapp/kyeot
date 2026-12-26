@@ -4,7 +4,7 @@ Use this page when: a chart needs day, week, month buttons, has days whose numbe
 Not for: picking a chart type or its full property list → guide/components; a chart that can be empty → guide/empty; reloading the numbers → guide/refresh.
 
 ## Steps
-1. **Give the chart `ranges` when the user wants to switch periods** ("a return chart I can see by day, week, and month"). `line`, `area` and `bars` take 2 to 6 ranges of `{key, label, labels, series, head, stats}`. `range` is the key shown first.
+1. **Give the chart `ranges` when the user wants to switch periods** ("a return chart I can see by day, week, and month"). `line`, `area` and `stackbars` take 2 to 6 ranges of `{key, label, labels, series, head, stats}`. On `bars` a range holds `items` in place of `labels` and `series`: `{key, label, items, head, stats}`. `range` is the key shown first.
    ```json block
    { "type": "line", "title": "Return", "unit": "%", "labels": ["11/1", "11/30"], "series": [{ "name": "Me", "values": [0, 8.4] }],
      "range": "month",
@@ -13,19 +13,19 @@ Not for: picking a chart type or its full property list → guide/components; a 
        { "key": "month", "label": "Month", "head": { "label": "Market value", "value": 12524000, "unit": "KRW", "change": "+₩974,000 8.4%" } }
      ] }
    ```
-   Check: the block still has its own `labels` and `series`, and `range` names one of the keys.
+   Check: the block still has its own `labels` and `series` (`items` on `bars`), and `range` names one of the keys.
 2. **Mark cells whose numbers are not in yet with `pending`,** and send real negative numbers for losses. Details are in the Reference table.
    Check: every `pending` cell has the value 0, and no loss was clipped or flipped.
 3. **Upload the screen.** When the ranges come from a bundle (`"ranges": { "$data": "revenue.ranges" }`), upload the bundle first → guide/data.
    ```call ui.put
    <the whole screen spec, with the chart among its blocks>
    ```
-   Check: the ack is ok. Read its `reason`.
+   Check: the ack is ok. Read its `reason`. In a conversation the screen is kept as a preview: check it before you tell the user → guide/check-screen.
 
 ## Reference
 | Property | On | What it does |
 |---|---|---|
-| `ranges` | `line`, `area`, `bars` (`stackbars` too) | Period buttons under the chart. A range without its own `labels` and `series` uses the block's |
+| `ranges` | `line`, `area`, `bars`, `stackbars` | Period buttons under the chart. A range without its own `labels` and `series` (`items` on `bars`) uses the block's |
 | `head` `{label, value, unit, change}` in a range | same | Puts a different big number on top, such as market value with `"change": "+₩974,000 8.4%"`. Without it the head is the range's last value and its change |
 | `stats` in a range | same | Up to 4 `{label, value, unit}`: a row of numbers under the chart that changes with the range |
 | `range` | same | The key shown first. The user's pick is kept on the phone |
@@ -40,7 +40,7 @@ Not for: picking a chart type or its full property list → guide/components; a 
 ## Rules
 | Rule | Why |
 |---|---|
-| Keep the block's own `labels` and `series` beside `ranges` | Older apps draw only those |
+| Keep the block's own `labels` and `series` (`items` on `bars`) beside `ranges` | Older apps draw only those |
 | Send 0 as the value of a `pending` cell | Older apps draw the value as is |
 | Leave the head on unless a number block above already says the total | Older apps show no value while pressing when `showHead` is false |
 | Send real negative numbers: never clip them to 0 and never flip the sign | The chart draws losses below the zero line itself; older apps leave those bars out |

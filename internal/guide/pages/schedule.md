@@ -23,7 +23,7 @@ What one run reports is the run record:
    ```call ui.list
    ```
    Check: the screen is in `screens` and the bundle name is in `data`. If the tab is missing, build it first → guide/new-screen.
-3. **Create the job in your scheduler.** Write into the job itself everything a run needs: where the numbers come from, the bundle name, the exact bundle shape, and the upload call. A run does not read these pages. The run computes the numbers and uploads the whole bundle:
+3. If your connection added a section at the end of this page, read it before this step. **Create the job in your scheduler.** Write into the job itself everything a run needs: where the numbers come from, the bundle name, the exact bundle shape, and the upload call. A run does not read these pages. The run computes the numbers and uploads the whole bundle:
    ```call data.put name=revenue
    <the whole bundle object, in the same shape as the first upload>
    ```
@@ -45,7 +45,7 @@ What one run reports is the run record:
 | Start a report that has news with one plain sentence that says what happened | The phone notification shows only the first line |
 | Give the routine a one-sentence description of what it does, and write its policy where the user can see it: targets, conditions, when it notifies, what it does not do, when it stops | The app's routines screen shows these, and the user trusts a routine by them |
 | Say the routine is created only after your scheduler returned a job and lists it | A routine only described in the conversation never runs |
-| A routine that refreshes its own bundle needs no confirmation each run → guide/start | The user asked for it when they agreed to the schedule |
+| A routine that uploads its own bundle again needs no confirmation each run; that exception to asking first is in → guide/start | The user asked for it when they agreed to the schedule |
 
 ## Next
 

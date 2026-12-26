@@ -33,7 +33,7 @@ A `$data` value is a dot-separated path. The first segment is the bundle name, t
 
 A wrong path is not rejected: the app draws "—" or a "no data yet" message.
 
-Paths starting with `deck.` are values the deck already knows; the app computes them and nothing is uploaded. The catalog's `deckData` is the current list.
+Paths starting with `deck.` are values the deck already knows; the app computes them and nothing is uploaded. The table is the whole list.
 
 | Path | Slot | Meaning |
 |---|---|---|

@@ -96,6 +96,9 @@ type ServerMessage struct {
 	Lang string `json:"lang,omitempty"`
 	// task.start — the user acted on a screen (checklist tick); nobody sees this conversation, so a reply is optional
 	Quiet bool `json:"quiet,omitempty"`
+	// task.start — refresh, button or check: the words were sent by a tap on a screen in the app, not typed (GET /guide/from-the-app).
+	// Absent for typed words. An agent may ignore it
+	Via string `json:"via,omitempty"`
 	// task.start, user_message — the member, if a shared-room member called the owner's agent; empty for the owner
 	AskedBy     string `json:"askedBy,omitempty"`
 	AskedByName string `json:"askedByName,omitempty"`

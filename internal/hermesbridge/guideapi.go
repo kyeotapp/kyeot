@@ -14,8 +14,9 @@ import (
 
 // The agent pages on the local address. Page text comes only from this binary: the general pages of internal/guide plus
 // the Hermes pages of deckui, with every call written as a curl command for this bridge's own address. Nothing the deck
-// sends is served as a page; the deck's catalog JSON only fills the property table of a component card, so the card
-// lists what the validating server accepts.
+// sends is served as a page. A component card takes its words (names, description, note) from this binary's catalog and
+// only the property table from the deck's, so the table lists what the validating server accepts: property names, kinds,
+// enum values and field names that have the shape of identifiers, and numbers. Anything else in the deck's catalog is dropped.
 
 // uiBase is this bridge's own local address as its agent must call it, with its profile key when it has one.
 func (b *Bridge) uiBase() string {
@@ -44,6 +45,7 @@ func guideName(v string) string {
 
 func (b *Bridge) guideRoutes(m *http.ServeMux) {
 	send := func(w http.ResponseWriter, text string, err error) {
+		w.Header().Set("Cache-Control", "no-store")
 		switch {
 		case errors.Is(err, guide.ErrNotFound):
 			writeUI(w, http.StatusNotFound, uiResult{Reason: "no such guide page; GET /guide is the start page"})
@@ -70,11 +72,11 @@ func (b *Bridge) guideRoutes(m *http.ServeMux) {
 			send(w, "", guide.ErrNotFound)
 			return
 		}
-		catalog := uicatalog.Raw // this binary's own, when the deck's cannot be read
+		var deck []byte // nil when the deck's cannot be read: the card is then this binary's own
 		if raw, status, err := b.deckCatalog(r.Context()); err == nil && status == http.StatusOK && len(guide.Components(raw)) > 0 {
-			catalog = raw
+			deck = raw
 		}
-		text, err := guide.ComponentCard(catalog, name, deckui.Bridge(b.uiBase()))
+		text, err := guide.ComponentCardFrom(uicatalog.Raw, deck, name, deckui.Bridge(b.uiBase()))
 		send(w, text, err)
 	})
 	m.HandleFunc("GET /guide/template/{id}", func(w http.ResponseWriter, r *http.Request) {

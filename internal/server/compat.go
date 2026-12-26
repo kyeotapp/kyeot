@@ -89,6 +89,6 @@ var Features = []string{
 	"ui.toggle",     // POST /api/agents/{id}/ui/locked, …/ui/pinned, …/ui/hidden {id, on}: one screen on or off, so an old list on another device can't undo it. on for a missing screen is 400, hidden on for a tab is 400, no change is 204 and quiet. The whole-list PUTs stay
 	"tasks.screens", // task event "screen" {id, title, icon, how: made|changed|kept}: the server writes it when the agent makes or changes a screen during that task, and only the owner gets it. Older apps skip the event
 	// GET /guide, /guide/{page}, /guide/component/{name}, /guide/template/{id}: the agent pages as text/markdown, no token. ui.ack guide names the page to read
-	// after a rejection or a note. The task.start text of a task started from a screen entry (tasks.via) ends with the line "(guide: from-the-app)"
+	// after a rejection or a note. task.start carries via (refresh, button, check) when the task was started from a screen entry (tasks.via); the text is never changed
 	"guide",
 }
