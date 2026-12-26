@@ -77,14 +77,8 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string, was
 			row = store.TypedRow(note, base)
 		}
 		if text == nil { // nobody will read these summaries
-			going, err := h.store.NoteDigestTasks(agentID, name, list, key)
-			if err != nil {
+			if err := h.cancelDigests(ownerID, agentID, name, list, key); err != nil {
 				return err
-			}
-			for _, id := range going {
-				if err := h.cancelTask(ownerID, agentID, id); err != nil {
-					return err
-				}
 			}
 		}
 		if err := h.store.SetUserRow(ownerID, agentID, name, list, key, note, row, false); errors.Is(err, store.ErrTooManyRows) {
@@ -99,6 +93,20 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string, was
 		return nil, err
 	}
 	return row, nil
+}
+
+// cancelDigests ends the running link summaries of one note, or of the whole bundle when key is empty. Caller holds h.mu.
+func (h *hub) cancelDigests(ownerID, agentID, name, list, key string) error {
+	going, err := h.store.NoteDigestTasks(agentID, name, list, key)
+	if err != nil {
+		return err
+	}
+	for _, id := range going {
+		if err := h.cancelTask(ownerID, agentID, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // seeRows records first-seen times for the rows of every list the owner keeps notes in. Call it after a screen or bundle is saved.

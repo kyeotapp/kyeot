@@ -351,6 +351,30 @@ func TestAskAboutANote(t *testing.T) {
 		t.Fatalf("a conversation waiting for the person does not stand in the way: %+v", a)
 	}
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: plain, Result: "done"})
+	write := func(task string) {
+		t.Helper()
+		if s := r.h.API("POST", "/api/tasks/"+task+"/messages", map[string]any{"text": "never mind, go on"}, nil); s >= 300 {
+			t.Fatalf("message: %d", s)
+		}
+	}
+	for _, q := range []protocol.AgentMessage{{Kind: "choice", Options: []string{"x", "y"}}, {Options: []string{"Go", "Later"}}} {
+		q.Type, q.Question = "approval", "which?"
+		b := open("")
+		q.Task, q.ID = b, "q-"+b
+		agentSays(t, r.conn, q)
+		if a := read("", plan); !*a.OK {
+			t.Fatalf("parked on %v: %+v", q.Options, a)
+		}
+		write(b) // the request stays open and the task waiting, but the agent works again
+		refused("a waiting conversation the owner wrote to is at work", read("", plan))
+		agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: b, Result: "done"})
+	}
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: asked, ID: "a2", Question: "which?", Kind: "choice", Options: []string{"x", "y"}})
+	write(asked)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "tool", Task: asked, Call: "c2", Phase: "started", Name: "terminal", Summary: "ls"})
+	if a := read("", plan); !*a.OK {
+		t.Fatalf("the asked conversation goes on with its question open: %+v", a)
+	}
 	setRow(r, "items", "note:cccccccc", "Link https://a.example/x")
 	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "note:cccccccc"}, nil); s != 204 {
 		t.Fatalf("digest: %d", s)
@@ -379,5 +403,51 @@ func TestAskAboutANote(t *testing.T) {
 	patchNotes(t, r, map[string]any{"find": true})
 	if a := read("", plan); !*a.OK {
 		t.Fatalf("searchable notes can be read by ref: %+v", a)
+	}
+}
+
+// Deleting the whole bundle ends its running link summaries too: left alone they would count as conversations at work.
+func TestDroppedBundleEndsItsSummaries(t *testing.T) {
+	r := memoRig(t)
+	setRow(r, "items", "note:aaaaaaaa", "Link https://a.example/x")
+	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "note:aaaaaaaa"}, nil); s != 204 {
+		t.Fatalf("digest: %d", s)
+	}
+	for {
+		if m := readServer(t, r.conn); m.Type == "task.start" {
+			break
+		}
+	}
+	if s := r.h.API("DELETE", "/api/agents/"+r.id+"/ui/data/memo", nil, nil); s >= 300 {
+		t.Fatalf("delete: %d", s)
+	}
+	for {
+		if m := readServer(t, r.conn); m.Type == "cancel" {
+			return
+		}
+	}
+}
+
+// The same note asked for twice in a row stays one note, made at the later request: the app looks for a note made since it asked.
+func TestRepeatedNoteCountsAsMadeNow(t *testing.T) {
+	r := memoRig(t)
+	made := func() (at int64) {
+		t.Helper()
+		var v struct {
+			Items []struct{ Own struct{ Made int64 } }
+		}
+		json.Unmarshal(uiOf(t, r.h, r.id).Data["memo"].Value, &v)
+		if len(v.Items) != 1 {
+			t.Fatalf("%d notes, want 1", len(v.Items))
+		}
+		return v.Items[0].Own.Made
+	}
+	add := protocol.AgentMessage{Type: "note.add", Text: "Buy milk"}
+	acked(t, agentWrites(t, r.conn, add), true)
+	first := made()
+	time.Sleep(5 * time.Millisecond)
+	acked(t, agentWrites(t, r.conn, add), true)
+	if again := made(); again <= first {
+		t.Fatalf("made %d, first %d", again, first)
 	}
 }

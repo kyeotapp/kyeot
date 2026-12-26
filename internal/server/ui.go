@@ -1070,6 +1070,9 @@ func (h *hub) RemoveData(ownerID, agentID, name string) error {
 			return h.removeData(ownerID, agentID, name)
 		}
 		// The owner deletes the whole bundle: what they typed into it goes too. An agent's data.remove keeps it.
+		if err := h.cancelDigests(ownerID, agentID, name, "", ""); err != nil {
+			return err
+		}
 		if err := h.store.DropUserRows(agentID, name); err != nil {
 			return err
 		}

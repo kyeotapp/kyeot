@@ -212,7 +212,7 @@ func (h *hub) agentAddNote(a store.AgentAuth, to, text string) (id, note string,
 	}
 	for _, u := range users[name] { // a retry after a lost answer
 		if u.List == list && u.Agent && u.Text == text && time.Since(time.UnixMilli(u.Made)) < 2*time.Minute {
-			return to, "", nil
+			return to, "", h.store.TouchNote(a.ID, name, list, u.Key)
 		}
 	}
 	key := store.OwnPrefix + uuid.NewString()
@@ -382,7 +382,7 @@ func (h *hub) agentReadNote(agentID, task, ref string) (json.RawMessage, error) 
 
 // readTask is the conversation a note is being read in, "" when that is not certain. Stricter than writeTask, whose guess among several
 // running tasks could hand a note to the wrong one. Left out: link summaries, which never read
-// notes and may be ten at once, and a conversation waiting for an approval, which can call nothing until the person answers.
+// notes and may be ten at once, and a conversation parked on an approval, which can call nothing until the person answers or writes.
 func (h *hub) readTask(agentID, named string) string {
 	if named != "" {
 		return h.writeTask(agentID, named)
@@ -392,7 +392,9 @@ func (h *hub) readTask(agentID, named string) string {
 		log.Printf("agent %s open tasks: %v", agentID, err)
 		return ""
 	}
-	open = slices.DeleteFunc(open, func(t store.OwnedTask) bool { return t.State != protocol.TaskRunning || h.store.DigestTask(t.ID) })
+	open = slices.DeleteFunc(open, func(t store.OwnedTask) bool {
+		return h.store.DigestTask(t.ID) || t.State == protocol.TaskWaiting && h.store.ParkedOnApproval(t.ID)
+	})
 	if len(open) != 1 || h.store.ToolSeen(open[0].ID) && !h.store.ToolOpen(open[0].ID) {
 		return ""
 	}

@@ -174,6 +174,12 @@ func (s *Store) SeeRows(ownerID, agentID, bundle, list string, value json.RawMes
 	return tx.Commit()
 }
 
+// TouchNote makes a note the agent added count as made now: it asked for the same note again, and the app looks for one made since the request.
+func (s *Store) TouchNote(agentID, bundle, list, key string) error {
+	_, err := s.db.Exec(`UPDATE user_rows SET made = ? WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, now(), agentID, bundle, list, key)
+	return err
+}
+
 // DropUserRows forgets everything the owner did to a bundle's rows, when they delete the bundle themselves.
 func (s *Store) DropUserRows(agentID, bundle string) error {
 	for _, table := range []string{"user_rows", "note_digests", "note_grants", "note_lists"} {
@@ -326,10 +332,10 @@ func (s *Store) DigestTask(task string) bool {
 	return s.db.QueryRow(`SELECT 1 FROM note_digests WHERE task = ?`, task).Scan(&n) == nil
 }
 
-// NoteDigestTasks are the tasks still summarizing links of one note.
+// NoteDigestTasks are the tasks still summarizing links of one note, or of every note in the bundle when key is empty.
 func (s *Store) NoteDigestTasks(agentID, bundle, list, key string) ([]string, error) {
-	rows, err := s.db.Query(`SELECT task FROM note_digests JOIN tasks ON tasks.id = task WHERE note_digests.agent_id = ? AND bundle = ? AND list = ? AND key = ? AND state IN (?, ?)`,
-		agentID, bundle, list, key, "running", "waiting")
+	rows, err := s.db.Query(`SELECT task FROM note_digests JOIN tasks ON tasks.id = task WHERE note_digests.agent_id = ? AND bundle = ? AND (? = '' OR list = ? AND key = ?) AND state IN (?, ?)`,
+		agentID, bundle, key, list, key, "running", "waiting")
 	if err != nil {
 		return nil, err
 	}
