@@ -53,7 +53,7 @@ func chatDraftNote(screen string, saved bool) string {
 
 // setDraftData keeps a bundle with d and with every other preview of its conversation that reads it: each is looked at and added by itself.
 func (h *hub) setDraftData(agentID string, d store.Draft, name string, value json.RawMessage) error {
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, value); err != nil || d.Chat == "" {
+	if err := h.store.SetDraftData(agentID, d.ScreenID, name, value, 0); err != nil || d.Chat == "" {
 		return err
 	}
 	drafts, err := h.store.Drafts(agentID)
@@ -62,7 +62,7 @@ func (h *hub) setDraftData(agentID string, d store.Draft, name string, value jso
 	}
 	for _, x := range drafts {
 		if x.Chat == d.Chat && x.ScreenID != d.ScreenID && h.draftReads(agentID, x)[name] {
-			if err := h.store.SetDraftData(agentID, x.ScreenID, name, value); err != nil {
+			if err := h.store.SetDraftData(agentID, x.ScreenID, name, value, 0); err != nil {
 				return err
 			}
 		}
@@ -91,7 +91,7 @@ func (h *hub) shareDraftData(agentID, screenID string) error {
 			if _, has := d.Data[name]; has || !reads[name] {
 				continue
 			}
-			if err := h.store.SetDraftData(agentID, screenID, name, v); err != nil {
+			if err := h.store.SetDraftData(agentID, screenID, name, v, x.At[name]); err != nil {
 				return err
 			}
 			d.Data[name] = v
@@ -118,7 +118,7 @@ func (h *hub) newWith(agentID string, d store.Draft, screens []store.ScreenRow) 
 	return out
 }
 
-// dropChatDraft drops a conversation's draft, and of a new screen the bundles only it read that were uploaded since the conversation began.
+// dropChatDraft drops a conversation's draft, and of a new screen the saved bundles that conversation alone wrote and nothing else reads.
 func (h *hub) dropChatDraft(agentID string, d store.Draft) error {
 	if err := h.store.DropDraft(agentID, d.ScreenID); err != nil {
 		return err
@@ -127,18 +127,15 @@ func (h *hub) dropChatDraft(agentID string, d store.Draft) error {
 	if err != nil || d.Spec == nil || hasScreen(screens, d.ScreenID) {
 		return err
 	}
-	t, err := h.store.Task(d.Chat)
-	if err != nil {
-		return nil // the conversation is gone: nothing tells which bundles were its own
-	}
 	parts, _ := h.parts(agentID)
 	named, _ := h.bundleNames(agentID)
-	have, err := h.store.DataRaw(agentID)
+	left, err := h.store.Drafts(agentID)
 	if err != nil {
 		return err
 	}
 	for name := range uicatalog.BundlesNamed(uicatalog.ExpandStored(d.Spec, parts)) {
-		if row, ok := have[name]; ok && !named[name] && !h.sensorWrite(agentID, name) && row.UpdatedAt >= t.CreatedAt {
+		waited := slices.ContainsFunc(left, func(x store.Draft) bool { return h.draftReads(agentID, x)[name] })
+		if d.Chat != "" && h.store.DataBorn(agentID, name) == d.Chat && !named[name] && !waited && !h.sensorWrite(agentID, name) {
 			if err := h.store.RemoveData(agentID, name); err != nil {
 				return err
 			}
@@ -179,6 +176,8 @@ func (h *hub) sweepDrafts(now time.Time) {
 		}
 		if err != nil {
 			log.Printf("old draft %s: %v", x[1], err)
+		} else {
+			h.toClients(x[2], protocol.ClientMessage{Type: "ui", AgentID: x[0]})
 		}
 	}
 }
@@ -196,7 +195,7 @@ func (h *hub) freshen(agentID string, d *store.Draft) {
 	parts, _ := h.parts(agentID)
 	screen := uicatalog.ParseScreens([]json.RawMessage{uicatalog.ExpandStored(d.Spec, parts)})
 	for name, v := range d.Data {
-		if row, ok := saved[name]; ok && !removedValue(v) && row.UpdatedAt > d.UpdatedAt && len(screen.DataWarnings(name, row.Value)) == 0 {
+		if row, ok := saved[name]; ok && !removedValue(v) && row.UpdatedAt > d.At[name] && len(screen.DataWarnings(name, row.Value)) == 0 {
 			delete(d.Data, name)
 		}
 	}

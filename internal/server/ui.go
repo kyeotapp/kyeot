@@ -997,8 +997,11 @@ func (h *hub) PartPreview(ownerID, agentID, partID string) (blocks []json.RawMes
 
 func (h *hub) PutScreen(ownerID, agentID string, raw []byte, place string) (note string, err error) {
 	err = h.ownedUI(ownerID, agentID, func() error {
-		_, note, err = h.putScreen(ownerID, agentID, raw, place, "")
-		return err
+		var id string
+		if id, note, err = h.putScreen(ownerID, agentID, raw, place, ""); err != nil {
+			return err
+		}
+		return h.dropOldPreview(agentID, id)
 	})
 	return note, err
 }
@@ -1067,8 +1070,10 @@ func (h *hub) ScreenVersions(ownerID, agentID, screenID string) (rows []store.Sc
 // RevertScreen re-uploads that revision's content as a new revision.
 func (h *hub) RevertScreen(ownerID, agentID, screenID string, version int) error {
 	return h.ownedUI(ownerID, agentID, func() error {
-		_, err := h.revertScreen(ownerID, agentID, screenID, version, false, "")
-		return err
+		if _, err := h.revertScreen(ownerID, agentID, screenID, version, false, ""); err != nil {
+			return err
+		}
+		return h.dropOldPreview(agentID, screenID)
 	})
 }
 

@@ -177,10 +177,18 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 	if err == nil && skipped {
 		note = joinNotes([]string{liveNote(d.ScreenID, "", d.Spec != nil), note})
 	}
-	if old, ok, _ := h.store.DraftOf(agentID, head.ID); err == nil && ok && old.Chat != "" { // an older preview must not replace what was just saved
-		err = h.store.DropDraft(agentID, head.ID)
+	if err == nil {
+		err = h.dropOldPreview(agentID, head.ID)
 	}
 	return id, note, err
+}
+
+// dropOldPreview drops a conversation's preview of a screen that was just saved another way: adding it would bring the older one back.
+func (h *hub) dropOldPreview(agentID, screenID string) error {
+	if old, ok, err := h.store.DraftOf(agentID, screenID); err != nil || !ok || old.Chat == "" {
+		return err
+	}
+	return h.store.DropDraft(agentID, screenID)
 }
 
 // chatPutScreen keeps a screen written in a conversation as its draft. The spec is checked before the draft is opened.
@@ -213,7 +221,13 @@ func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place
 	if err != nil {
 		return id, "", err
 	}
-	return id, joinNotes([]string{chatDraftNote(id, hasScreen(screens, id)), note}), nil
+	saved, ignored := hasScreen(screens, id), ""
+	if replace != "" {
+		ignored = "replace was not done: a preview takes no tab away, so tell the person which tab you would drop"
+	} else if saved && place != "" {
+		ignored = "place was not used: the screen stays where it is"
+	}
+	return id, joinNotes([]string{chatDraftNote(id, saved), ignored, note}), nil
 }
 
 func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {
@@ -305,8 +319,19 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	d, ok, passed := h.draftForData(ownerID, agentID, task, name)
 	if !ok {
+		before, err := h.store.DataRaw(agentID)
+		if err != nil {
+			return "", err
+		}
+		chat := h.draftChat(agentID, task)
+		if _, had := before[name]; had && h.store.DataBorn(agentID, name) != chat {
+			chat = ""
+		}
 		note, err := h.putData(ownerID, agentID, name, raw)
 		if err != nil {
+			return "", err
+		}
+		if err := h.store.SetDataBorn(agentID, name, chat); err != nil {
 			return "", err
 		}
 		return joinNotes([]string{passedNote(passed, name), note, h.bundleNameNote(agentID, name)}), nil
@@ -424,10 +449,15 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 	}
 	users, _ := h.store.UserRows(agentID)
 	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
+	chat, saved := h.draftChat(agentID, task), maps.Clone(state.Data)
 	for _, d := range drafts {
 		if d.Chat != "" { // any conversation that drafts may go on with what another left waiting
-			if h.draftChat(agentID, task) == "" {
+			if chat == "" {
 				continue
+			}
+			h.freshen(agentID, &d)
+			if d.Chat != chat { // its bundle writes go live until it puts the screen: it must not write over saved values with unsaved ones
+				maps.DeleteFunc(d.Data, func(name string, _ json.RawMessage) bool { _, ok := saved[name]; return ok })
 			}
 		} else if _, ok, _ := h.draftFor(ownerID, agentID, d.ScreenID, task); !ok {
 			continue
@@ -443,7 +473,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 			if removedValue(v) {
 				delete(state.Data, name)
 			} else {
-				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), store.ForAgent(users[name])), UpdatedAt: d.UpdatedAt}
+				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), store.ForAgent(users[name])), UpdatedAt: d.At[name]}
 			}
 		}
 	}
@@ -478,7 +508,7 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 			if removedValue(raw) {
 				v.Data[name] = nil
 			} else {
-				v.Data[name] = &store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(raw, marks[name]), users[name]), UpdatedAt: d.UpdatedAt}
+				v.Data[name] = &store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(raw, marks[name]), users[name]), UpdatedAt: d.At[name]}
 			}
 		}
 		out[d.ScreenID] = v
@@ -559,14 +589,35 @@ func (h *hub) saveChatDraft(ownerID, agentID string, d store.Draft) error {
 		return reject(http.StatusNotFound, "no draft for "+d.ScreenID)
 	}
 	all := h.newWith(agentID, d, screens)
+	have, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return err
+	}
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return err
+	}
 	fresh := 0
-	for _, x := range all {
+	for i, x := range all { // everything that can refuse comes first, so a linked screen is not saved alone
+		h.freshen(agentID, &x)
+		all[i] = x
+		if _, _, err := uicatalog.Expand(x.Spec, parts); err != nil {
+			return reject(http.StatusConflict, "draft.stale: the draft no longer expands: "+err.Error())
+		}
+		for name, v := range x.Data {
+			if !removedValue(v) {
+				have[name] = store.DataRow{}
+			}
+		}
 		if !hasScreen(screens, x.ScreenID) {
 			fresh++
 		}
 	}
 	if len(screens)+fresh > uicatalog.MaxScreens() {
 		return reject(http.StatusBadRequest, "화면은 "+strconv.Itoa(uicatalog.MaxScreens())+"개까지")
+	}
+	if len(have) > uicatalog.MaxDataBundles() {
+		return reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
 	}
 	for _, x := range all {
 		if err := h.applyDraft(agentID, x, screens); err != nil {

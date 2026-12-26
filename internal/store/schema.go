@@ -302,6 +302,8 @@ var addColumns = []struct{ table, column, def string }{
 	{"tasks", "drafts", "INTEGER NOT NULL DEFAULT 0"},
 	{"ui_drafts", "chat", "TEXT NOT NULL DEFAULT ''"},
 	{"ui_drafts", "place", "TEXT NOT NULL DEFAULT ''"},
+	{"ui_drafts", "data_at", "TEXT NOT NULL DEFAULT '{}'"},
+	{"ui_data", "born_in", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // Indexes: pending approvals, room feed, lookups per agent, room, and member

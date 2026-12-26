@@ -873,6 +873,7 @@ func (h *hub) HideTask(ownerID, taskID string) error {
 	}
 	msg := protocol.ClientMessage{Type: "task.removed", Task: &t.Task}
 	h.toClients(ownerID, msg)
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: t.AgentID}) // its previews went with it
 	for _, m := range audience {
 		h.toClients(m, msg)
 	}

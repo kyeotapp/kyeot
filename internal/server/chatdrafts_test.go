@@ -302,3 +302,98 @@ func TestLiveWriteDropsTheOlderPreview(t *testing.T) {
 		t.Fatalf("drafts %v", u.Drafts)
 	}
 }
+
+// say is another task's data.put, as a routine's.
+func (r chatRig) say(t *testing.T, task, value string) {
+	t.Helper()
+	time.Sleep(3 * time.Millisecond)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Task: task, Name: "gym", Data: json.RawMessage(value)}), true)
+	time.Sleep(3 * time.Millisecond)
+}
+
+func (r chatRig) live(t *testing.T) string {
+	t.Helper()
+	return string(uiOf(t, r.h, r.id).Data["gym"].Value)
+}
+
+const gymDay = `{"version":1,"id":"gym-day","title":"Day","icon":"star","blocks":[{"type":"stat","label":"Runs","value":{"$data":"gym.runs"}}]}`
+
+// A linked screen's draft holds the bundle too; adding must not bring its old numbers back either.
+func TestChatDraftLinkedScreenKeepsNewerNumbers(t *testing.T) {
+	r := newChatRig(t)
+	r.ask(t, true)
+	r.put(t, gymDay, "", "hidden")
+	r.put(t, strings.Replace(gymV1, `"label":"Runs"`, `"label":"Runs","link":{"to":"gym-day"}`, 1), "", "")
+	r.data(t, "gym", `{"runs":3}`)
+	r.say(t, r.ask(t, false), `{"runs":9}`)
+	if s := r.act("gym", "save"); s != http.StatusNoContent || r.live(t) != `{"runs":9}` {
+		t.Fatalf("add: %d, live %s", s, r.live(t))
+	}
+}
+
+// Touching only the design after a newer number does not make the draft's old number the newer one.
+func TestChatDraftDesignChangeKeepsNewerNumbers(t *testing.T) {
+	r := newChatRig(t)
+	task := r.ask(t, true)
+	r.put(t, gymV1, "", "")
+	r.data(t, "gym", `{"runs":3}`)
+	r.say(t, r.ask(t, false), `{"runs":9}`)
+	r.put(t, strings.Replace(gymV1, "Gym", "Gym 2", 1), task, "")
+	if s := r.act("gym", "save"); s != http.StatusNoContent || r.live(t) != `{"runs":9}` {
+		t.Fatalf("add: %d, live %s", s, r.live(t))
+	}
+}
+
+// Another conversation reads the saved numbers, not a preview's, since what it writes goes live.
+func TestChatDraftNumbersStayInTheirConversation(t *testing.T) {
+	r := newChatRig(t)
+	first := r.ask(t, true)
+	r.data(t, "gym", `{"runs":1}`)
+	r.put(t, gymV1, first, "")
+	r.say(t, first, `{"runs":3}`)
+	second := r.ask(t, true)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "ui.list", Task: second})
+	m := readServer(t, r.conn)
+	for m.Type != "ui.state" {
+		m = readServer(t, r.conn)
+	}
+	var st struct {
+		Data map[string]struct{ Value json.RawMessage }
+	}
+	json.Unmarshal(m.UI, &st)
+	if got := string(st.Data["gym"].Value); got != `{"runs":1}` {
+		t.Fatalf("the second conversation lists %s", got)
+	}
+}
+
+// A bundle from before the preview, or one anyone else wrote since, stays when the preview goes.
+func TestDroppedChatDraftLeavesOthersBundles(t *testing.T) {
+	r := newChatRig(t)
+	r.data(t, "gym", `{"runs":1}`)
+	r.put(t, gymV1, r.ask(t, true), "")
+	r.say(t, r.ask(t, false), `{"runs":9}`)
+	if s := r.act("gym", "discard"); s != http.StatusNoContent || r.live(t) != `{"runs":9}` {
+		t.Fatalf("discard: %d, live %q", s, r.live(t))
+	}
+}
+
+// The person saved a newer screen themselves: the older preview is gone, not waiting to replace it.
+func TestOwnersSaveDropsTheOlderPreview(t *testing.T) {
+	r := newChatRig(t)
+	r.put(t, habitsV2, r.ask(t, true), "")
+	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/screens", json.RawMessage(strings.Replace(habitsV2, "20 pages", "99 pages", 1)), nil); s != http.StatusOK {
+		t.Fatalf("put: %d", s)
+	}
+	if s := r.act("habits", "save"); s != http.StatusNotFound || !strings.Contains(specOf(uiOf(t, r.h, r.id), "habits"), "99 pages") {
+		t.Fatalf("the older preview could still be saved: %d", s)
+	}
+}
+
+// What a preview cannot do is said, not dropped in silence.
+func TestChatDraftSaysWhatItIgnored(t *testing.T) {
+	r := newChatRig(t)
+	task := r.ask(t, true)
+	if m := r.put(t, habitsV2, task, "off"); !strings.Contains(m.Reason, "place was not used") {
+		t.Fatalf("place: %q", m.Reason)
+	}
+}
