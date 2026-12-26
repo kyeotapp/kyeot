@@ -310,6 +310,7 @@ var addColumns = []struct{ table, column, def string }{
 	{"room_messages", "removed_at", "INTEGER"},
 	{"tasks", "via", "TEXT NOT NULL DEFAULT ''"},
 	{"ui_layouts", "pinned", "TEXT NOT NULL DEFAULT '[]'"},
+	{"ui_layouts", "home", "TEXT NOT NULL DEFAULT ''"},
 	{"devices", "device_id", "TEXT NOT NULL DEFAULT ''"},
 	{"devices", "relay_grant", "TEXT NOT NULL DEFAULT ''"},
 	{"devices", "relay_key", "TEXT NOT NULL DEFAULT ''"},

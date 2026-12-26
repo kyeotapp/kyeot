@@ -241,6 +241,23 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		return nil
 	}))
 
+	// {home: {entries: [{screen, cards: [{block, size}]} | {section}], removed: [screen]}}, or {home: null} to go back to the app's own order
+	m.HandleFunc("PUT /api/agents/{id}/ui/home", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var raw map[string]json.RawMessage
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&raw) != nil || raw["home"] == nil {
+			return reject(http.StatusBadRequest, "home is required")
+		}
+		var l *store.HomeLayout
+		if json.Unmarshal(raw["home"], &l) != nil || (l != nil && l.Entries == nil) {
+			return reject(http.StatusBadRequest, "home is {entries, removed} or null")
+		}
+		if err := s.hub.SetHome(owner, r.PathValue("id"), l); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+
 	m.HandleFunc("PUT /api/agents/{id}/ui/locked", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
 			Locked []string `json:"locked"`
