@@ -61,6 +61,12 @@ func (s *Store) UnansweredApprovals(taskID string) int {
 	return n
 }
 
+// TaskApprovals lists the task's approvals not yet closed, regardless of task state.
+func (s *Store) TaskApprovals(taskID string) ([]protocol.Event, error) {
+	return queryEvents(s.db, `SELECT e.id, e.task_id, e.source, e.type, e.payload, e.created_at FROM events e
+		WHERE e.task_id = ? AND e.type = 'approval' AND NOT `+approvalClosed+` ORDER BY e.id`, taskID)
+}
+
 // OpenApprovalIDs lists the ids of the task's approvals not yet closed, regardless of task state.
 func (s *Store) OpenApprovalIDs(taskID string) ([]string, error) {
 	rows, err := s.db.Query(`SELECT json_extract(e.payload, '$.id') FROM events e WHERE e.task_id = ? AND e.type = 'approval'

@@ -11,6 +11,6 @@
   {"name": "ended-with-open-approval", "why": "task.end closes the turn's open approval, with or without the approval.closed the server writes", "steps": [{"op": "ask", "id": "a1"}, {"op": "end", "arg": "done"}], "pending": []},
   {"name": "edit-keeps-choice", "why": "editing my last message does not close an open choice: the server still takes the answer, so the app keeps the card", "steps": [{"op": "ask", "id": "a1", "arg": "choice"}, {"op": "edit"}], "pending": ["a1"]},
   {"name": "say-then-edit-keeps-choice", "why": "same after a follow-up message", "steps": [{"op": "say"}, {"op": "ask", "id": "a1", "arg": "choice"}, {"op": "edit"}], "pending": ["a1"]},
-  {"name": "edit-keeps-approval", "why": "a yes or no approval stays too", "steps": [{"op": "ask", "id": "a1"}, {"op": "edit"}], "pending": ["a1"]},
+  {"name": "edit-refuses-approval", "why": "an edited message is the owner speaking: a yes or no approval is refused", "steps": [{"op": "ask", "id": "a1"}, {"op": "edit"}], "pending": []},
   {"name": "second-task-end", "why": "ending one task of the agent does not touch the other's approval", "steps": [{"op": "start2"}, {"op": "ask", "id": "a1"}, {"op": "ask", "t": 1, "id": "a1"}, {"op": "end", "t": 1, "arg": "done"}], "pending": ["a1"]}
 ]
