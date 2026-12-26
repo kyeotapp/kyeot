@@ -92,6 +92,9 @@ type viewer struct {
 	screens map[string]bool
 	at      string // the block being told
 	inSheet bool
+	told    map[Check]bool
+	texts   map[string]textKind
+	parsed  map[string]any // bundles by their text: every prop that reads one would parse it again
 }
 
 // Look tells the expanded spec raw with the bundles in data. screens are the ids a link may open.
@@ -99,7 +102,7 @@ func Look(raw []byte, data map[string]json.RawMessage, screens []string) View {
 	var s parsedScreen
 	json.Unmarshal(raw, &s)
 	v := View{ID: s.ID, Title: s.Title, Blocks: []BlockView{}}
-	w := &viewer{v: &v, data: data, screens: map[string]bool{}}
+	w := &viewer{v: &v, data: data, screens: map[string]bool{}, told: map[Check]bool{}, parsed: map[string]any{}, texts: map[string]textKind{}}
 	for _, id := range append(slices.Clone(cat.Links.Targets), screens...) {
 		w.screens[id] = true
 	}
@@ -188,7 +191,8 @@ func (v *View) Tell(found ...Check) {
 
 func (w *viewer) check(name, result, at, text, note string) {
 	c := Check{name, result, at, clip(text, 60), note}
-	if !slices.Contains(w.v.Checks, c) {
+	if !w.told[c] {
+		w.told[c] = true
 		w.v.Checks = append(w.v.Checks, c)
 	}
 }
@@ -215,8 +219,11 @@ func (w *viewer) value(raw json.RawMessage) (val any, bound, known bool) {
 	if name == "deck" {
 		return nil, true, false
 	}
-	var bundle any
-	json.Unmarshal(w.data[name], &bundle)
+	bundle, ok := w.parsed[string(w.data[name])]
+	if !ok {
+		json.Unmarshal(w.data[name], &bundle)
+		w.parsed[string(w.data[name])] = bundle
+	}
 	got, _ := resolve(bundle, path)
 	return got, true, true
 }
@@ -593,7 +600,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			w.cut(here+".subtitle", sub, subText, 2, twoLines, width)
 			w.cut(here+".alert", plain(alert["text"]), subText, 2, twoLines, func(phone, scale float64) float64 { return width(phone, scale) - 6 - 6 })
 			w.cut(here+".value", plain(o["value"]), style, 1, oneLine, func(phone, scale float64) float64 { return room(phone)*0.7 - tagsWidth(o["tags"], scale) })
-			if !linked && looksPressable(name) {
+			if !linked && w.kind(name).pressable {
 				w.check("taps", "fix", here, name, "it reads like something to press or write in, and nothing happens. Use a part that does it (a list with notes: true takes text), or drop the row")
 			}
 		case "status":
@@ -690,7 +697,7 @@ func (w *viewer) sheet(list []any, at string) string {
 	json.Unmarshal(raw, &blocks)
 	in := *w
 	inner := View{}
-	in.v, in.inSheet = &inner, true
+	in.v, in.inSheet, in.told = &inner, true, map[Check]bool{}
 	in.blocks(blocks, at+".sheet")
 	for _, c := range inner.Checks {
 		w.check(c.Check, c.Result, c.At, c.Text, c.Note)
@@ -804,7 +811,17 @@ var (
 	joined    = regexp.MustCompile(`\S\s+[·•|]\s+\S|\S·\S`)
 )
 
-func looksPressable(s string) bool { return pressable.MatchString(s) }
+type textKind struct{ pressable, joined, emoji, mark bool }
+
+// kind judges a text once: many lists may show the same bundle, and matching patterns is most of the work.
+func (w *viewer) kind(s string) textKind {
+	k, ok := w.texts[s]
+	if !ok {
+		k = textKind{pressable.MatchString(s), joined.MatchString(s), hasEmoji(s), strings.ContainsAny(s, checkMarks)}
+		w.texts[s] = k
+	}
+	return k
+}
 
 const checkMarks = "☐☑☒✓✔✕✖✗✘"
 
@@ -817,13 +834,14 @@ func hasEmoji(s string) bool {
 // wording checks the texts of one row or block.
 func (w *viewer) wording(at string, texts ...string) {
 	for _, s := range texts {
-		if strings.ContainsAny(s, checkMarks) {
+		k := w.kind(s)
+		if k.mark {
 			w.check("wording", "look", at, s, "a check mark is typed as text. Use a checklist, or a status with a state")
 		}
-		if joined.MatchString(s) {
+		if k.joined {
 			w.check("wording", "look", at, s, "several values are joined into one text with a dot or a bar. Give each its own field, or a comma")
 		}
-		if hasEmoji(s) {
+		if k.emoji {
 			w.check("wording", "look", at, s, "an emoji stands in for an icon. Leave it out, or use an icon the catalog has")
 		}
 	}
