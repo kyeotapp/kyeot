@@ -53,6 +53,8 @@ func TestAckNamesTheGuidePage(t *testing.T) {
 		{"screen that reads a bundle", map[string]any{"type": "ui.put", "screen": screen("b", `{"type":"stat","label":"a","value":{"$data":"nums.total"}}`)}, true, "data"},
 		{"bundle whose shape the screen cannot draw", map[string]any{"type": "data.put", "name": "nums", "data": map[string]any{"total": "many"}}, true, "data"},
 		{"bundle that fits", map[string]any{"type": "data.put", "name": "nums", "data": map[string]any{"total": 3}}, true, ""},
+		{"bundle for a list the user keeps", map[string]any{"type": "data.put", "name": "memo", "data": map[string]any{"items": []any{}}}, true, ""},
+		{"refresh on a list the user keeps", map[string]any{"type": "ui.put", "screen": screen("memo", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"refresh","say":"Rebuild memo","data":"memo"}`)}, true, "refresh"},
 		{"date the countdown cannot read", map[string]any{"type": "ui.put", "screen": screen("c", `{"type":"countdown","label":"a","to":"soon"}`)}, true, "component/countdown"},
 	} {
 		ack := send(tc.msg)

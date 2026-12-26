@@ -23,6 +23,7 @@ The deck writes `reason` in Korean or English, whatever your language is.
 | The tab bar is full, the screen went outside it (it lists the current tabs) | Tell the user as is → guide/place |
 | Values are fixed in the spec | Move them to a bundle, unless the user asked for a fixed snapshot → guide/data |
 | A bundle is read but has no refresh | Add one → guide/refresh. A list only the user fills: leave it |
+| A refresh sits on a list the user keeps | Take the `refresh` out and upload the screen again → guide/refresh |
 | The write is saved in the draft | Tell the user it shows in the tab once they save |
 | "kept as a preview, not on the tab bar and not saved yet" | The screen waits under your answer. Do not say it was added → guide/check-screen; where it sits once added → guide/place |
 | "kept as a preview: the saved screen … is unchanged" | The saved screen stays until the user presses Save. Do not say it is changed → guide/check-screen |

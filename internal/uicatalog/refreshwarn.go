@@ -54,6 +54,9 @@ func RefreshWarnings(raw []byte, live func(bundle string) bool) []string {
 	if len(fixed) > 0 {
 		out = append([]string{"blocks[" + strings.Join(fixed, ", ") + "]: 값이 설계도에 박혀 있어 화면을 다시 올리기 전에는 바뀌지 않는다. 바뀌는 숫자면 data.put 묶음에 넣고 {\"$data\": \"묶음.경로\"} 로 가리킨다. 일부러 고정한 기록이면 그대로 둔다"}, out...)
 	}
+	if hasRefresh {
+		out = append(out, refreshOnKept(s.Blocks, BundlesRead(raw))...)
+	}
 	if !hasRefresh {
 		kept := keptByHand(s.Blocks)
 		var stale []string
@@ -90,6 +93,39 @@ func keptByHand(blocks []map[string]json.RawMessage) map[string]bool {
 		}
 	}
 	return kept
+}
+
+// refreshOnKept reports a refresh whose only work would be a list the user keeps by hand: pressing it asks the agent to build
+// the list again and upload it over what the user wrote. A refresh that names bundles (data, bundles) is judged by those;
+// one that names none (say or routine only) by every bundle the screen reads. One bundle that is computed is enough to stay quiet.
+func refreshOnKept(blocks []map[string]json.RawMessage, read map[string]bool) []string {
+	kept := keptByHand(blocks)
+	var out []string
+	for i, b := range blocks {
+		var typ, data string
+		var bundles []string
+		json.Unmarshal(b["type"], &typ)
+		if typ != "refresh" {
+			continue
+		}
+		json.Unmarshal(b["data"], &data)
+		json.Unmarshal(b["bundles"], &bundles)
+		named := bundles
+		if data != "" {
+			named = append(named, data)
+		}
+		if len(named) == 0 {
+			for name := range read {
+				named = append(named, name)
+			}
+		}
+		if len(named) == 0 || slices.ContainsFunc(named, func(name string) bool { return !kept[name] }) {
+			continue
+		}
+		slices.Sort(named)
+		out = append(out, fmt.Sprintf("blocks[%d]: refresh 가 다시 받을 것이 묶음 %s 뿐인데, 사용자가 직접 적고 지우는 목록이다. 누르면 목록을 다시 만들어 올리라는 요청이 나가 사용자가 적은 것을 덮어쓴다. 이 refresh 를 뺀다", i, strings.Join(slices.Compact(named), ", ")))
+	}
+	return out
 }
 
 // literalValue: a value written into the spec rather than read from a bundle. {"$data": …} has no value key, so it never counts.

@@ -45,7 +45,7 @@ Not for: any other button → guide/actions; a refresh message that just arrived
 |---|---|
 | A button that reloads numbers is `refresh`, not `button`, also when it is labeled "Refresh" (갱신, 새로고침) | A `button` opens a conversation draft; `refresh` stays on the screen and waits for the bundle |
 | Do not make a `refresh` with only `data` | That form is for Kyeot sensor bundles |
-| Add no `refresh` to a list only the user fills, and leave it that way when a `reason` says the bundle has no refresh | There is nothing to compute again |
+| Add no `refresh` to a list only the user fills (a notes list → guide/notes, or a `list` with `remove`), and leave it that way when a `reason` says the bundle has no refresh. If one is already there, take it out | The button's message asks to rebuild the bundle, and that upload overwrites what the user wrote |
 | A routine behind a refresh button uploads on every run that could read its source, also when the source has nothing yet: same shape, empty lists or zeros | The refresh succeeds only when the bundle is uploaded |
 | When the source could not be read, do not upload made-up zeros; leave the bundle as it is | Zeros would look like real values |
 | Do not let a job behind a refresh button skip a run because its input did not change → guide/schedule | The skipped run uploads nothing, so the button times out |

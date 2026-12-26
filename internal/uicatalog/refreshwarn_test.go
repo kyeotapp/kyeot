@@ -30,6 +30,16 @@ func TestRefreshWarnings(t *testing.T) {
 		{"deck values refresh themselves", `{"type":"stats","items":[{"label":"Asks","value":{"$data":"deck.approvals.count"}}]}`, nil},
 		{"sensor bundle refreshes itself", `{"type":"gauge","value":{"$data":"disk.used_pct"}}`, nil},
 		{"labels and settings are not values", `{"type":"text","text":"hello"},{"type":"progress","label":"Goal","value":{"$data":"g.now"},"goal":10},{"type":"refresh","routine":"job_1"}`, nil},
+		{"refresh that names a list the user keeps", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"refresh","say":"Rebuild memo and upload it again","data":"memo"}`, []string{"blocks[1]: refresh 가 다시 받을 것이 묶음 memo 뿐"}},
+		{"refresh with say only on a screen of kept lists", `{"type":"list","notes":true,"items":{"$data":"links.items"}},{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"refresh","say":"Rebuild"}`, []string{"묶음 links, memo 뿐"}},
+		{"refresh with a routine only on a kept list", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"refresh","routine":"job_1"}`, []string{"사용자가 직접 적고 지우는 목록"}},
+		{"refresh listing only kept bundles", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"refresh","say":"x","bundles":["memo"]}`, []string{"묶음 memo 뿐"}},
+		{"refresh that also serves a computed bundle", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"stat","label":"Open","value":{"$data":"status.open"}},{"type":"refresh","say":"Recount"}`, nil},
+		{"refresh that names the computed bundle beside a kept list", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"stat","label":"Open","value":{"$data":"status.open"}},{"type":"refresh","say":"Recount","data":"status"}`, nil},
+		{"refresh naming the kept and the computed bundle", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"stat","label":"Open","value":{"$data":"status.open"}},{"type":"refresh","say":"Recount","data":"memo","bundles":["status"]}`, nil},
+		{"refresh beside a kept list and a sensor", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"gauge","value":{"$data":"disk.used_pct"}},{"type":"refresh","say":"Measure"}`, nil},
+		{"a bundle the list shares with a number is computed", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"stat","label":"n","value":{"$data":"memo.count"}},{"type":"refresh","say":"Recount","data":"memo"}`, nil},
+		{"refresh on a screen that reads nothing", `{"type":"text","text":"x"},{"type":"refresh","say":"Check"}`, nil},
 		{"table of words", `{"type":"table","columns":["a","b"],"rows":[["x","y"]]}`, nil},
 		{"empty list", `{"type":"bars","items":[]}`, nil},
 	}
@@ -41,6 +51,19 @@ func TestRefreshWarnings(t *testing.T) {
 		for i, w := range c.want {
 			if !strings.Contains(got[i], w) {
 				t.Fatalf("%s: warning %d %q lacks %q", c.name, i, got[i], w)
+			}
+		}
+	}
+}
+
+// No shipped template carries a refresh that would overwrite a list the user keeps.
+func TestTemplatesHaveNoRefreshOnKeptLists(t *testing.T) {
+	for _, tp := range Templates() {
+		for _, raw := range append([][]byte{Stamped(tp.Spec, tp.ID, tp.ID)}, bytesOf(tp.Screens)...) {
+			for _, w := range RefreshWarnings(raw, func(string) bool { return false }) {
+				if strings.Contains(w, "사용자가 직접 적고 지우는 목록") {
+					t.Errorf("template %s: %s", tp.ID, w)
+				}
 			}
 		}
 	}
