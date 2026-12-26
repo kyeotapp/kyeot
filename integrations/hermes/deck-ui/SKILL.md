@@ -1,7 +1,7 @@
 ---
 name: deck-ui
 description: "Kyeot (곁) app: tabs, screens, notes, routines. Start here before you build or change a tab or screen, write down or find a note, handle a message sent from a screen, or create or edit any routine."
-version: 2.0.0
+version: 2.0.1
 author: kyeot
 license: MIT
 platforms: [macos, linux]
@@ -41,7 +41,8 @@ Take the first matching row.
 |---|---|
 | The task's `task.start` has `via`, or the message has a sentence about a refresh button ("Sent from the refresh button on …", 「… 갱신 단추에서 보냈어요」), or is a swiped-away row, "Postpone …", "The bundle does not match …", "New version blocks (JSON):", or a link to summarize from a note | → guide/from-the-app |
 | The message starts "This conversation is about the screen …" (「이 대화는 … 화면을 고치는 대화예요」), or has a "Request from the screen" line or a "The person picked one block" line | → guide/edit-screen |
-| "Note this", "save this link", "what did I note about …". Also a new tab where the user keeps notes, links, or things to read: this row wins over the next and over `reading` | → guide/notes |
+| A note's key (키 …), "what did I note" | → guide/find-note |
+| "Note this", "save this link", a new tab for notes, links or reading: this wins over the next row and `reading` | → guide/notes |
 | A new tab, screen, or dashboard. Also "a tab that refreshes every morning": build the tab first | → guide/new-screen |
 | A change to a tab that exists: add a block, change a color, rename it (move, hide, delete: rows below) | → guide/edit-screen |
 | "Fill it in" on a template tab | → guide/templates |

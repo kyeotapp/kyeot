@@ -84,6 +84,7 @@ func (s *Store) DeleteScreenTask(ownerID, agentID, screenID string) (task string
 		`DELETE FROM screen_tasks WHERE task_id = ?`,
 		`DELETE FROM uploads WHERE task_id = ?`,
 		`DELETE FROM events WHERE task_id = ?`,
+		`DELETE FROM note_grants WHERE task_id = ?`,
 		`DELETE FROM list_prefs WHERE kind = '` + ListTasks + `' AND target_id = ?`,
 		`DELETE FROM tasks WHERE id = ?`,
 	} {

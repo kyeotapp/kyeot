@@ -85,7 +85,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `data.put` | `name`, `data` 객체 | 데이터 묶음을 통째로 올리거나 바꿀 때. 결과는 `ui.ack` |
 | `data.remove` | `name` | 데이터 묶음을 지울 때. 결과는 `ui.ack` |
 | `note.add` | `text`, (`name`) | 사용자가 적어 달라고 할 때. `notes: true` 인 `list` 에 사용자의 메모로 들어간다. `name` 은 `묶음.목록` 이고 메모 목록이 여럿일 때만 필요하다. 결과는 `ui.ack` |
-| `note.find` | (`text`) | 사용자가 자기 메모를 물을 때. 메모 설정에서 켜기 전에는 거절된다. `ui.ack` 의 `ui` 에 `{notes: [{title, text, made, edited, digest}], total}` 이 온다 |
+| `note.find` | (`text`, `ref`, `task`) | 사용자가 자기 메모를 물을 때. `text` 는 낱말로 찾기이고, 메모 설정에서 켜기 전에는 거절된다. `ui.ack` 의 `ui` 에 `{notes: [{ref, title, text, made, edited, digest, digests}], total}` 이 온다. `digests` 는 링크마다의 요약, `digest` 는 첫 링크의 요약이다. `ref` 는 그 키의 메모 하나를 전체 글로 준다. 찾기가 꺼져 있어도 사용자가 그 메모에서 시작한 대화(말에 키가 적혀 있다)에서는 읽을 수 있다. `task` 는 그 대화다. 없으면 서버가 지금 돌고 있는 대화 하나를, 여럿이면 `tool` 이 열려 있는 하나를 고른다 |
 
 `ui.*` 와 `data.*` 에 `req` 문자열을 붙이면 `ui.ack` 에 그대로 돌아온다. 동시에 보낸 요청의 답을 구별할 때 쓴다.
 
@@ -343,7 +343,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `POST /data/put` | 본문 `{"name", "data"}` 가 `data.put` | 같은 모양 |
 | `POST /data/remove` | 본문 `{"name"}` 가 `data.remove` | 같은 모양 |
 | `POST /note/add` | 본문 `{"text", "to"}` 가 `note.add` | 같은 모양 |
-| `GET /note/find?q=` | `note.find` | `{notes, total}` |
+| `GET /note/find?q=` 또는 `?ref=` | `note.find` | `{notes, total}` |
 
 덱이 거절하면 HTTP 400 에 `reason` 을 그대로 실어서 에이전트가 읽고 고칠 수 있게 한다. 덱에 붙어 있지 않으면 503, 5초 안에 답이 없으면 504 다. 브리지는 요청을 하나씩 보내고 답을 받은 뒤에 다음 요청을 보낸다(`req` 를 붙이면 동시에 보내도 구별할 수 있다). 에이전트가 이 주소를 쓰는 법은 스킬(`integrations/hermes/deck-ui/SKILL.md`)로 알려 준다. 다른 에이전트를 붙일 때도 그 에이전트가 부를 수 있는 도구에 맞춰 같은 모양의 주소를 두면 된다.
 

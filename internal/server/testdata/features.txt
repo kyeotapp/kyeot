@@ -68,3 +68,5 @@ tasks.screens
 tasks.draft
 ui.view
 guide
+notes.digests
+notes.ask

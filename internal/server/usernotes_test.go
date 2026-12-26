@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/store"
 )
 
 func memoRig(t *testing.T) draftRig {
@@ -169,5 +171,175 @@ func TestNoteReminder(t *testing.T) {
 	}
 	if strings.Count(value, `"remind":`) != 1 {
 		t.Fatalf("the one that came is forgotten, the other waits: %s", value)
+	}
+}
+
+func digestsOf(t *testing.T, r draftRig, title string) string {
+	t.Helper()
+	var v struct {
+		Items []struct {
+			Title string
+			Own   struct{ Digests []store.LinkDigest }
+		}
+	}
+	json.Unmarshal(uiOf(t, r.h, r.id).Data["memo"].Value, &v)
+	var out []string
+	for _, x := range v.Items {
+		if x.Title == title {
+			for _, d := range x.Own.Digests {
+				out = append(out, strings.TrimSpace(d.URL+" "+d.State+" "+strings.Join(d.Lines, " ")))
+			}
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// Every link of a note has a summary of its own: asked, failed and finished apart from the others.
+func TestDigestOfEachLink(t *testing.T) {
+	r := memoRig(t)
+	const key, a, b = "note:aaaaaaaa", "https://a.example/x", "https://b.example/y"
+	setRow(r, "items", key, "Two\n"+a+"?\nsee ("+b+").")
+	ask := func(url string) int {
+		return r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": key, "url": url}, nil)
+	}
+	start := func() protocol.ServerMessage {
+		for {
+			if m := readServer(t, r.conn); m.Type == "task.start" {
+				return m
+			}
+		}
+	}
+	finish := func(task, answer, want string) {
+		t.Helper()
+		agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: task, Text: answer})
+		agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: task, Result: "done"})
+		for range 200 {
+			if digestsOf(t, r, "Two") == want {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%q, want %q", digestsOf(t, r, "Two"), want)
+	}
+	if s := ask("https://c.example/z"); s != 400 {
+		t.Fatalf("a link the note does not have: %d", s)
+	}
+	if ask(b) != 204 || ask(b) != 204 { // the second changes nothing: it is being read
+		t.Fatal("ask")
+	}
+	second := start()
+	if !strings.HasSuffix(second.Text, "\n"+b) {
+		t.Fatalf("the link that was asked for: %s", second.Text)
+	}
+	if ask("") != 204 { // an older app names none
+		t.Fatal("ask the first")
+	}
+	first := start()
+	if !strings.HasSuffix(first.Text, "\n"+a) {
+		t.Fatalf("the first link, and one task for each: %s", first.Text)
+	}
+	finish(second.Task, "About b.", b+"  About b., "+a+" running")
+	finish(first.Task, "Could not read", b+"  About b., "+a+" failed")
+	own, _ := ownOf(t, r, "Two")
+	if v := string(uiOf(t, r.h, r.id).Data["memo"].Value); !strings.Contains(v, `"digestFailed":true`) || strings.Contains(v, `"digest":`) {
+		t.Fatalf("an older app sees the first link's: %+v %s", own, v)
+	}
+	patchNotes(t, r, map[string]any{"find": true})
+	if f := agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Text: "about"}); !strings.Contains(string(f.UI), `"digests":[{"lines":["About b."],"url":"`+b+`"}]`) {
+		t.Fatalf("found by any link's summary: %s", f.UI)
+	}
+	setRow(r, "items", key, "Two\n"+a)
+	if got := digestsOf(t, r, "Two"); got != a+" failed" {
+		t.Fatalf("a link taken out takes its summary along: %q", got)
+	}
+	setRow(r, "items", key, nil)
+	setRow(r, "items", key, "Two\n"+a+" "+b)
+	if got := digestsOf(t, r, "Two"); got != "" {
+		t.Fatalf("a deleted note leaves no summary: %q", got)
+	}
+}
+
+func TestAgentNoteSummarizesEveryLink(t *testing.T) {
+	r := memoRig(t)
+	patchNotes(t, r, map[string]any{"digest": true})
+	text := "Links"
+	for i := range 12 {
+		text += fmt.Sprintf("\nhttps://a.example/%d", i)
+	}
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.add", Text: text}), true)
+	if got := digestsOf(t, r, "Links"); strings.Count(got, "running") != 10 || !strings.Contains(got, "https://a.example/9 ") {
+		t.Fatalf("each link, ten at most: %s", got)
+	}
+}
+
+// A conversation started from a note may read that note alone, and only while the agent works in it.
+func TestAskAboutANote(t *testing.T) {
+	r := memoRig(t)
+	long := "Plan\n" + strings.Repeat("secret ", 200) + "the end"
+	setRow(r, "items", "note:aaaaaaaa", long)
+	setRow(r, "items", "note:bbbbbbbb", "Other secret")
+	refOf := func(title string) string {
+		var v struct {
+			Items []struct {
+				Title string
+				Own   struct{ Ref string }
+			}
+		}
+		json.Unmarshal(uiOf(t, r.h, r.id).Data["memo"].Value, &v)
+		for _, x := range v.Items {
+			if x.Title == title {
+				return x.Own.Ref
+			}
+		}
+		t.Fatalf("no note %q", title)
+		return ""
+	}
+	plan, other := refOf("Plan"), refOf("Other secret")
+	open := func(note string) string {
+		t.Helper()
+		var task protocol.Task
+		if s := r.h.API("POST", "/api/tasks", map[string]any{"agentId": r.id, "text": "about it", "note": note}, &task); s != http.StatusCreated {
+			t.Fatalf("start: %d", s)
+		}
+		return task.ID
+	}
+	read := func(task, ref string) protocol.ServerMessage {
+		return agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Task: task, Ref: ref})
+	}
+	refused := func(when string, a protocol.ServerMessage) {
+		t.Helper()
+		if *a.OK || strings.Contains(string(a.UI)+a.Reason, "secret") {
+			t.Fatalf("%s: %+v", when, a)
+		}
+	}
+	refused("no conversation", read("", plan))
+	asked := open(plan)
+	if a := read("", plan); !*a.OK || !strings.Contains(string(a.UI), "the end") {
+		t.Fatalf("the whole note, without naming the only conversation: %+v", a)
+	}
+	refused("another note", read(asked, other))
+	refused("no such note", read(asked, "0000000000000000"))
+	refused("searching stays off", agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Text: "secret"}))
+	plain := open("")
+	refused("another conversation", read(plain, plan))
+	refused("cannot tell which conversation", read("", plan))
+	if a := read(asked, plan); !*a.OK {
+		t.Fatalf("named: %+v", a)
+	}
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: asked, Result: "done"})
+	refused("after the turn", read(asked, plan))
+	if s := r.h.API("POST", "/api/tasks/"+asked+"/messages", map[string]any{"text": "and then?"}, nil); s >= 300 {
+		t.Fatalf("go on: %d", s)
+	}
+	if a := read(asked, plan); !*a.OK {
+		t.Fatalf("the next turn of the same conversation: %+v", a)
+	}
+	refused("a ref that names nothing opens nothing", read(open("0000000000000000"), plan))
+	setRow(r, "items", "note:aaaaaaaa", nil)
+	setRow(r, "items", "note:aaaaaaaa", "Plan\nsecret again")
+	refused("deleting the note closes it", read(asked, plan))
+	patchNotes(t, r, map[string]any{"find": true})
+	if a := read("", plan); !*a.OK {
+		t.Fatalf("searchable notes can be read by ref: %+v", a)
 	}
 }

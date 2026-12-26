@@ -26,6 +26,7 @@ const (
 	maxFoundText  = 600 // characters of one note handed to the agent
 	digestLines   = 3
 	digestTags    = 3
+	maxAutoDigest = 10 // links of one new note summarized on their own; the rest keep their button. Same as the app's
 )
 
 // NoteListPatch changes what the owner set for a notes list; a field left out stays.
@@ -100,12 +101,12 @@ func noRow(err error) error {
 	return err
 }
 
-// AskDigest has the agent read the link in a note and summarize it. The agent gets the address only, never the note.
-func (h *hub) AskDigest(ownerID, agentID, name, list, key, lang string) error {
-	return h.ownedNotes(ownerID, agentID, name, list, func() error { return h.askDigest(ownerID, agentID, name, list, key, lang) })
+// AskDigest has the agent read one link in a note and summarize it, the first when address is empty. The agent gets the address only, never the note.
+func (h *hub) AskDigest(ownerID, agentID, name, list, key, address, lang string) error {
+	return h.ownedNotes(ownerID, agentID, name, list, func() error { return h.askDigest(ownerID, agentID, name, list, key, address, lang) })
 }
 
-func (h *hub) askDigest(ownerID, agentID, name, list, key, lang string) error {
+func (h *hub) askDigest(ownerID, agentID, name, list, key, address, lang string) error {
 	users, err := h.store.UserRows(agentID)
 	if err != nil {
 		return err
@@ -115,25 +116,27 @@ func (h *hub) askDigest(ownerID, agentID, name, list, key, lang string) error {
 		return reject(http.StatusNotFound, "없는 줄")
 	}
 	u := users[name][i]
-	if u.Digesting {
-		return nil
+	raw, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return err
 	}
-	address, _ := store.FirstAddress(u.Text)
-	if u.Row == nil { // the agent's own row, untouched: its key is the address it opens
-		raw, err := h.store.DataRaw(agentID)
-		if err != nil {
-			return err
-		}
-		address, _ = store.FirstAddress(store.RowKey(store.FindRow(raw[name].Value, list, key)))
-	}
-	if address == "" {
+	all := store.NoteAddresses(u, raw[name].Value)
+	switch {
+	case len(all) == 0:
 		return reject(http.StatusBadRequest, "링크가 없는 메모다")
+	case address == "":
+		address = all[0]
+	case !slices.Contains(all, address): // the agent opens only what the owner wrote down
+		return reject(http.StatusBadRequest, "이 메모에 없는 링크다")
+	}
+	if slices.ContainsFunc(u.Digests, func(d store.LinkDigest) bool { return d.URL == address && d.State == "running" }) {
+		return nil
 	}
 	t, err := h.startTaskLocked(ownerID, agentID, digestAsk.in(lang)+"\n"+address, lang, nil, startOpts{hidden: true, quiet: true})
 	if err != nil {
 		return err
 	}
-	return h.store.AskDigest(agentID, name, list, key, t.ID)
+	return h.store.AskDigest(ownerID, agentID, name, list, key, address, t.ID)
 }
 
 var digestAsk = words{
@@ -167,7 +170,7 @@ func parseDigest(text string) (d store.Digest, ok bool) {
 	return d, len(d.Lines) > 0
 }
 
-// digestEnded puts the summary on the note when the task that was reading its link ends. A task that ended without one leaves the note marked as failed.
+// digestEnded puts the summary on the note when the task that was reading its link ends. A task that ended without one leaves that link marked as failed.
 func (h *hub) digestEnded(ownerID, agentID, taskID string) error {
 	if !h.store.DigestTask(taskID) {
 		return nil
@@ -176,18 +179,6 @@ func (h *hub) digestEnded(ownerID, agentID, taskID string) error {
 	d, ok := parseDigest(h.store.LastAgentText(taskID))
 	if !ok {
 		return nil
-	}
-	if events, err := h.store.Events(taskID); err == nil {
-		for _, e := range events {
-			if e.Type == "task.start" {
-				raw, _ := json.Marshal(e.Payload)
-				var asked struct {
-					Text string `json:"text"`
-				}
-				json.Unmarshal(raw, &asked)
-				d.URL, _ = store.FirstAddress(asked.Text)
-			}
-		}
 	}
 	err := h.store.SetDigest(taskID, d)
 	if errors.Is(err, store.ErrNotFound) {
@@ -231,8 +222,9 @@ func (h *hub) agentAddNote(a store.AgentAuth, to, text string) (id, note string,
 		return to, "", err
 	}
 	if set, err := h.noteList(a.ID, name, list); err == nil && set.Digest {
-		if address, _ := store.FirstAddress(text); address != "" {
-			if err := h.askDigest(a.OwnerID, a.ID, name, list, key, ""); err != nil {
+		all := store.Addresses(text)
+		for _, address := range all[:min(len(all), maxAutoDigest)] {
+			if err := h.askDigest(a.OwnerID, a.ID, name, list, key, address, ""); err != nil {
 				log.Printf("summarize a new note's link: %v", err)
 			}
 		}
@@ -261,13 +253,47 @@ func (h *hub) noteLists(agentID string) (lists []string, err error) {
 }
 
 type foundNote struct {
-	Title  string        `json:"title"`
-	Text   string        `json:"text"`
-	Made   string        `json:"made"`
-	Edited string        `json:"edited"`
-	Digest *store.Digest `json:"digest,omitempty"`
-	hits   int
-	at     int64
+	Ref     string         `json:"ref,omitempty"`
+	Title   string         `json:"title"`
+	Text    string         `json:"text"`
+	Made    string         `json:"made"`
+	Edited  string         `json:"edited"`
+	Digest  *store.Digest  `json:"digest,omitempty"`  // the first link's
+	Digests []store.Digest `json:"digests,omitempty"` // every link's
+	hits    int
+	at      int64
+}
+
+// listedNotes are the notes of one list as the owner sees them, texts whole.
+func listedNotes(bundle json.RawMessage, list string) (notes []foundNote) {
+	var lists map[string]json.RawMessage
+	var rows []struct {
+		Title    string `json:"title"`
+		Subtitle string `json:"subtitle"`
+		Own      struct {
+			Ref     string             `json:"ref"`
+			Text    string             `json:"text"`
+			Made    int64              `json:"made"`
+			Edited  int64              `json:"edited"`
+			Digest  *store.Digest      `json:"digest"`
+			Digests []store.LinkDigest `json:"digests"`
+		} `json:"own"`
+	}
+	json.Unmarshal(bundle, &lists)
+	json.Unmarshal(lists[list], &rows)
+	for _, r := range rows {
+		n := foundNote{Ref: r.Own.Ref, Title: r.Title, Text: r.Own.Text, Made: day(r.Own.Made), Edited: day(r.Own.Edited), Digest: r.Own.Digest, at: r.Own.Edited}
+		if n.Text == "" {
+			n.Text = strings.TrimSpace(r.Title + "\n" + r.Subtitle)
+		}
+		for _, d := range r.Own.Digests {
+			if len(d.Lines) > 0 {
+				n.Digests = append(n.Digests, d.Digest)
+			}
+		}
+		notes = append(notes, n)
+	}
+	return notes
 }
 
 // agentFindNotes gives the agent the notes that match query, newest first when equally good, from the lists the owner lets it read.
@@ -290,27 +316,10 @@ func (h *hub) agentFindNotes(agentID, query string) (json.RawMessage, error) {
 			continue
 		}
 		open = true
-		var bundle map[string]json.RawMessage
-		var rows []struct {
-			Title    string `json:"title"`
-			Subtitle string `json:"subtitle"`
-			Own      struct {
-				Text   string        `json:"text"`
-				Made   int64         `json:"made"`
-				Edited int64         `json:"edited"`
-				Digest *store.Digest `json:"digest"`
-			} `json:"own"`
-		}
-		json.Unmarshal(data[name].Value, &bundle)
-		json.Unmarshal(bundle[list], &rows)
-		for _, r := range rows {
-			n := foundNote{Title: r.Title, Text: r.Own.Text, Made: day(r.Own.Made), Edited: day(r.Own.Edited), Digest: r.Own.Digest, at: r.Own.Edited}
-			if n.Text == "" {
-				n.Text = strings.TrimSpace(r.Title + "\n" + r.Subtitle)
-			}
+		for _, n := range listedNotes(data[name].Value, list) {
 			in := strings.ToLower(n.Text)
-			if n.Digest != nil {
-				in += " " + strings.ToLower(strings.Join(append(slices.Clone(n.Digest.Lines), n.Digest.Tags...), " "))
+			for _, d := range n.Digests {
+				in += " " + strings.ToLower(strings.Join(append(slices.Clone(d.Lines), d.Tags...), " "))
 			}
 			for _, w := range words {
 				if strings.Contains(in, w) {
@@ -334,6 +343,66 @@ func (h *hub) agentFindNotes(agentID, query string) (json.RawMessage, error) {
 		return int(min(max(b.at-a.at, -1), 1))
 	})
 	return json.Marshal(map[string]any{"notes": found[:min(len(found), maxFoundNotes)], "total": len(found)})
+}
+
+// agentReadNote gives the agent one whole note by its ref: from a list it may search, or one the owner opened to the conversation it is working in.
+// The refusal is the same for a note that is not there, so a ref tells nothing.
+func (h *hub) agentReadNote(agentID, task, ref string) (json.RawMessage, error) {
+	name, list, key, err := h.noteByRef(agentID, ref)
+	if err != nil {
+		return nil, err
+	}
+	refused := reject(http.StatusForbidden, "이 키의 메모를 읽을 수 없다. 사용자가 이 대화에 열어 준 메모가 아니거나 지운 메모다. 사용자에게 그 메모를 열고 「에이전트에게 물어보기」로 다시 물어 달라고 한다")
+	if key == "" {
+		return nil, refused
+	}
+	set, err := h.noteList(agentID, name, list)
+	if err != nil {
+		return nil, err
+	}
+	if !set.Find && !h.store.NoteGranted(agentID, h.writeTask(agentID, task), name, list, key) {
+		return nil, refused
+	}
+	data, err := h.store.Data(agentID)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range listedNotes(data[name].Value, list) {
+		if n.Ref == ref {
+			return json.Marshal(map[string]any{"notes": []foundNote{n}, "total": 1})
+		}
+	}
+	return nil, refused
+}
+
+// noteByRef finds the note with this ref on the agent's notes lists; key is empty when there is none.
+func (h *hub) noteByRef(agentID, ref string) (name, list, key string, err error) {
+	lists, err := h.noteLists(agentID)
+	if err != nil {
+		return "", "", "", err
+	}
+	users, err := h.store.UserRows(agentID)
+	if err != nil {
+		return "", "", "", err
+	}
+	for _, to := range lists {
+		name, list, _ := strings.Cut(to, ".")
+		for _, u := range users[name] {
+			if u.List == list && !u.Gone && store.RowRef(name, list, u.Key) == ref {
+				return name, list, u.Key, nil
+			}
+		}
+	}
+	return "", "", "", nil
+}
+
+// grantNote opens one note to a conversation the owner starts from it. A ref that names no note opens nothing, and the conversation starts all the same.
+func (h *hub) grantNote(ownerID, agentID, task, ref string) error {
+	name, list, key, err := h.noteByRef(agentID, ref)
+	if err != nil || key == "" {
+		return err
+	}
+	return h.store.GrantNote(ownerID, agentID, task, name, list, key)
 }
 
 func day(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }

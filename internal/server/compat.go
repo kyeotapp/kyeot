@@ -92,4 +92,6 @@ var Features = []string{
 	// GET /guide, /guide/{page}, /guide/component/{name}, /guide/template/{id}: the agent pages as text/markdown, no token. ui.ack guide names the page to read
 	// after a rejection or a note. task.start carries via (refresh, button, check) when the task was started from a screen entry (tasks.via); the text is never changed
 	"guide",
+	"notes.digests", // POST …/ui/data/{name}/digest takes url, one of the note's links; own.digests [{url, lines, tags, state: running|failed}] has one per link. own.digest stays the first link's
+	"notes.ask",     // POST /api/tasks takes note, a note's own.ref: the agent may read that one note whole (note.find ref) while it works in that conversation, with the list's find switch off too
 }

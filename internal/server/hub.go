@@ -670,19 +670,20 @@ type startOpts struct {
 	hidden, quiet      bool
 	via                *protocol.TaskVia // the screen entry that sent text (tasks.via)
 	drafts             bool              // tasks.draft
+	note               string            // notes.ask: ref of the note this conversation may read
 	idem               *store.IdemClaim  // the request's key, settled with the task
 }
 
 // StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
 // a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
-func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, drafts bool, idem *store.IdemClaim) (protocol.Task, error) {
+func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, drafts bool, note string, idem *store.IdemClaim) (protocol.Task, error) {
 	if via != nil && (!slices.Contains(protocol.TaskViaKinds, via.Kind) || !uicatalog.ValidBundleName(via.Screen)) {
 		via = nil
 	}
 	if via != nil {
 		via.Title = h.store.ScreenTitle(agentID, via.Screen) // outside the hub lock: one row read
 	}
-	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via, drafts: drafts && !quiet, idem: idem})
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via, drafts: drafts && !quiet, note: note, idem: idem})
 }
 
 func (h *hub) startTask(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
@@ -715,6 +716,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	}
 	if lang != "ko" && lang != "en" {
 		lang = ""
+	}
+	if o.note != "" {
+		if err := h.grantNote(ownerID, agentID, t.ID, o.note); err != nil {
+			return h.failStart(ownerID, t.ID, lang, atts, err)
+		}
 	}
 	if o.screen != "" {
 		if err := h.store.TieScreenTask(ownerID, agentID, o.screen, t.ID); err != nil {
