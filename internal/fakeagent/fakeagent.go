@@ -337,7 +337,7 @@ func makeScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bo
 	done := true
 	send(protocol.AgentMessage{Type: "tool", Task: msg.Task, Call: "ui-1", Phase: "started", Name: "terminal", Summary: "curl ui/put"})
 	if strings.Contains(msg.Text, "메모 화면") {
-		putNotes(send, title)
+		putNotes(send, title+" 노트")
 	}
 	for _, s := range [][3]string{{"run-log-detail", title + " 자세히", "hidden"}, {"run-log", title, ""}} {
 		spec, _ := json.Marshal(map[string]any{"version": 1, "id": s[0], "title": s[1], "icon": "figure.run", "blocks": []map[string]string{{"type": "text", "text": title + " 내용"}}})
