@@ -177,3 +177,12 @@ func TestNotesKeepTextTimesAndSort(t *testing.T) {
 		t.Fatalf("settings are kept one by one and outlive an upload: %+v", n)
 	}
 }
+
+// The skill tells agents to give their rows an id, so an id is no mistake.
+func TestRowIDsBringNoWarning(t *testing.T) {
+	r := memoRig(t)
+	a := agentWrites(t, r.conn, protocol.AgentMessage{Type: "data.put", Name: "memo", Data: json.RawMessage(`{"items":[{"id":"a","title":"x"}]}`)})
+	if w := uiOf(t, r.h, r.id).Data["memo"].Warnings; !*a.OK || a.Reason != "" || len(w) != 0 {
+		t.Fatalf("%+v %v", a, w)
+	}
+}
