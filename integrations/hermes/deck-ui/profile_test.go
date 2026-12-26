@@ -36,10 +36,19 @@ func TestInstallKeyReplacesOurCopyWithOldKey(t *testing.T) {
 	if !bytes.Contains(got, []byte("7701/h/newkey")) || bytes.Contains(got, []byte("oldkey")) {
 		t.Fatal("was not changed to the new key")
 	}
+	if bk, _ := filepath.Glob(Path(home) + ".bak-*"); len(bk) != 0 {
+		t.Fatalf("our own copy with another key needs no backup: %v", bk)
+	}
 	edited := append(append([]byte{}, got...), "\nedited line\n"...)
 	os.WriteFile(Path(home), edited, 0o644)
-	if res, _ := InstallKey(home, "newkey"); res != Kept {
-		t.Fatalf("hand-edited same version must be left: %s", res)
+	if res, _ := InstallKey(home, "newkey"); res != Updated {
+		t.Fatalf("an edited copy is replaced, whatever its version: %s", res)
+	}
+	if now, _ := os.ReadFile(Path(home)); !bytes.Equal(now, got) {
+		t.Fatal("the edited copy was not replaced by the profile's skill")
+	}
+	if bk, _ := filepath.Glob(Path(home) + ".bak-*"); len(bk) != 1 {
+		t.Fatalf("want one backup of the edited copy: %v", bk)
 	}
 }
 
@@ -103,7 +112,11 @@ func TestRemoveKeepsSkillBehindLinkedFolder(t *testing.T) {
 	home, real := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(home, "skills"), 0o755)
 	os.Symlink(real, filepath.Join(home, "skills", "productivity"))
-	if _, err := Install(home); err != nil {
+	if res, err := Install(home); err != nil || res != LinkedDir {
+		t.Fatalf("install through a linked folder: %s %v", res, err)
+	}
+	os.MkdirAll(filepath.Join(real, "deck-ui"), 0o755)
+	if err := os.WriteFile(filepath.Join(real, "deck-ui", "SKILL.md"), Skill, 0o644); err != nil { // as an older kyeot left it
 		t.Fatal(err)
 	}
 	if res, err := Remove(home); err != nil || res != Kept {

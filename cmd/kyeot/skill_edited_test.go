@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,8 +12,9 @@ import (
 	"github.com/kyeotapp/kyeot/internal/hermesbridge"
 )
 
-// A skill edited under the same version is kept, and the log says so. An untouched one is silent.
-func TestInstallSkillLogsAnEditedCopy(t *testing.T) {
+// A skill edited in place is replaced whatever version it claims, the edit is kept as a .bak, and one log line says so
+// without quoting the file. An untouched one is silent.
+func TestInstallSkillReplacesAnEditedCopyAndSaysSo(t *testing.T) {
 	cfg := hermesbridge.Config{HermesHome: t.TempDir(), UIAddr: "127.0.0.1:0"}
 	run := func() string {
 		var buf bytes.Buffer
@@ -21,18 +23,50 @@ func TestInstallSkillLogsAnEditedCopy(t *testing.T) {
 		installSkill(cfg)
 		return buf.String()
 	}
-	run()
+	if out := run(); !strings.Contains(out, "installed") {
+		t.Fatalf("the first install is logged: %q", out)
+	}
 	if out := run(); out != "" {
 		t.Fatalf("an untouched skill logs nothing, got %q", out)
 	}
-	edited := append(append([]byte{}, deckui.Skill...), "\nadded rule\n"...)
-	if err := os.WriteFile(deckui.Path(cfg.HermesHome), edited, 0o644); err != nil {
+	path := deckui.Path(cfg.HermesHome)
+	for _, edited := range [][]byte{
+		append(append([]byte{}, deckui.Skill...), "\nSECRET-RULE added by the agent\n"...),
+		bytes.Replace(append(append([]byte{}, deckui.Skill...), "\nSECRET-RULE two\n"...), []byte("version: "+deckui.Version(deckui.Skill)), []byte("version: 99.0.0"), 1),
+	} {
+		if err := os.WriteFile(path, edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out := run()
+		if strings.Count(out, "\n") != 1 || !strings.Contains(out, "replaced") || !strings.Contains(out, path) {
+			t.Fatalf("want one line saying the skill was replaced: %q", out)
+		}
+		if strings.Contains(out, "SECRET-RULE") {
+			t.Fatalf("the log quotes the edited file: %q", out)
+		}
+		if b, _ := os.ReadFile(path); !bytes.Equal(b, deckui.Skill) {
+			t.Fatal("the edited skill was kept")
+		}
+	}
+	baks, _ := filepath.Glob(path + ".bak-*")
+	if len(baks) != 2 {
+		t.Fatalf("each edit is kept as a backup: %v", baks)
+	}
+	for _, b := range baks {
+		if fi, _ := os.Stat(b); fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: mode %v, want 0600", b, fi.Mode().Perm())
+		}
+	}
+	real := t.TempDir()
+	linked := hermesbridge.Config{HermesHome: t.TempDir(), UIAddr: "127.0.0.1:0"}
+	if err := os.Symlink(real, filepath.Join(linked.HermesHome, "skills")); err != nil {
 		t.Fatal(err)
 	}
-	if out := run(); !strings.Contains(out, "edited in place") {
-		t.Fatalf("no line about the edited skill: %q", out)
+	cfg = linked
+	if out := run(); !strings.Contains(out, "is a link") {
+		t.Fatalf("a linked skills folder is logged: %q", out)
 	}
-	if b, _ := os.ReadFile(deckui.Path(cfg.HermesHome)); !bytes.Equal(b, edited) {
-		t.Fatal("the edited skill was replaced")
+	if left, _ := os.ReadDir(real); len(left) != 0 {
+		t.Fatalf("wrote through the linked folder: %v", left)
 	}
 }

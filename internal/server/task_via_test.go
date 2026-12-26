@@ -26,8 +26,8 @@ func TestTaskViaIsKeptOnTaskAndStartEvent(t *testing.T) {
 	putHabits(t, h, a.Agent.ID)
 
 	task := startVia(t, h, a.Agent.ID, map[string]string{"kind": "refresh", "screen": "habits", "title": "spoofed"}, false, http.StatusCreated)
-	if m := readTaskStart(t, conn, task.ID); m.Text != "Refresh the numbers" {
-		t.Fatalf("agent gets the words as sent: %+v", m)
+	if m := readTaskStart(t, conn, task.ID); m.Text != "Refresh the numbers\n(guide: from-the-app)" {
+		t.Fatalf("agent gets the words as sent, then the line naming the page for words from the app: %+v", m)
 	}
 	want := protocol.TaskVia{Kind: "refresh", Screen: "habits", Title: "Habits"}
 	if task.Via == nil || *task.Via != want {
@@ -47,6 +47,9 @@ func TestTaskViaIsKeptOnTaskAndStartEvent(t *testing.T) {
 	if len(events) == 0 || json.Unmarshal(events[0].Payload, &start) != nil || start.Via == nil || *start.Via != want {
 		t.Fatalf("task.start event via: %+v", events)
 	}
+	if start.Text != "Refresh the numbers" || task.Title != "Refresh the numbers" {
+		t.Fatalf("the stored words and the title stay as the person's app sent them: %q, %q", start.Text, task.Title)
+	}
 
 	gone := startVia(t, h, a.Agent.ID, map[string]string{"kind": "check", "screen": "nope"}, true, http.StatusCreated)
 	if gone.Via == nil || gone.Via.Title != "" || gone.Via.Screen != "nope" {
@@ -56,6 +59,9 @@ func TestTaskViaIsKeptOnTaskAndStartEvent(t *testing.T) {
 	typed := startQuiet(t, h, a.Agent.ID, "hello", false)
 	if typed.Via != nil {
 		t.Fatalf("typed words carry no via: %+v", typed.Via)
+	}
+	if m := readTaskStart(t, conn, typed.ID); m.Text != "hello" {
+		t.Fatalf("typed words reach the agent unchanged: %+v", m)
 	}
 }
 

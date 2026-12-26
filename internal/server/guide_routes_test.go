@@ -1,0 +1,85 @@
+package server_test
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/kyeotapp/kyeot/internal/decktest"
+	"github.com/kyeotapp/kyeot/internal/guide"
+)
+
+func getText(t *testing.T, url string) (int, string, string) {
+	t.Helper()
+	res, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, res.Header.Get("Content-Type"), string(b)
+}
+
+// Any agent reads the pages without a token, as it reads the catalog, and gets calls written as websocket messages.
+func TestGuideIsPublicAndWrittenForTheWebsocket(t *testing.T) {
+	h := decktest.New(t)
+	status, typ, start := getText(t, h.URL+"/guide")
+	if status != http.StatusOK || !strings.HasPrefix(typ, "text/markdown") {
+		t.Fatalf("GET /guide: %d %s", status, typ)
+	}
+	if want, _ := guide.Index(guide.WS); start != want || !strings.Contains(start, "→ guide/") {
+		t.Fatalf("GET /guide is the start page:\n%s", start)
+	}
+	if _, _, same := getText(t, h.URL+"/guide/start"); same != start {
+		t.Fatal("GET /guide/start differs from GET /guide")
+	}
+	for _, name := range guide.Pages() {
+		status, _, page := getText(t, h.URL+"/guide/"+name)
+		if status != http.StatusOK {
+			t.Errorf("%s: %d", name, status)
+			continue
+		}
+		if strings.Contains(page, "```call") {
+			t.Errorf("%s: a call block was served unrendered", name)
+		}
+		for _, hermes := range []string{"curl", "7701", "127.0.0.1", h.URL} {
+			if strings.Contains(page, hermes) {
+				t.Errorf("%s: a page for every agent says %q", name, hermes)
+			}
+		}
+	}
+	if _, _, notes := getText(t, h.URL+"/guide/notes"); !strings.Contains(notes, `"type": "note.add"`) {
+		t.Errorf("the notes page shows no note.add message:\n%s", notes)
+	}
+	status, _, card := getText(t, h.URL+"/guide/component/stat")
+	if status != http.StatusOK || !strings.Contains(card, "| `value` | number | yes |") {
+		t.Errorf("component card: %d\n%s", status, card)
+	}
+	status, _, card = getText(t, h.URL+"/guide/template/revenue")
+	if status != http.StatusOK || !strings.Contains(card, "`revenue`") {
+		t.Errorf("template card: %d\n%s", status, card)
+	}
+}
+
+// Names are checked before any lookup: nothing but a known page, component or template is ever answered.
+func TestGuideRefusesOtherNames(t *testing.T) {
+	h := decktest.New(t)
+	for _, path := range []string{
+		"/guide/nope", "/guide/Start", "/guide/start.md", "/guide/preamble", "/guide/routines", "/guide/..%2fcomponents%2fstat", "/guide/%2e%2e",
+		"/guide/component/nope", "/guide/component/STAT", "/guide/component/stat.md", "/guide/component/..%2f..%2fpages%2fstart",
+		"/guide/template/nope", "/guide/template/revenue%00", "/guide/start/extra", "/guide/component/stat/extra",
+	} {
+		if status, _, body := getText(t, h.URL+path); status != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404\n%.200s", path, status, body)
+		}
+	}
+	res, err := http.Post(h.URL+"/guide/start", "text/plain", strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST /guide/start: %d, want 405", res.StatusCode)
+	}
+}

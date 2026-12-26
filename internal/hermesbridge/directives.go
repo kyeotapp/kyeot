@@ -15,8 +15,9 @@ const deckGuide = "\n\n[곁 앱 안내 — 사용자에게는 보이지 않는�
 	"- React to the user's message with an emoji / 이모지로 반응: <deck:react emoji=\"👍\"/>\n" +
 	"- Create a room (to collect routine results or talk by topic; name it in the user's language) / 방 만들기: <deck:room name=\"room name\" routine=\"routine id, omit if none\"/>"
 
-// deckUIGuide is added only by a bridge that actually opened the screen address (7701); the skill description alone may not make Hermes pick the skill for a tab request.
-const deckUIGuide = "\n- To make or change app tabs, screens, or dashboards, read and follow the deck-ui skill / 앱의 탭, 화면, 대시보드를 만들거나 고칠 때는 deck-ui 스킬을 읽고 따른다"
+// deckUIGuide is added only by a bridge that actually opened the screen address (7701); the skill description alone may not make Hermes pick the skill.
+// Its scope is the skill description's: tabs, screens, notes, routines.
+const deckUIGuide = "\n- For app tabs, screens, notes, or routines, read and follow the deck-ui skill first / 앱의 탭, 화면, 메모, 루틴 일은 먼저 deck-ui 스킬을 읽고 따른다"
 
 var (
 	directive = regexp.MustCompile(`<deck:(react|room)((?:\s+[a-z]+="[^"]*")*)\s*/>`)

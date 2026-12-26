@@ -10,7 +10,23 @@ import (
 	"unicode/utf8"
 )
 
+// validateBlock checks one block. An error names the block's card as its topic unless something inside names a closer one.
 func validateBlock(raw json.RawMessage) error {
+	err := checkBlock(raw)
+	if err == nil {
+		return nil
+	}
+	var t struct {
+		Type string `json:"type"`
+	}
+	json.Unmarshal(raw, &t)
+	if _, ok := cat.Components[t.Type]; ok {
+		return withTopic(ComponentTopic(t.Type), err)
+	}
+	return err
+}
+
+func checkBlock(raw json.RawMessage) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
 		return fmt.Errorf("객체가 아니다")
@@ -33,7 +49,7 @@ func validateBlock(raw json.RawMessage) error {
 			return fmt.Errorf("%s 에 없는 속성 %q", typ, name)
 		}
 		if err := checkKind(name, p, v); err != nil {
-			return fmt.Errorf("%s.%s: %v", typ, name, err)
+			return fmt.Errorf("%s.%s: %w", typ, name, err)
 		}
 	}
 	for name, p := range comp.Props {
@@ -59,14 +75,14 @@ func validateBlock(raw json.RawMessage) error {
 		var a []json.RawMessage
 		json.Unmarshal(fields["items"], &a)
 		if err := checkAgenda(a); err != nil {
-			return fmt.Errorf("agenda.items: %v", err)
+			return fmt.Errorf("agenda.items: %w", err)
 		}
 	}
 	if typ == "pick" && !isDataRef(fields["items"]) {
 		var a []json.RawMessage
 		json.Unmarshal(fields["items"], &a)
 		if err := checkPicks(a, comp.Props["items"].MinItems); err != nil {
-			return fmt.Errorf("pick.items: %v", err)
+			return fmt.Errorf("pick.items: %w", err)
 		}
 	}
 	return nil
@@ -134,12 +150,12 @@ func checkButton(f map[string]json.RawMessage) error {
 		var id string
 		json.Unmarshal(raw, &id)
 		if !slices.Contains(cat.Links.Targets, id) && !idPattern.MatchString(id) {
-			return fmt.Errorf("button.open 은 %v 이나 화면 id 여야 한다", cat.Links.Targets)
+			return withTopic(TopicLinks, fmt.Errorf("button.open 은 %v 이나 화면 id 여야 한다", cat.Links.Targets))
 		}
 	}
 	if _, ok := f["as"]; ok {
 		if _, open := f["open"]; !open {
-			return fmt.Errorf("button.as 는 open 과 함께 쓴다")
+			return withTopic(TopicLinks, fmt.Errorf("button.as 는 open 과 함께 쓴다"))
 		}
 	}
 	if _, ok := f["quiet"]; ok && n > 0 {
@@ -263,7 +279,7 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 			for i, x := range a {
 				if !isNull(x) {
 					if err := checkLink(x); err != nil {
-						return fmt.Errorf("[%d]: %v", i, err)
+						return fmt.Errorf("[%d]: %w", i, err)
 					}
 				}
 			}
@@ -271,7 +287,7 @@ func checkKind(name string, p prop, v json.RawMessage) error {
 		}
 		for i, x := range a {
 			if err := checkItem(p.Fields, x); err != nil {
-				return fmt.Errorf("[%d]: %v", i, err)
+				return fmt.Errorf("[%d]: %w", i, err)
 			}
 		}
 	default:
@@ -358,7 +374,7 @@ func checkItem(fields []string, x json.RawMessage) error {
 				return fmt.Errorf("decimals 는 숫자여야 한다")
 			}
 			if err := checkNumber("decimals", n); err != nil {
-				return fmt.Errorf("decimals 는 %v", err)
+				return fmt.Errorf("decimals 는 %w", err)
 			}
 		}
 	}
@@ -381,7 +397,7 @@ func checkEntriesOrCells(v json.RawMessage) error {
 					continue
 				}
 				if err := checkEntries(c); err != nil {
-					return fmt.Errorf("entries[%d]: %v", i, err)
+					return fmt.Errorf("entries[%d]: %w", i, err)
 				}
 			}
 			return nil
@@ -526,7 +542,7 @@ func checkRanges(p prop, a []json.RawMessage) error {
 				}
 			case "head":
 				if err := checkHead(v); err != nil {
-					return fmt.Errorf("[%d].head: %v", i, err)
+					return fmt.Errorf("[%d].head: %w", i, err)
 				}
 			default:
 				var list []json.RawMessage
@@ -535,13 +551,13 @@ func checkRanges(p prop, a []json.RawMessage) error {
 				}
 				if k == "pending" {
 					if err := checkCells(list); err != nil {
-						return fmt.Errorf("[%d].%v", i, err)
+						return fmt.Errorf("[%d].%w", i, err)
 					}
 					continue
 				}
 				for j, it := range list {
 					if err := checkItem(rangeLists[k], it); err != nil {
-						return fmt.Errorf("[%d].%s[%d]: %v", i, k, j, err)
+						return fmt.Errorf("[%d].%s[%d]: %w", i, k, j, err)
 					}
 				}
 			}
@@ -616,6 +632,10 @@ func checkLink(v json.RawMessage) error { return checkLinkIn(v, false) }
 var sheetPanels = []string{"rooms", "routines", "costs"}
 
 func checkLinkIn(v json.RawMessage, inSheet bool) error {
+	return withTopic(TopicLinks, checkLinkBody(v, inSheet))
+}
+
+func checkLinkBody(v json.RawMessage, inSheet bool) error {
 	var l map[string]json.RawMessage
 	if json.Unmarshal(v, &l) != nil || l == nil {
 		return fmt.Errorf(`{"to": 화면} 이나 {"sheet": [부품]} 객체여야 한다. ` + webLinkHint)
@@ -674,21 +694,21 @@ func checkLinkIn(v json.RawMessage, inSheet bool) error {
 func checkSheet(raw json.RawMessage) error {
 	var blocks []json.RawMessage
 	if json.Unmarshal(raw, &blocks) != nil || len(blocks) < 1 || len(blocks) > cat.Limits.MaxSheetBlocks {
-		return fmt.Errorf("sheet 는 부품 1~%d개 배열이어야 한다", cat.Limits.MaxSheetBlocks)
+		return withTopic(TopicLinks, fmt.Errorf("sheet 는 부품 1~%d개 배열이어야 한다", cat.Limits.MaxSheetBlocks))
 	}
 	for i, b := range blocks {
 		if nestedSheet(b) {
-			return fmt.Errorf("sheet[%d]: 시트 안에서 또 sheet 를 열 수 없다. 화면 id 로 {\"to\": id} 를 쓴다", i)
+			return withTopic(TopicLinks, fmt.Errorf("sheet[%d]: 시트 안에서 또 sheet 를 열 수 없다. 화면 id 로 {\"to\": id} 를 쓴다", i))
 		}
 		var t struct {
 			Type string `json:"type"`
 		}
 		json.Unmarshal(b, &t)
 		if slices.Contains(sheetPanels, t.Type) {
-			return fmt.Errorf("sheet[%d]: %s 는 탭 하나를 채우는 화면이라 시트에 못 넣는다. {\"to\": %q} 로 연다", i, t.Type, t.Type)
+			return withTopic(TopicLinks, fmt.Errorf("sheet[%d]: %s 는 탭 하나를 채우는 화면이라 시트에 못 넣는다. {\"to\": %q} 로 연다", i, t.Type, t.Type))
 		}
 		if err := validateBlock(b); err != nil {
-			return fmt.Errorf("sheet[%d]: %v", i, err)
+			return fmt.Errorf("sheet[%d]: %w", i, err)
 		}
 	}
 	return nil

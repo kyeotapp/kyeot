@@ -17,14 +17,28 @@ var timeLayouts = []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:0
 // Warnings reports values that are stored but will look different in the app. It does not reject; a new rejection is a new demand on agents.
 // Call it only on specs that passed Validate. Bundle values pointed to by $data cannot be known here.
 func Warnings(raw []byte) []string {
+	out, _ := warnings(raw)
+	return out
+}
+
+// WarnedComponent is the component of the first value Warnings reports, "" when it reports none.
+func WarnedComponent(raw []byte) string {
+	_, typ := warnings(raw)
+	return typ
+}
+
+func warnings(raw []byte) (out []string, first string) {
 	var s struct {
 		Blocks []json.RawMessage `json:"blocks"`
 	}
 	if json.Unmarshal(raw, &s) != nil {
-		return nil
+		return nil, ""
 	}
-	var out []string
+	typ := ""
 	add := func(format string, a ...any) {
+		if first == "" {
+			first = typ
+		}
 		if len(out) < maxWarnings {
 			out = append(out, fmt.Sprintf(format, a...))
 		}
@@ -36,6 +50,7 @@ func Warnings(raw []byte) []string {
 			Items any    `json:"items"`
 		}
 		json.Unmarshal(b, &x)
+		typ = x.Type
 		switch x.Type {
 		case "countdown":
 			if to, ok := x.To.(string); ok && !isTime(to) {
@@ -52,7 +67,7 @@ func Warnings(raw []byte) []string {
 			}
 		}
 	}
-	return out
+	return out, first
 }
 
 func isTime(s string) bool {

@@ -446,4 +446,5 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /agent", s.serveAgent)
 	m.HandleFunc("GET /client", s.serveClient)
 	s.uiRoutes(m)
+	s.guideRoutes(m)
 }

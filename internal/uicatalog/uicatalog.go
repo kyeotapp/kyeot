@@ -152,20 +152,20 @@ func Validate(raw []byte) (Screen, error) {
 	}
 	for i, b := range s.Blocks {
 		if err := validateBlock(b); err != nil {
-			return s, fmt.Errorf("blocks[%d]: %v", i, err)
+			return s, fmt.Errorf("blocks[%d]: %w", i, err)
 		}
 	}
 	if err := checkSearch(s.Blocks); err != nil {
-		return s, err
+		return s, withTopic(ComponentTopic("search"), err)
 	}
 	if err := checkNotes(s.Blocks); err != nil {
-		return s, err
+		return s, withTopic(TopicNotes, err)
 	}
 	if err := checkRefresh(s.Blocks); err != nil {
-		return s, err
+		return s, withTopic(TopicRefresh, err)
 	}
 	if err := checkPickCount(s.Blocks); err != nil {
-		return s, err
+		return s, withTopic(ComponentTopic("pick"), err)
 	}
 	return s, nil
 }

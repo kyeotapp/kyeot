@@ -186,7 +186,9 @@ When the user speaks again in a finished conversation, `user_message` arrives wi
 
 An agent can build the user's tabs directly. The app can draw only a fixed set of components, and the agent uploads a spec describing how to arrange them. There is no way for an agent to run code inside the app.
 
-First read the component list. The catalog — the list of components the app can draw, the properties each accepts, and size limits — can be read without authentication.
+The instructions for building screens are served as small pages, without authentication: `GET /guide` on the deck server is the start page, a table from what the user wants to the one page for that job. Read it first, then `GET /guide/<page>` for the job, `GET /guide/component/<name>` for a component's properties and limits, and `GET /guide/template/<id>` for a template and its bundle. Each page shows the websocket message to send. A rejection or a warning in `ui.ack` names the page that explains it in a `guide` field next to `reason`. The rest of this section is the same material in one piece.
+
+The catalog — the list of components the app can draw, the properties each accepts, and size limits — can also be read whole, without authentication.
 
 ```sh
 curl -s http://127.0.0.1:7700/ui/catalog

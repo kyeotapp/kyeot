@@ -1,5 +1,5 @@
 // Command installskill installs the deck-ui skill into a Hermes folder with the same rule the adapter uses (deckui.Install):
-// a missing copy is installed, an older version is replaced after a .bak-<time> backup, and a same or newer version (possibly hand-edited) is kept.
+// a missing copy is installed, a copy whose content differs is replaced after a .bak-<time> backup, and a linked file or folder is left alone.
 // It is run by scripts/install-hermes-skill.sh.
 package main
 

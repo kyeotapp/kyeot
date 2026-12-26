@@ -31,8 +31,8 @@ func TestInstallHermesSkillLeavesNoExamples(t *testing.T) {
 	}
 }
 
-// Same rule as the adapter: a hand-edited copy at the same version is kept, an older version is replaced after a backup.
-func TestInstallHermesSkillKeepsHandEditsAndUpdatesOld(t *testing.T) {
+// Same rule as the adapter: a copy whose content differs is replaced after a backup, whatever version it claims; a linked copy is kept.
+func TestInstallHermesSkillReplacesOtherContentAndKeepsLinks(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, "skills", "productivity", "deck-ui")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -49,24 +49,31 @@ func TestInstallHermesSkillKeepsHandEditsAndUpdatesOld(t *testing.T) {
 		return string(out)
 	}
 	cur := string(deckui.Skill)
-	edited := cur + "\nmy own note\n"
-	if err := os.WriteFile(dest, []byte(edited), 0o644); err != nil {
+	for i, other := range []string{
+		cur + "\nmy own note\n",
+		strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 0.0.1", 1),
+		strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 99.0.0", 1) + "\nclaims to be newer\n",
+	} {
+		if err := os.WriteFile(dest, []byte(other), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		run()
+		if got, _ := os.ReadFile(dest); string(got) != cur {
+			t.Fatalf("copy %d was not replaced", i)
+		}
+		if baks, _ := filepath.Glob(dest + ".bak-*"); len(baks) != i+1 {
+			t.Fatalf("copy %d: want %d backups, got %v", i, i+1, baks)
+		}
+	}
+	src := filepath.Join(t.TempDir(), "SKILL.md")
+	mine := cur + "\nmy own note\n"
+	os.WriteFile(src, []byte(mine), 0o644)
+	os.Remove(dest)
+	if err := os.Symlink(src, dest); err != nil {
 		t.Fatal(err)
 	}
 	run()
-	if got, _ := os.ReadFile(dest); string(got) != edited {
-		t.Fatal("a hand-edited copy at the same version was overwritten")
-	}
-	old := strings.Replace(cur, "version: "+deckui.Version(deckui.Skill), "version: 0.0.1", 1)
-	if err := os.WriteFile(dest, []byte(old), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	run()
-	if got, _ := os.ReadFile(dest); string(got) != cur {
-		t.Fatal("an older version was not replaced")
-	}
-	baks, _ := filepath.Glob(dest + ".bak-*")
-	if len(baks) != 1 {
-		t.Fatalf("want one backup of the old copy, got %v", baks)
+	if got, _ := os.ReadFile(src); string(got) != mine {
+		t.Fatal("a linked copy was overwritten")
 	}
 }

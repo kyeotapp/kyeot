@@ -132,7 +132,7 @@ func hasScreen(rows []store.ScreenRow, id string) bool {
 // putScreen stores the spec and positions it by place. note is not a rejection but something to report (tabs full, placed off-tab).
 func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace string) (id, note string, err error) {
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
-		return "", "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+		return "", "", rejectTo(guidePlace, http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
 	}
 	if err := checkReplaceCombo(place, replace); err != nil {
 		return "", "", err
@@ -143,7 +143,7 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	}
 	exp, s, err := uicatalog.Expand(raw, parts)
 	if err != nil {
-		return s.ID, "", reject(http.StatusBadRequest, err.Error())
+		return s.ID, "", rejectSpec(http.StatusBadRequest, err)
 	}
 	screens, err := h.store.Screens(agentID)
 	if err != nil {
@@ -173,6 +173,10 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 		return s.ID, "", err
 	}
 	dataNotes = slices.DeleteFunc(dataNotes, func(n string) bool { return !strings.HasPrefix(n, s.ID+" 탭: ") })
+	h.hintIf(guideData, dataNotes...)
+	if c := uicatalog.WarnedComponent(exp); c != "" {
+		h.hint(uicatalog.ComponentTopic(c))
+	}
 	notes := append(append([]string{note, iconNote}, uicatalog.Warnings(exp)...), dataNotes...)
 	note = strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / ")
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
@@ -181,7 +185,7 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 
 func checkReplaceCombo(place, replace string) error {
 	if replace != "" && place != "tab" {
-		return reject(http.StatusBadRequest, "replace 는 place=tab 과 같이 쓴다")
+		return rejectTo(guidePlace, http.StatusBadRequest, "replace 는 place=tab 과 같이 쓴다")
 	}
 	return nil
 }
@@ -198,7 +202,7 @@ func (h *hub) checkReplace(agentID, id, replace string) error {
 	if slices.Contains(tabs, id) || len(tabs) < uicatalog.MaxVisibleTabs() || slices.Contains(tabs, replace) {
 		return nil
 	}
-	return reject(http.StatusBadRequest, "replace 의 "+replace+" 는 지금 탭이 아니다. "+h.tabsNow(agentID))
+	return rejectTo(guidePlace, http.StatusBadRequest, "replace 의 "+replace+" 는 지금 탭이 아니다. "+h.tabsNow(agentID))
 }
 
 // tabsFull tells the agent what is in the tabs and how to swap one out.
@@ -234,13 +238,17 @@ func (h *hub) placeScreen(agentID, id, place, replace string, existed bool) (str
 	inTabs := slices.Contains(tabs, id)
 	room := len(tabs) < uicatalog.MaxVisibleTabs()
 	without := slices.DeleteFunc(slices.Clone(tabs), func(x string) bool { return x == id })
+	full := func() (string, error) {
+		h.hint(guidePlace)
+		return h.tabsFull(agentID), nil
+	}
 	switch place {
 	case "":
 		if existed || inTabs {
 			return "", nil
 		}
 		if !room {
-			return h.tabsFull(agentID), nil
+			return full()
 		}
 		return "", h.store.SetTabs(agentID, append(tabs, id))
 	case "tab":
@@ -250,17 +258,18 @@ func (h *hub) placeScreen(agentID, id, place, replace string, existed bool) (str
 		if !room && replace != "" {
 			at := slices.Index(tabs, replace)
 			if at < 0 {
-				return h.tabsFull(agentID), nil
+				return full()
 			}
 			next := slices.Clone(tabs)
 			next[at] = id
 			if err := h.store.SetTabs(agentID, next); err != nil {
 				return "", err
 			}
+			h.hint(guidePlace)
 			return replace + " 를 탭 밖으로 옮기고 그 자리에 넣었다. 사용자에게 그대로 알린다", nil
 		}
 		if !room {
-			return h.tabsFull(agentID), nil
+			return full()
 		}
 		return "", h.store.SetTabs(agentID, append(tabs, id))
 	case "off":
@@ -303,7 +312,7 @@ func (h *hub) agentSetTabs(ownerID, agentID string, tabs []string) error {
 		}
 	}
 	if len(dropped) > 0 {
-		return reject(http.StatusBadRequest, "탭 목록에서 "+strings.Join(dropped, ", ")+" 가 빠진다. 에이전트는 ui.layout 으로 탭을 뺄 수 없다. 순서만 바꾸거나 빈칸에 더하고, 바꿔 넣으려면 ui.put 을 place=tab&replace=<뺄 id> 로 올린다. "+h.tabsNow(agentID))
+		return rejectTo(guidePlace, http.StatusBadRequest, "탭 목록에서 "+strings.Join(dropped, ", ")+" 가 빠진다. 에이전트는 ui.layout 으로 탭을 뺄 수 없다. 순서만 바꾸거나 빈칸에 더하고, 바꿔 넣으려면 ui.put 을 place=tab&replace=<뺄 id> 로 올린다. "+h.tabsNow(agentID))
 	}
 	return h.setTabs(ownerID, agentID, tabs)
 }
@@ -592,7 +601,9 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(slices.Concat(kept, []string{overruledNote(before, own, marks[name]), ownNote}, notes)), nil
+	note = joinNotes(slices.Concat(kept, []string{overruledNote(before, own, marks[name]), ownNote}, notes))
+	h.hintIf(guideData, note)
+	return note, nil
 }
 
 // overruledNote tells the agent which rows it tried to move back that stay where the user moved them. Empty when none.
@@ -714,7 +725,7 @@ func (h *hub) removeData(ownerID, agentID, name string) error {
 func (h *hub) putPart(ownerID, agentID string, raw []byte) (string, error) {
 	p, err := uicatalog.ValidatePart(raw)
 	if err != nil {
-		return p.ID, reject(http.StatusBadRequest, err.Error())
+		return p.ID, rejectSpec(http.StatusBadRequest, err)
 	}
 	var spec bytes.Buffer
 	if err := json.Compact(&spec, raw); err != nil {
@@ -799,6 +810,7 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	}
 	var id, note string
 	var body json.RawMessage
+	h.ackHint = ""
 	drafted := false // the write goes to the draft of an open tab edit: nothing saved to link to
 	switch msg.Type {
 	case "ui.put", "ui.revert", "ui.template":
@@ -818,7 +830,10 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	case "ui.put":
 		id, note, err = h.agentPutScreen(a.OwnerID, a.ID, msg.Task, msg.Screen, msg.Place, msg.Replace)
 		if err == nil {
-			note = joinNotes(slices.Concat([]string{note}, h.screenBlankNotes(a.OwnerID, a.ID, msg.Task, msg.Screen), h.refreshNotes(a.ID, msg.Screen)))
+			blank, refresh := h.screenBlankNotes(a.OwnerID, a.ID, msg.Task, msg.Screen), h.refreshNotes(a.ID, msg.Screen)
+			h.hintIf(guideData, blank...)
+			h.hintIf(guideRefresh, refresh...)
+			note = joinNotes(slices.Concat([]string{note}, blank, refresh))
 		}
 	case "ui.template":
 		id, note, err = h.agentPlaceTemplate(a.OwnerID, a.ID, msg.Task, msg.ID, msg.Place, msg.Replace, msg.Lang)
@@ -843,8 +858,11 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	}
 	ok := err == nil
 	ack := protocol.ServerMessage{Type: "ui.ack", ID: id, OK: &ok, Reason: note, Req: msg.Req, UI: body}
-	if err != nil {
-		ack.Reason = err.Error()
+	switch {
+	case err != nil:
+		ack.Reason, ack.Guide = err.Error(), guideForRejection(msg.Type, err)
+	case note != "":
+		ack.Guide = h.ackHint
 	}
 	if ok && !drafted {
 		h.recordTurnScreens(a, msg, id, state.Screens)
@@ -1106,7 +1124,9 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 				done = fmt.Sprintf("version %d is restored in the draft only, no new version yet", version)
 			}
 			if agent {
-				note = joinNotes(append([]string{note}, h.screenBlankNotes(ownerID, agentID, task, r.Spec)...))
+				blank := h.screenBlankNotes(ownerID, agentID, task, r.Spec)
+				h.hintIf(guideData, blank...)
+				note = joinNotes(append([]string{note}, blank...))
 			}
 			if note != "" {
 				done += "; " + note

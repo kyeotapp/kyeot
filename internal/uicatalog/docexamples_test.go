@@ -15,7 +15,7 @@ func TestDocBundlesFitTemplates(t *testing.T) {
 		specs[c.Bundle] = c.Spec
 	}
 	found := 0
-	for _, path := range []string{"../../docs/connect-your-agent.md", "../../docs/connect-your-agent.ko.md", "../../integrations/hermes/deck-ui/SKILL.md"} {
+	for _, path := range []string{"../../docs/connect-your-agent.md", "../../docs/connect-your-agent.ko.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -36,14 +36,14 @@ func TestDocBundlesFitTemplates(t *testing.T) {
 			}
 		}
 	}
-	if found < 4 {
-		t.Fatalf("found %d revenue/todos bundles in the docs, want at least 4", found)
+	if found < 2 { // one per language; the agent pages have their own check (guidelint)
+		t.Fatalf("found %d revenue/todos bundles in the docs, want at least 2", found)
 	}
 }
 
 // The screen spec examples in the agent docs must pass validation: any JSON object with "version" and "blocks", alone or as the "screen" of a ui.put.
 func TestDocSpecsValidate(t *testing.T) {
-	for _, path := range []string{"../../docs/agent-ui.md", "../../docs/agent-ui.ko.md", "../../docs/connect-your-agent.md", "../../docs/connect-your-agent.ko.md", "../../integrations/hermes/deck-ui/SKILL.md"} {
+	for _, path := range []string{"../../docs/agent-ui.md", "../../docs/agent-ui.ko.md", "../../docs/connect-your-agent.md", "../../docs/connect-your-agent.ko.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

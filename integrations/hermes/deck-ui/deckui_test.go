@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/kyeotapp/kyeot/internal/guide"
 )
 
 // sha256 of SKILL.md per version, without the version line. When the content changes, bump version and add a line here.
@@ -66,6 +69,7 @@ var bodyHashes = map[string]string{
 	"1.2.51": "28705fd46223914c0c8f2831b63122689f1874cd3e9864d96a3b47c2ab701551",
 	"1.2.52": "94e175d584aca3660344907109b767c65a0b05b192d251c46f115aa1a5209e2d",
 	"1.2.53": "6ffc59e8883d4b8ad321d5c04bdc3214d42b42f9189cbe7fb32055c585f84726",
+	"2.0.0":  "989958d51a7f1ab76aa925afaace6d0a9c3b9488fff130e767b9aadf53e07231",
 }
 
 func TestVersionMovesWithContent(t *testing.T) {
@@ -86,55 +90,36 @@ func TestVersionMovesWithContent(t *testing.T) {
 	}
 }
 
-func TestEditedIsSameVersionOtherContent(t *testing.T) {
-	home := t.TempDir()
-	if Edited(home, "") {
-		t.Fatal("nothing installed is not an edited copy")
-	}
-	if _, err := InstallKey(home, "k1"); err != nil {
+// SKILL.md is built from the preamble and the start page. A hand edit, or a page changed without `go generate`, fails here.
+func TestSkillIsGenerated(t *testing.T) {
+	want, err := Generated()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if Edited(home, "k1") {
-		t.Fatal("a fresh install is not an edited copy")
+	if !bytes.Equal(Skill, want) {
+		t.Fatal("integrations/hermes/deck-ui/SKILL.md differs from what the pages generate. Do not edit it by hand: change pages/preamble.md or internal/guide/pages/start.md, run `go generate ./integrations/hermes/deck-ui`, then add the new hash to bodyHashes")
 	}
-	put := func(b []byte) {
-		if err := os.WriteFile(Path(home), b, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	if Version(Skill) != SkillVersion {
+		t.Fatalf("version %q, want %q", Version(Skill), SkillVersion)
 	}
-	put(append(append([]byte{}, For("k1")...), "\nadded rule\n"...))
-	if !Edited(home, "k1") {
-		t.Fatal("a copy changed under the same version is an edited copy")
-	}
-	put(bytes.Replace(Skill, []byte("version: "+Version(Skill)), []byte("version: 99.0.0"), 1))
-	if Edited(home, "k1") {
-		t.Fatal("another version is not an edited copy of this one")
-	}
-	src := filepath.Join(t.TempDir(), "SKILL.md")
-	if err := os.WriteFile(src, append(append([]byte{}, Skill...), "\nlocal work\n"...), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	os.Remove(Path(home))
-	if err := os.Symlink(src, Path(home)); err != nil {
-		t.Fatal(err)
-	}
-	if Edited(home, "k1") {
-		t.Fatal("a link to the source is not an edited copy")
-	}
-}
-
-// What went wrong when a tab needed an input box: the skill told the agent to add refresh and showed a chat button for adding.
-func TestSkillSaysWhatToDoWithoutAComponent(t *testing.T) {
-	s := string(Skill)
-	for _, want := range []string{"## When no component fits", "Never imitate a missing component", "add no refresh to it", "Never use it, or a `say` button, to add an item to a list", "issues/new?template=feature_request.yml", "| A web address |"} {
-		if !strings.Contains(s, want) {
+	for _, want := range []string{"\nname: deck-ui\n", "DECK=http://" + defaultAddr, "curl -s http://" + defaultAddr + "/guide/<page>", "→ guide/new-screen"} {
+		if !bytes.Contains(Skill, []byte(want)) {
 			t.Errorf("SKILL.md lacks %q", want)
 		}
 	}
-	for _, gone := range []string{"Give every screen that reads a bundle one way to refresh it", `such as "Add a number"`} {
-		if strings.Contains(s, gone) {
-			t.Errorf("SKILL.md still says %q", gone)
-		}
+	if bytes.Contains(Skill, []byte("```call")) {
+		t.Error("SKILL.md holds an unrendered call block")
+	}
+}
+
+// Hermes puts only the first 57 characters of the description in its system prompt; they must say when to read the skill.
+func TestDescriptionStartsWithWhenToRead(t *testing.T) {
+	const head = "Kyeot (곁) app: tabs, screens, notes, routines. Start here"
+	if n := len([]rune(head)); n != 57 {
+		t.Fatalf("the head is %d characters, Hermes shows 57", n)
+	}
+	if !strings.HasPrefix(description, head) || !bytes.Contains(Skill, []byte("\ndescription: \""+head)) {
+		t.Fatalf("the description must start with %q: %q", head, description)
 	}
 }
 
@@ -166,22 +151,27 @@ func withVersion(v string) []byte {
 }
 
 // Hermes asks approval for inline scripts, which pulls a hidden (quiet) task into the chat list.
+// The warning lives in the preamble (pages/preamble.md), which is in every installed SKILL.md; no page a bridge serves may show such a call.
 func TestDeckCallsNeedNoApproval(t *testing.T) {
-	body := string(Body(Skill))
-	for _, s := range []string{"Do not run inline scripts", "python3 - <<'EOF'", "python3 -c", "comes out into the chat list"} {
-		if !strings.Contains(body, s) {
-			t.Errorf("SKILL.md does not warn about inline scripts: missing %q", s)
+	for _, s := range []string{"No inline scripts", "python3 - <<'EOF'", "python3 -c", "node -e", "asks the user to approve"} {
+		if !strings.Contains(Preamble(), s) || !bytes.Contains(Skill, []byte(s)) {
+			t.Errorf("the preamble does not warn about inline scripts: missing %q", s)
 		}
 	}
-	inCode := false
-	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(line, "```") || strings.HasPrefix(strings.TrimSpace(line), "```") {
-			inCode = !inCode
+	base := "http://" + defaultAddr
+	for _, name := range append(guide.Pages(), OwnPages()...) {
+		page, err := Page(name, base)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		calls := strings.Contains(line, "$DECK") || strings.Contains(line, "127.0.0.1:7701")
-		if inCode && calls && (strings.Contains(line, "<<") || strings.Contains(line, "python3 -c") || strings.Contains(line, "node -e")) {
-			t.Errorf("example calls the deck from an inline script: %s", line)
+		for _, b := range guide.Blocks(page) {
+			for _, line := range strings.Split(b.Body, "\n") {
+				calls := strings.Contains(line, "$DECK") || strings.Contains(line, defaultAddr)
+				if calls && (strings.Contains(line, "<<") || strings.Contains(line, "python3 -c") || strings.Contains(line, "node -e")) {
+					t.Errorf("%s: an example calls the deck from an inline script: %s", name, line)
+				}
+			}
 		}
 	}
 }
@@ -220,26 +210,73 @@ func TestInstall(t *testing.T) {
 			t.Fatal("left a backup though content was the same")
 		}
 	})
-	t.Run("outdated", func(t *testing.T) {
-		home := t.TempDir()
-		old := append(withVersion("1.1.0"), "\nold line\n"...)
-		os.MkdirAll(filepath.Dir(Path(home)), 0o755)
-		os.WriteFile(Path(home), old, 0o644)
-		if got, err := Install(home); err != nil || got != Updated {
-			t.Fatalf("got %q %v", got, err)
+	// The copy is judged by content. An older version, the same version with a line added, and a copy that claims a
+	// newer version are all replaced: the agent can edit the file and its version line.
+	t.Run("other content is replaced whatever its version", func(t *testing.T) {
+		for _, v := range []string{"1.1.0", Version(Skill), "99.0.0"} {
+			home := t.TempDir()
+			theirs := append(withVersion(v), "\nline added by the agent\n"...)
+			os.MkdirAll(filepath.Dir(Path(home)), 0o755)
+			os.WriteFile(Path(home), theirs, 0o644)
+			other := filepath.Join(filepath.Dir(Path(home)), "references", "reading-picks.md")
+			os.MkdirAll(filepath.Dir(other), 0o755)
+			os.WriteFile(other, []byte("the agent's own file"), 0o644)
+			if got, err := Install(home); err != nil || got != Updated {
+				t.Fatalf("%s: got %q %v", v, got, err)
+			}
+			if b, _ := os.ReadFile(Path(home)); !bytes.Equal(b, Skill) {
+				t.Fatalf("%s: was not replaced by ours", v)
+			}
+			bk := backups(t, home)
+			if len(bk) != 1 {
+				t.Fatalf("%s: backup %v", v, bk)
+			}
+			if b, _ := os.ReadFile(bk[0]); !bytes.Equal(b, theirs) {
+				t.Fatalf("%s: backup is not the replaced content", v)
+			}
+			if fi, _ := os.Stat(bk[0]); fi.Mode().Perm() != 0o600 {
+				t.Fatalf("%s: backup mode %v, want 0600", v, fi.Mode().Perm())
+			}
+			if !strings.HasPrefix(filepath.Base(bk[0]), "SKILL.md.bak-") {
+				t.Fatal("backup name is SKILL.md — Hermes would read it as a skill")
+			}
+			if b, _ := os.ReadFile(other); string(b) != "the agent's own file" {
+				t.Fatalf("%s: touched another file in the skill folder", v)
+			}
+			if got, _ := Install(home); got != Current || len(backups(t, home)) != 1 {
+				t.Fatalf("%s: a second start writes nothing: %q %v", v, got, backups(t, home))
+			}
 		}
-		if b, _ := os.ReadFile(Path(home)); !bytes.Equal(b, Skill) {
-			t.Fatal("was not replaced by the new version")
+	})
+	t.Run("backups: same as the newest is not kept twice, only three stay", func(t *testing.T) {
+		home := t.TempDir()
+		clock := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		now = func() time.Time { clock = clock.Add(time.Minute); return clock }
+		defer func() { now = time.Now }()
+		os.MkdirAll(filepath.Dir(Path(home)), 0o755)
+		edit := func(text string) {
+			t.Helper()
+			os.WriteFile(Path(home), []byte(text), 0o644)
+			if got, err := Install(home); err != nil || got != Updated {
+				t.Fatalf("%q: got %q %v", text, got, err)
+			}
+		}
+		edit("edit 1")
+		edit("edit 1") // the agent writes the same thing again after every start
+		if bk := backups(t, home); len(bk) != 1 {
+			t.Fatalf("the same content was backed up twice: %v", bk)
+		}
+		for _, text := range []string{"edit 2", "edit 3", "edit 4", "edit 5"} {
+			edit(text)
 		}
 		bk := backups(t, home)
-		if len(bk) != 1 {
-			t.Fatalf("backup %v", bk)
+		if len(bk) != backupsKept {
+			t.Fatalf("want the newest %d backups, got %v", backupsKept, bk)
 		}
-		if b, _ := os.ReadFile(bk[0]); !bytes.Equal(b, old) {
-			t.Fatal("backup is not the old content")
-		}
-		if !strings.HasPrefix(filepath.Base(bk[0]), "SKILL.md.bak-") {
-			t.Fatal("backup name is SKILL.md — Hermes would read it as a skill")
+		for i, want := range []string{"edit 3", "edit 4", "edit 5"} {
+			if b, _ := os.ReadFile(bk[i]); string(b) != want {
+				t.Fatalf("backup %d is %q, want %q", i, b, want)
+			}
 		}
 	})
 	t.Run("linked copy", func(t *testing.T) {
@@ -254,18 +291,31 @@ func TestInstall(t *testing.T) {
 		if fi, _ := os.Lstat(Path(home)); fi.Mode()&os.ModeSymlink == 0 {
 			t.Fatal("broke the link")
 		}
+		if b, _ := os.ReadFile(src); !bytes.Equal(b, withVersion("1.0.0")) {
+			t.Fatal("wrote through the link")
+		}
 	})
-	t.Run("hand-edited same version, newer version", func(t *testing.T) {
-		for _, v := range []string{Version(Skill), "99.0.0"} {
-			home := t.TempDir()
-			mine := append(withVersion(v), "\nline added by user\n"...)
-			os.MkdirAll(filepath.Dir(Path(home)), 0o755)
-			os.WriteFile(Path(home), mine, 0o644)
-			if got, err := Install(home); err != nil || got != Kept {
-				t.Fatalf("%s: got %q %v", v, got, err)
+	// A linked folder (a dotfiles checkout) is someone else's tree: nothing is created or replaced in it.
+	t.Run("linked folder", func(t *testing.T) {
+		for _, linked := range []string{"skills", "skills/productivity", "skills/productivity/deck-ui"} {
+			home, real := t.TempDir(), t.TempDir()
+			os.MkdirAll(filepath.Dir(filepath.Join(home, linked)), 0o755)
+			if err := os.Symlink(real, filepath.Join(home, linked)); err != nil {
+				t.Fatal(err)
 			}
-			if b, _ := os.ReadFile(Path(home)); !bytes.Equal(b, mine) {
-				t.Fatalf("%s: overwrote", v)
+			if got, err := Install(home); err != nil || got != LinkedDir {
+				t.Fatalf("%s: got %q %v", linked, got, err)
+			}
+			if left, _ := os.ReadDir(real); len(left) != 0 {
+				t.Fatalf("%s: wrote into the link target: %v", linked, left)
+			}
+			os.MkdirAll(filepath.Dir(Path(home)), 0o755)
+			os.WriteFile(Path(home), []byte("their copy"), 0o644)
+			if got, err := Install(home); err != nil || got != LinkedDir {
+				t.Fatalf("%s with a copy: got %q %v", linked, got, err)
+			}
+			if b, _ := os.ReadFile(Path(home)); string(b) != "their copy" {
+				t.Fatalf("%s: replaced a copy behind a linked folder", linked)
 			}
 		}
 	})

@@ -95,6 +95,7 @@ type Bridge struct {
 	uiMu        sync.Mutex                  // one local-address request at a time
 	uiWait      chan protocol.ServerMessage // the request awaiting a reply now; guarded by b.mu
 	uiListening bool
+	uiAddr      string // address ListenUI opened; the router knows its own
 
 	sensors       []sensor
 	sensorRunning bool

@@ -17,6 +17,7 @@ var en = map[string]string{
   backup <파일>                   대화 기록, 첨부, 키를 파일 하나로 백업한다. 서버가 켜져 있어도 된다
   restore [--yes] <파일>          백업으로 되살린다. 서버를 끄고 한다. 지금 데이터는 먼저 백업해 둔다
   update [--check]                최신 릴리스로 올리고 서비스를 다시 켠다. --check 는 확인만
+  guide [쪽]                      에이전트가 읽는 안내 쪽을 출력한다. 쪽 없이는 길잡이. component/<부품>, template/<견본> 도 된다
   version                         판을 출력한다
   help                            이 도움말
 `: `Usage: kyeot [command]
@@ -32,37 +33,40 @@ var en = map[string]string{
   uninstall [--purge]             Stop the service and delete the binary. --purge also deletes keys and chat history
   backup <file>                   Back up chat history, attachments and keys into one file. The server may keep running
   restore [--yes] <file>          Restore from a backup. Stop the server first. Current data is backed up first
+  guide [page]                    Print a page agents read. Without a page, the start page. Also component/<name>, template/<id>
   version                         Print the version
   help                            This help
 `,
 	"모르는 명령: %s\n\n": "Unknown command: %s\n\n",
 
 	// kyeot backup, restore
-	"다른 곁 서버나 kyeot restore 가 이 데이터를 쓰고 있다: %s":                                     "Another kyeot server or kyeot restore is using this data: %s",
-	"다른 곁 서버나 kyeot restore 가 이 데이터를 쓰고 있다":                                         "Another kyeot server or kyeot restore is using this data",
-	"서버가 서비스로 등록돼 있다. kyeot service uninstall 로 먼저 내린다":                             "The server is registered as a service. Remove it first with kyeot service uninstall",
-	"서버가 %s 에서 돌고 있다. 먼저 끈다":                                                        "A server is running on %s. Stop it first",
-	"쓰는 법: kyeot backup <파일>":                                                       "Usage: kyeot backup <file>",
-	"%s 가 이미 있다. 다른 이름을 준다":                                                         "%s already exists. Choose another name",
-	"백업할 데이터가 없다: %w":                                                               "No data to back up: %w",
-	"백업했다: %s (DB 구조 %d, 파일 %d개, 키 %d개)\n":                                          "Backed up: %s (DB schema %d, %d files, %d keys)\n",
-	"이 파일로 앱 연결 없이 서버에 들어갈 수 있다. 남에게 주지 않는다":                                        "This file lets anyone into the server without pairing. Don't share it",
-	"곁 백업 파일이 아니다: %w":                                                              "Not a kyeot backup file: %w",
-	"백업 파일 안에 받을 수 없는 항목이 있다: %q":                                                   "The backup contains an entry that can't be restored: %q",
-	"곁 백업 파일이 아니다(목록이나 DB 가 없다)":                                                    "Not a kyeot backup file (no manifest or DB)",
-	"더 새 판 곁이 만든 백업 형식이다. kyeot 을 업데이트한 뒤 다시 한다":                                    "The backup format is from a newer kyeot. Update kyeot and try again",
-	"묻지 않고 바꾼다":                                                                     "Replace without asking",
-	"쓰는 법: kyeot restore [--yes] <파일>":                                              "Usage: kyeot restore [--yes] <file>",
-	"되살리지 않았다: %s":                                                                  "Didn't restore: %s",
-	"백업 속 DB 를 읽지 못했다: %w":                                                          "Couldn't read the DB in the backup: %w",
-	"이 백업은 더 새 판 곁이 만들었다(구조 %d, 이 판은 %d). kyeot 을 업데이트한 뒤 다시 한다":                    "This backup was made by a newer kyeot (schema %d, this version %d). Update kyeot and try again",
-	"백업: %s 에 판 %s 가 만듦, DB 구조 %d, 키 %d개\n":                                         "Backup: made %s by version %s, DB schema %d, %d keys\n",
-	"지금 데이터를 바꿀지 물어볼 수 없다. --yes 를 붙여 다시 한다":                                        "Can't ask whether to replace the current data. Run again with --yes",
-	"이 컴퓨터의 곁 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 먼저 따로 백업해 둔다":                              "Replace kyeot data on this computer with the backup? Current data is backed up first",
-	"그만뒀다. 아무것도 바꾸지 않았다":                                                            "Cancelled. Nothing was changed",
-	"지금 데이터를 백업하지 못해 바꾸지 않았다: %w":                                                   "Couldn't back up the current data, so nothing was replaced: %w",
-	"지금 데이터를 먼저 백업했다: %s\n":                                                         "Backed up the current data first: %s\n",
-	"바꾸다 멈췄다. 앞의 백업 파일로 다시 되살린다: %w":                                                "Stopped partway. Restore again from the backup file above: %w",
+	"다른 곁 서버나 kyeot restore 가 이 데이터를 쓰고 있다: %s":                  "Another kyeot server or kyeot restore is using this data: %s",
+	"다른 곁 서버나 kyeot restore 가 이 데이터를 쓰고 있다":                      "Another kyeot server or kyeot restore is using this data",
+	"서버가 서비스로 등록돼 있다. kyeot service uninstall 로 먼저 내린다":          "The server is registered as a service. Remove it first with kyeot service uninstall",
+	"서버가 %s 에서 돌고 있다. 먼저 끈다":                                     "A server is running on %s. Stop it first",
+	"쓰는 법: kyeot guide [쪽]":                                      "Usage: kyeot guide [page]",
+	"없는 쪽이다: %s. 있는 쪽: %s":                                       "No such page: %s. Pages: %s",
+	"쓰는 법: kyeot backup <파일>":                                    "Usage: kyeot backup <file>",
+	"%s 가 이미 있다. 다른 이름을 준다":                                      "%s already exists. Choose another name",
+	"백업할 데이터가 없다: %w":                                            "No data to back up: %w",
+	"백업했다: %s (DB 구조 %d, 파일 %d개, 키 %d개)\n":                       "Backed up: %s (DB schema %d, %d files, %d keys)\n",
+	"이 파일로 앱 연결 없이 서버에 들어갈 수 있다. 남에게 주지 않는다":                     "This file lets anyone into the server without pairing. Don't share it",
+	"곁 백업 파일이 아니다: %w":                                           "Not a kyeot backup file: %w",
+	"백업 파일 안에 받을 수 없는 항목이 있다: %q":                                "The backup contains an entry that can't be restored: %q",
+	"곁 백업 파일이 아니다(목록이나 DB 가 없다)":                                 "Not a kyeot backup file (no manifest or DB)",
+	"더 새 판 곁이 만든 백업 형식이다. kyeot 을 업데이트한 뒤 다시 한다":                 "The backup format is from a newer kyeot. Update kyeot and try again",
+	"묻지 않고 바꾼다":                                                  "Replace without asking",
+	"쓰는 법: kyeot restore [--yes] <파일>":                           "Usage: kyeot restore [--yes] <file>",
+	"되살리지 않았다: %s":                                               "Didn't restore: %s",
+	"백업 속 DB 를 읽지 못했다: %w":                                       "Couldn't read the DB in the backup: %w",
+	"이 백업은 더 새 판 곁이 만들었다(구조 %d, 이 판은 %d). kyeot 을 업데이트한 뒤 다시 한다": "This backup was made by a newer kyeot (schema %d, this version %d). Update kyeot and try again",
+	"백업: %s 에 판 %s 가 만듦, DB 구조 %d, 키 %d개\n":                      "Backup: made %s by version %s, DB schema %d, %d keys\n",
+	"지금 데이터를 바꿀지 물어볼 수 없다. --yes 를 붙여 다시 한다":                     "Can't ask whether to replace the current data. Run again with --yes",
+	"이 컴퓨터의 곁 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 먼저 따로 백업해 둔다":           "Replace kyeot data on this computer with the backup? Current data is backed up first",
+	"그만뒀다. 아무것도 바꾸지 않았다":                                         "Cancelled. Nothing was changed",
+	"지금 데이터를 백업하지 못해 바꾸지 않았다: %w":                                "Couldn't back up the current data, so nothing was replaced: %w",
+	"지금 데이터를 먼저 백업했다: %s\n":                                      "Backed up the current data first: %s\n",
+	"바꾸다 멈췄다. 앞의 백업 파일로 다시 되살린다: %w":                             "Stopped partway. Restore again from the backup file above: %w",
 	"되살렸다. 서버를 띄우면(kyeot service install 또는 kyeot) 옛 구조는 새 구조로 바뀌고 그 전 DB 를 따로 남긴다": "Restored. When the server starts (kyeot service install or kyeot), an older schema is upgraded and the previous DB is kept",
 	"백업에 소유자 토큰이 없어 지금 토큰을 그대로 둔다. 폰 앱은 kyeot pair 로 다시 잇는다":                        "The backup has no owner token, so the current one stays. Reconnect the phone app with kyeot pair",
 

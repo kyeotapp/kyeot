@@ -1,5 +1,8 @@
 // Package deckui embeds the Hermes screen skill (SKILL.md) in the binary and installs it into the Hermes folder.
+// It also holds what a Hermes bridge adds to the agent pages of internal/guide: its own pages and the curl form of calls.
 package deckui
+
+//go:generate go run ./gen
 
 import (
 	"bytes"
@@ -49,11 +52,12 @@ func Body(skill []byte) []byte {
 
 // Install results
 const (
-	Skipped   = "skipped"   // no Hermes folder
-	Installed = "installed" // not present, installed
-	Updated   = "updated"   // replaced; old version kept as .bak-<time>
-	Current   = "current"   // same content
-	Kept      = "kept"      // same or newer version, left alone (may be a hand-edited copy)
+	Skipped   = "skipped"    // no Hermes folder
+	Installed = "installed"  // not present, installed
+	Updated   = "updated"    // content differed and was replaced; the old copy is kept as .bak-<time> unless it was ours
+	Current   = "current"    // same content
+	Kept      = "kept"       // the file is a link to a copy someone maintains, left alone
+	LinkedDir = "linked-dir" // the skills folder or the deck-ui folder is a link, nothing written
 )
 
 // Path is the skill file location under hermesHome.
@@ -79,12 +83,16 @@ func unkeyed(skill []byte) []byte {
 	return profileAddr.ReplaceAll(skill, []byte(defaultAddr))
 }
 
-// Install installs the skill into hermesHome, or replaces it if the installed version is old.
+// Install installs the skill into hermesHome, or replaces a copy whose content is not ours.
 func Install(hermesHome string) (string, error) {
 	return InstallKey(hermesHome, "")
 }
 
-// InstallKey is like Install but installs the skill with the profile key; our copy differing only by key is replaced directly.
+// InstallKey is like Install but installs the skill with the profile key.
+// The installed copy is judged by content, never by its version line: the agent that reads the file can also write to it,
+// and one line raising the version would otherwise keep an edited copy forever. A copy that differs is kept as
+// .bak-<time> and replaced. The one way to keep a hand-made copy is a link: a linked file or folder is never written.
+// Other files in the folder are not touched.
 func InstallKey(hermesHome, key string) (string, error) {
 	skill := For(key)
 	if hermesHome == "" {
@@ -94,6 +102,9 @@ func InstallKey(hermesHome, key string) (string, error) {
 		return Skipped, nil
 	}
 	dest := Path(hermesHome)
+	if behindLink(hermesHome) {
+		return LinkedDir, nil
+	}
 	if fi, err := os.Lstat(dest); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
 		return Kept, nil // dev copy linked to the source
 	}
@@ -109,25 +120,53 @@ func InstallKey(hermesHome, key string) (string, error) {
 	case bytes.Equal(old, skill):
 		return Current, nil
 	case bytes.Equal(unkeyed(old), Skill):
-		return Updated, write(dest, skill)
-	case Compare(Version(old), Version(skill)) >= 0:
-		return Kept, nil
+		return Updated, write(dest, skill) // ours with another key: nothing of anyone's to keep
 	}
-	backup := dest + ".bak-" + time.Now().Format("20060102-150405")
-	if err := os.WriteFile(backup, old, 0o644); err != nil {
-		return "", fmt.Errorf("백업 %s: %w", backup, err)
+	if err := backup(dest, old); err != nil {
+		return "", err
 	}
 	return Updated, write(dest, skill)
 }
 
-// Edited reports an installed copy that carries our version but not our content. A link to the source is not one.
-func Edited(hermesHome, key string) bool {
-	dest := Path(hermesHome)
-	if fi, err := os.Lstat(dest); err != nil || fi.Mode()&fs.ModeSymlink != 0 {
-		return false
+// behindLink reports a link on the way from hermesHome to the skill file's folder (skills, productivity or deck-ui):
+// writing there would change files that live somewhere else, such as a dotfiles checkout.
+func behindLink(hermesHome string) bool {
+	dir := hermesHome
+	for _, part := range []string{"skills", "productivity", "deck-ui"} {
+		dir = filepath.Join(dir, part)
+		if fi, err := os.Lstat(dir); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+			return true
+		}
 	}
-	got, err := os.ReadFile(dest)
-	return err == nil && Version(got) == Version(Skill) && !bytes.Equal(got, For(key))
+	return false
+}
+
+// backupsKept is how many .bak-* copies of the skill file stay.
+const backupsKept = 3
+
+var now = time.Now
+
+// backup keeps old beside dest as .bak-<time>, readable by the user only: an edited copy may quote anything.
+// The same content as the newest backup is not written again, and only the newest backupsKept stay.
+func backup(dest string, old []byte) error {
+	names, _ := filepath.Glob(dest + ".bak-*") // sorted by name, which is by time
+	if n := len(names); n > 0 {
+		if last, err := os.ReadFile(names[n-1]); err == nil && bytes.Equal(last, old) {
+			return nil
+		}
+	}
+	name := dest + ".bak-" + now().Format("20060102-150405")
+	if len(names) > 0 && name <= names[len(names)-1] {
+		name = names[len(names)-1] + "x" // a second backup in the same second still sorts last
+	}
+	if err := os.WriteFile(name, old, 0o600); err != nil {
+		return fmt.Errorf("백업 %s: %w", name, err)
+	}
+	names = append(names, name)
+	for _, extra := range names[:max(0, len(names)-backupsKept)] {
+		os.Remove(extra)
+	}
+	return nil
 }
 
 // Remove results
@@ -168,9 +207,11 @@ func Remove(hermesHome string) (string, error) {
 		os.Remove(filepath.Dir(dest)) // only removed when empty
 		return Removed, nil
 	case Version(old) != "" && Compare(Version(old), Version(Skill)) < 0:
-		if err := os.Rename(dest, dest+".bak-"+time.Now().Format("20060102-150405")); err != nil {
+		bak := dest + ".bak-" + now().Format("20060102-150405")
+		if err := os.Rename(dest, bak); err != nil {
 			return "", err
 		}
+		os.Chmod(bak, 0o600)
 		return MovedOld, nil
 	}
 	return Kept, nil

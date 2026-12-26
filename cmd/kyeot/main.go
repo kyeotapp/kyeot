@@ -71,6 +71,7 @@ func usage(w io.Writer) {
   backup <파일>                   대화 기록, 첨부, 키를 파일 하나로 백업한다. 서버가 켜져 있어도 된다
   restore [--yes] <파일>          백업으로 되살린다. 서버를 끄고 한다. 지금 데이터는 먼저 백업해 둔다
   update [--check]                최신 릴리스로 올리고 서비스를 다시 켠다. --check 는 확인만
+  guide [쪽]                      에이전트가 읽는 안내 쪽을 출력한다. 쪽 없이는 길잡이. component/<부품>, template/<견본> 도 된다
   version                         판을 출력한다
   help                            이 도움말
 `))
@@ -131,6 +132,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		if err := runUpdate(realUpdatePlan(), os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "update:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "guide" {
+		if err := runGuide(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "guide:", err)
 			os.Exit(1)
 		}
 		return

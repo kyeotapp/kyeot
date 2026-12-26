@@ -1,0 +1,23 @@
+## Rules
+
+| Rule | Why |
+|---|---|
+| For a list the user keeps notes in (`notes: true`) read → guide/notes. | Its rows are saved another way, and `notes` cannot be used with `remove`. |
+| `remove` is a message with `{title}` in it. When it reaches you, upload the bundle again without that row. | The user can swipe a row away. After a 6-second undo window the message, with `{title}` replaced by the row title, comes to you as a hidden task. Without `{title}` the spec is rejected: you could not tell which row went. |
+| Use `valueSize: "big"` for a bigger value. | It draws the value 17px bold. |
+| Item `color` colors the value on the right. Item `valueTone` is `ok`, `danger`, or `sign`. | `sign` draws + as good and - as bad: use it for values that go negative. |
+| Item `alert` is `{text, tone}`, `tone` `danger` or `warn`. | It is a third line that points at a problem. |
+| Put why a row was picked, such as a recommendation, in item `reason` (one line). Keep `subtitle` too. | `reason` is shown instead of `subtitle`, which stays for topic filtering and search. |
+| For `emptyText`, `emptyTitleOnly` and `titleStatus` read → guide/empty. | The empty-list rules live there. |
+
+## Example
+
+```json block
+{ "type": "list", "title": "To buy", "valueSize": "big", "items": { "$data": "shopping.items" },
+  "remove": "Take \"{title}\" off my shopping list", "emptyText": "Things you ask me to buy show up here" }
+```
+
+```json bundle=shopping
+{ "items": [ { "title": "Coffee beans", "subtitle": "Kitchen", "value": "-18,000", "valueTone": "sign", "tags": ["Weekly"] },
+             { "title": "Printer ink", "subtitle": "Office", "value": "-32,000", "valueTone": "sign", "alert": { "text": "Out of stock at the usual shop", "tone": "warn" } } ] }
+```

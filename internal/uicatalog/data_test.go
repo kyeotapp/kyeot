@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -139,40 +138,9 @@ func TestDataWarningsSayWhere(t *testing.T) {
 	}
 }
 
-// Following the skill's revenue example as is must fill the sample revenue tab. Last month once came up empty because before≠prev.
-func TestSkillRevenueExampleFitsTemplate(t *testing.T) {
-	raw, err := os.ReadFile("../../integrations/hermes/deck-ui/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sec := string(raw)
-	sec = sec[strings.Index(sec, "## Example: revenue tab"):]
-	blocks := regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(sec, 2)
-	var put struct {
-		Name string
-		Data any
-	}
-	if len(blocks) < 2 || json.Unmarshal([]byte(blocks[1][1]), &put) != nil || put.Name != "revenue" {
-		t.Fatalf("could not find the spec and bundle of the revenue example")
-	}
-	if _, err := Validate([]byte(blocks[0][1])); err != nil {
-		t.Fatalf("skill revenue spec: %v", err)
-	}
-	if w := warn(json.RawMessage(blocks[0][1]), "revenue", put.Data); len(w) != 0 {
-		t.Errorf("the skill revenue example disagrees with its own spec: %v", w)
-	}
-	for _, c := range loadContracts(t) {
-		if c.ID == "revenue" {
-			if w := warn(c.Spec, "revenue", put.Data); len(w) != 0 {
-				t.Errorf("the skill revenue example bundle disagrees with the sample revenue tab: %v", w)
-			}
-		}
-	}
-}
-
-// Whether the tables in the two docs state the same shapes as the reference file. If not, run node scripts/gen-template-docs.mjs
+// Whether the table in the doc states the same shapes as the reference file. If not, run node scripts/gen-template-docs.mjs
 func TestTemplateDocsInSync(t *testing.T) {
-	for _, path := range []string{"../../docs/agent-ui.md", "../../integrations/hermes/deck-ui/SKILL.md"} {
+	for _, path := range []string{"../../docs/agent-ui.md"} { // the agent pages: TestTemplateCardsCarryShapeAndBundle in internal/guide
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

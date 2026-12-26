@@ -204,7 +204,7 @@ func TestSamplesHaveNoBlankNotes(t *testing.T) {
 		specs["app sample "+string(rune('a'+i))] = sp
 	}
 	docs := 0
-	for _, path := range []string{"../../docs/agent-ui.md", "../../docs/agent-ui.ko.md", "../../docs/connect-your-agent.md", "../../docs/connect-your-agent.ko.md", "../../integrations/hermes/deck-ui/SKILL.md"} {
+	for _, path := range []string{"../../docs/agent-ui.md", "../../docs/agent-ui.ko.md", "../../docs/connect-your-agent.md", "../../docs/connect-your-agent.ko.md"} {
 		for i, block := range regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(string(read(path)), -1) {
 			for j, cand := range append([]string{block[1]}, strings.Split(block[1], "\n")...) {
 				var top map[string]json.RawMessage
@@ -222,7 +222,7 @@ func TestSamplesHaveNoBlankNotes(t *testing.T) {
 			}
 		}
 	}
-	if docs < 5 {
+	if docs < 4 { // the agent pages have their own check (guidelint)
 		t.Fatalf("only %d doc specs", docs)
 	}
 	for name, sp := range specs {

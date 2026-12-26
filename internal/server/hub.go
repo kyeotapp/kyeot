@@ -26,11 +26,12 @@ import (
 type ActionError struct {
 	Status int
 	Msg    string
+	Guide  string // the guide page that explains it, for ui.ack; may be empty
 }
 
 func (e *ActionError) Error() string { return e.Msg }
 
-func reject(status int, msg string) error { return &ActionError{status, msg} }
+func reject(status int, msg string) error { return &ActionError{Status: status, Msg: msg} }
 
 // hub holds connected agents and screens and relays messages.
 // Storing and delivering share one lock (mu) so every screen sees events in the same order.
@@ -54,6 +55,8 @@ type hub struct {
 	dropFiles func(why string, ids []string)      // deletes attachment files. nil keeps them
 	pushCtx   context.Context
 	pushes    sync.WaitGroup
+
+	ackHint string // guide page for the notes of the ui.* or data.* message being handled (hint)
 
 	sensorData    map[string]store.DataRow // bundles the server measured on this computer. Not stored (re-measured at startup)
 	sensorRefresh map[string]func()        // nil if sensors are off
@@ -670,6 +673,10 @@ type startOpts struct {
 	idem               *store.IdemClaim  // the request's key, settled with the task
 }
 
+// viaGuideLine ends the first words an agent gets from a screen entry (refresh button, quiet button, tick). Those words
+// are the entry's own text, so nothing else in them says they came from the app; the line names the page that handles them.
+const viaGuideLine = "(guide: from-the-app)"
+
 // StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
 // a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
 func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, drafts bool, idem *store.IdemClaim) (protocol.Task, error) {
@@ -730,7 +737,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	if roomID != "" {
 		context = h.roomContext(ownerID, roomID)
 	}
-	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: cmp.Or(o.agentText, text), Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet}, by))
+	agentText := cmp.Or(o.agentText, text)
+	if o.via != nil {
+		agentText += "\n" + viaGuideLine // only the agent's copy: the stored text and the event stay as sent
+	}
+	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: agentText, Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet}, by))
 	return t.Task, nil
 }
 

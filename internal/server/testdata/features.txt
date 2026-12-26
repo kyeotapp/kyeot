@@ -66,3 +66,4 @@ ui.toggle
 tasks.screens
 tasks.draft
 ui.view
+guide

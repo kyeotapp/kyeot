@@ -133,19 +133,23 @@ func runHermes(ctx context.Context, addr, token string, cfg hermesbridge.Config)
 	}
 }
 
-// installSkill installs the deck-ui skill on Hermes that opens the screen address (7701), or replaces an outdated version. A failure does not stop the conversation.
-// A profile gets it in its own profile folder, with its own key address.
+// installSkill installs the deck-ui skill on Hermes that opens the screen address (7701). A copy whose content differs from
+// this binary's is replaced whatever version it claims, so an edit by the agent cannot stay. A failure does not stop the conversation.
+// A profile gets it in its own profile folder, with its own key address. The log never quotes the file.
 func installSkill(cfg hermesbridge.Config) {
 	if cfg.UIAddr == "" {
 		return
 	}
+	path := deckui.Path(cfg.HermesHome)
 	switch res, err := deckui.InstallKey(cfg.HermesHome, cfg.UIKey); {
 	case err != nil:
 		log.Printf("could not install the deck-ui skill: %v", err)
-	case res == deckui.Installed || res == deckui.Updated:
-		log.Printf("deck-ui skill %s version %s: %s", res, deckui.Version(deckui.Skill), deckui.Path(cfg.HermesHome))
-	case res == deckui.Kept && deckui.Edited(cfg.HermesHome, cfg.UIKey):
-		log.Printf("deck-ui skill version %s was edited in place (by hand or by the agent) and is kept; the next version replaces it and leaves a .bak: %s", deckui.Version(deckui.Skill), deckui.Path(cfg.HermesHome))
+	case res == deckui.Installed:
+		log.Printf("deck-ui skill installed, version %s: %s", deckui.Version(deckui.Skill), path)
+	case res == deckui.Updated:
+		log.Printf("deck-ui skill replaced with version %s: the installed copy differed (an older version, or edited by hand or by the agent); what differed is kept beside it as .bak-<time>: %s", deckui.Version(deckui.Skill), path)
+	case res == deckui.LinkedDir:
+		log.Printf("deck-ui skill not installed: a folder on the way to %s is a link, and kyeot does not write through links", path)
 	}
 }
 

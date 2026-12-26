@@ -141,7 +141,7 @@ func (h *hub) fenced(agentID, task, screenID, bundle string) error {
 	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
 	for _, f := range h.fences[agentID] {
 		if (task == "" || f.task == task) && ((screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle])) {
-			return reject(http.StatusConflict, fencedReason(f, task, now))
+			return rejectTo(guideReplies, http.StatusConflict, fencedReason(f, task, now))
 		}
 	}
 	return nil
@@ -232,7 +232,7 @@ func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place
 
 func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
-		return "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+		return "", rejectTo(guidePlace, http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
 	}
 	parts, err := h.parts(agentID)
 	if err != nil {
@@ -240,7 +240,7 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	}
 	exp, _, err := uicatalog.Expand(raw, parts)
 	if err != nil {
-		return "", reject(http.StatusBadRequest, err.Error())
+		return "", rejectSpec(http.StatusBadRequest, err)
 	}
 	prev := []byte(d.Spec)
 	if prev == nil {
@@ -260,6 +260,9 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	}
 	d.Spec = spec.Bytes()
 	notes := append([]string{iconNote}, uicatalog.Warnings(exp)...)
+	if c := uicatalog.WarnedComponent(exp); c != "" {
+		h.hint(uicatalog.ComponentTopic(c))
+	}
 	if place != "" {
 		notes = append(notes, "place is kept as it is while the person edits this screen")
 	}
@@ -267,7 +270,9 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	data, _ := h.draftData(agentID, d)
 	for _, name := range slices.Sorted(maps.Keys(data)) {
 		n, _ := splitWarnings(screens.DataWarnings(name, data[name].Value))
-		notes = append(notes, slices.DeleteFunc(n, func(s string) bool { return !strings.HasPrefix(s, d.ScreenID+" 탭: ") })...)
+		n = slices.DeleteFunc(n, func(s string) bool { return !strings.HasPrefix(s, d.ScreenID+" 탭: ") })
+		h.hintIf(guideData, n...)
+		notes = append(notes, n...)
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / "), nil
@@ -334,7 +339,9 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 		if err := h.store.SetDataBorn(agentID, name, chat); err != nil {
 			return "", err
 		}
-		return joinNotes([]string{passedNote(passed, name), note, h.bundleNameNote(agentID, name)}), nil
+		named := h.bundleNameNote(agentID, name)
+		h.hintIf(guideData, named)
+		return joinNotes([]string{passedNote(passed, name), note, named}), nil
 	}
 	switch {
 	case name == "deck":
@@ -381,7 +388,9 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(slices.Concat([]string{h.dataDraftNote(d)}, kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), own, marks[name]), ownNote}, notes)), nil
+	told := slices.Concat(kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), own, marks[name]), ownNote}, notes)
+	h.hintIf(guideData, told...)
+	return joinNotes(slices.Concat([]string{h.dataDraftNote(d)}, told)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.

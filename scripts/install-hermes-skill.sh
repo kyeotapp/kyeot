@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the deck-ui skill into Hermes with the same rule the adapter uses (deckui.Install, via scripts/installskill):
-# missing is installed, an older version is replaced after a .bak-<time> backup, a same or newer version (maybe hand-edited) is kept.
+# missing is installed, a copy whose content differs is replaced after a .bak-<time> backup, a linked file or folder is left alone.
 # Needs the Hermes folder (HERMES_HOME, default ~/.hermes) to exist; otherwise it is skipped.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)

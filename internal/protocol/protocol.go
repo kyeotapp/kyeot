@@ -113,6 +113,8 @@ type ServerMessage struct {
 	Attachments []Attachment `json:"attachments,omitempty"`
 	// whether ui.ack succeeded; the failure reason is Reason
 	OK *bool `json:"ok,omitempty"`
+	// ui.ack — the guide page that explains Reason (GET /guide/<value>). Only on a rejection or a note; an agent may ignore it
+	Guide string `json:"guide,omitempty"`
 	// ui.state — {screens, tabs, data}. ui.ack for ui.versions — {versions}, for ui.view — the report
 	UI json.RawMessage `json:"ui,omitempty"`
 }
