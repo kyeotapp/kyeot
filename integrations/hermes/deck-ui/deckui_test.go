@@ -65,7 +65,7 @@ var bodyHashes = map[string]string{
 	"1.2.50": "81d6e28324d0e0fea0468f6cf1ed8925f22d1a05334f80c358d9c71732d4fddf",
 	"1.2.51": "28705fd46223914c0c8f2831b63122689f1874cd3e9864d96a3b47c2ab701551",
 	"1.2.52": "94e175d584aca3660344907109b767c65a0b05b192d251c46f115aa1a5209e2d",
-	"1.2.53": "7592adfc93854b2a9f5aa9b4e02352f4092ca36ac42db735999a5642095c10cf",
+	"1.2.53": "269f12306a56f5061b7a66428c77905564b05009a6cef7bfcdc57ad89b097ee0",
 }
 
 func TestVersionMovesWithContent(t *testing.T) {
@@ -109,6 +109,17 @@ func TestEditedIsSameVersionOtherContent(t *testing.T) {
 	put(bytes.Replace(Skill, []byte("version: "+Version(Skill)), []byte("version: 99.0.0"), 1))
 	if Edited(home, "k1") {
 		t.Fatal("another version is not an edited copy of this one")
+	}
+	src := filepath.Join(t.TempDir(), "SKILL.md")
+	if err := os.WriteFile(src, append(append([]byte{}, Skill...), "\nlocal work\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(Path(home))
+	if err := os.Symlink(src, Path(home)); err != nil {
+		t.Fatal(err)
+	}
+	if Edited(home, "k1") {
+		t.Fatal("a link to the source is not an edited copy")
 	}
 }
 

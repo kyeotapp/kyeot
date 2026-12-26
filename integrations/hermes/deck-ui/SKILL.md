@@ -32,7 +32,7 @@ Use it when the user asks you to make or change a tab, screen, or dashboard. Bug
 
 Also use it for requests that only change the numbers, such as "refresh the revenue tab every morning" (「수익 탭 매일 아침 갱신해 줘」) or "recalculate the numbers" (「숫자 다시 계산해 줘」). When creating or editing any routine, even one unrelated to screens, follow the "Routine descriptions" and "Routine cost" sections.
 
-A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's edit state ("Edit by talking"). The person watches the tab, drawn full size, while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words. A line "The person picked one block before speaking: blocks[N] ..." names the block they mean by "this" (N is its place in the screen you saved; a block drawn by an assembly part also names the part, so change that part). If what they send is an item to keep (a link, a note, a to-do) and not a change to the screen, add it to the bundle the list reads and leave the spec alone; the `reason` then says it is in the draft, so tell them it shows in the tab once they press Save.
+A conversation that starts with a note such as "This conversation is about the screen "Habits" (id habits)" (「이 대화는 사용자 앱의 「습관」 화면(id habits)을 고치는 대화예요」) came from that tab's edit state ("Edit by talking"). The person watches the tab, drawn full size, while you work, so change that screen: put it again with the same id, or change its bundle when the slots come from data (such as `metrics.cards`). Then say in a line or two what changed. A "Request from the screen" line is the instruction of the entry they pressed; follow it together with their words. A line "The person picked one block before speaking: blocks[N] ..." names the block they mean by "this" (N is its place in the screen you saved; a block drawn by an assembly part also names the part, so change that part). If what they send is an item to keep (a link, a note, a to-do) and not a change to the screen, add it to the bundle the list reads and leave the spec alone. If the `reason` says it is in the draft, tell them it shows in the tab once they press Save.
 
 ## Address
 
@@ -107,7 +107,7 @@ If the user asked for the same thing before, read the catalog again first: the c
 
 ## Example: first screen
 
-One big number on top, then the list behind it. Start here when the user asks for a simple tab. This is the `todos` shape from "Bundle shapes for template tabs", so the same bundle also fills the To-dos template.
+One big number on top, then the list behind it. Start here when the user asks for a simple tab; when they ask for just a list, leave the `stat` out. This is the `todos` shape from "Bundle shapes for template tabs", so the same bundle also fills the To-dos template.
 
 ```json
 {
@@ -142,7 +142,7 @@ Bars with day and month buttons (this month 1,200,000 KRW, up from 950,000), bar
     { "type": "bars", "unit": "KRW", "items": { "$data": "revenue.ranges.0.items" },
       "ranges": { "$data": "revenue.ranges" }, "range": "month" },
     { "type": "hbars", "title": "By source", "unit": "KRW", "items": { "$data": "revenue.bySource" } },
-    { "type": "button", "label": "Recalculate now", "say": "Recalculate the revenue tab numbers now" }
+    { "type": "refresh", "label": "Recalculate now", "say": "Recalculate the revenue tab numbers now", "data": "revenue" }
   ]
 }
 ```
@@ -166,7 +166,7 @@ The numbers live in the `revenue` bundle (`/tmp/revenue-data.json`).
 }
 ```
 
-When the user taps a `button`, the app opens a new conversation draft to you with `say` filled in. Nothing reaches you until the user sends it. When you receive that message, recompute the numbers and re-upload only the `revenue` bundle. Leave the spec alone.
+When the user taps the `refresh`, its `say` comes to you at once and the screen waits for the bundle. Recompute the numbers and re-upload only the `revenue` bundle. Leave the spec alone. (A `button` with `say` is different: it opens a new conversation draft, and nothing reaches you until the user sends it.)
 
 ## Bundle shapes for template tabs
 
@@ -341,7 +341,7 @@ The app adds a line after a refresh `say`: "Sent from the refresh button on the 
 
 Placing `refresh` right below a component that shows empty data or errors (`callout`, a computed list that may be empty) lets the user retry on the spot.
 
-The spinner ends only when the bundle is uploaded. A routine behind a refresh button uploads on every run, also when its source has nothing yet: send the same shape with zeros or empty lists, so the screen shows its empty state instead of spinning.
+A refresh succeeds only when the bundle is uploaded; otherwise it ends in an error or times out after about two minutes. So a routine behind a refresh button uploads on every run that could read its source, also when the source has nothing yet: send the same shape with empty lists or zeros. When it could not read the source, do not upload made-up zeros; leave the bundle as it is. Do not put a `monitor` on that routine: it skips the run, and the upload, when its input did not change.
 
 ## Period buttons, empty blocks, and profit and loss
 
@@ -399,7 +399,7 @@ Adding `link` to a component opens another deck screen when tapped. Most compone
 | A screen id | Another screen of this agent |
 | A screen id with `"as": "sheet"` | That screen's blocks in a bottom sheet |
 | `{"sheet": [blocks], "title": "…"}` | These blocks (1 to 20) in a bottom sheet. `title` is 1 to 40 characters |
-| A web address | Not directly: a plain `"https://…"` or `{"url": …}` is saved but does not open. Put a `link` block in a sheet: `{"title": "Astryx", "sheet": [{"type": "link", "title": "Open the page", "url": "https://example.com/a"}]}` |
+| A web address | Not directly: a plain `"https://…"` or `{"url": …}` is rejected in a spec, and in a bundle it is saved with a warning but does not open. Put a `link` block in a sheet: `{"title": "Example article", "sheet": [{"type": "link", "title": "Open the page", "url": "https://example.com/a"}]}` |
 
 Use a sheet for a short detail (a few numbers, one list) and a screen id for a long detail or one worth keeping. Never put a sheet inside a sheet (rejected); a screen link inside a sheet closes it and stacks the screen.
 
@@ -584,7 +584,7 @@ Bundles have no versions. Reverting a screen does not change its data.
 | Colors and fonts | Fonts and sizes cannot be set; the app theme handles them. Leave colors at their defaults unless the user asks; when you set one, use a name from the catalog `colors` (they adapt to light and dark) |
 | One main button | At most one `button` or `refresh` with `kind: "primary"` per screen. Give the others no `kind` or `tonal` |
 | Order | Top to bottom: the summary number first (`stat`, `stats`, or a chart whose `head` shows it, as in the revenue example), then the trend or breakdown, then the detail list. A screen the user asked for as a plain list needs no summary number |
-| Only what was asked | Build the blocks the user asked for. Do not add a count, a search box, a button, or a section on your own: the user reads extra controls as clutter. Offer it in a sentence instead |
+| Only what was asked | Build the blocks the user asked for. Do not add a count, a search box, a button, or a section on your own (the `refresh` from step 4 is the exception): the user reads extra controls as clutter. Offer it in a sentence instead |
 | Probing | Check with `GET` only. Never send a test body to `ui/put` or `data/put`: each accepted call makes a new version or replaces a bundle the user is looking at |
 | Older apps | Some properties are newer than some apps. Older apps ignore what they do not know; the catalog descriptions say how. Keep the fallbacks the tables mention, such as `say` beside `open` and `emptyText` beside `emptyTitleOnly` |
 | Empty data | When a part can be empty, say why and what to do next: `emptyText` on `list`, `line`, `area`, `spark`. Add a `button` or `refresh` right below it only when pressing it fills that part |
