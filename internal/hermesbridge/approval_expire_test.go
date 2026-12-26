@@ -42,7 +42,7 @@ func TestBridgeMessageWhileWaitingClosesApproval(t *testing.T) {
 	h, c, _, agent := approvalSetup(t, nil)
 	task, _ := waitApproval(t, h, c, agent.Agent.ID)
 	h.API("POST", "/api/tasks/"+task.ID+"/messages", map[string]string{"text": "never mind, do something else"}, nil)
-	h.WaitFor(c, "withdrawn", eventWith(task.ID, "approval.closed", `"withdrawn"`))
+	h.WaitFor(c, "refused", eventWith(task.ID, "approval_result", `"거절"`))
 	var pending []protocol.Event
 	h.API("GET", "/api/approvals", nil, &pending)
 	if len(pending) != 0 {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -824,6 +825,11 @@ func (h *hub) sendMessage(ownerID, taskID, text, agentText string, quoteID, edit
 		}
 	}
 	h.toAgent(t.AgentID, h.askedBy(protocol.ServerMessage{Type: "user_message", Task: taskID, Text: cmp.Or(agentText, text), Context: context, Quote: quote, Edit: edit, Attachments: atts}, by))
+	if by == "" { // a member cannot answer the owner's approvals
+		if err := h.refuseApprovals(t, taskID); err != nil { // the message is already sent: an error here would make the person send it twice
+			log.Printf("refuse approvals of task %s: %v", taskID, err)
+		}
+	}
 	return nil
 }
 
@@ -948,6 +954,54 @@ func (h *hub) AnswerApproval(ownerID, taskID, approvalID, choice string) error {
 		}
 	}
 	h.toAgent(t.AgentID, protocol.ServerMessage{Type: "approval_result", Task: taskID, ID: approvalID, Choice: choice})
+	return nil
+}
+
+var (
+	refusalLabel = regexp.MustCompile(`(?i)거절|거부|deny|reject|^no$`)
+	lastingLabel = regexp.MustCompile(`(?i)항상|always|permanent|다시 묻지|don.?t ask`)
+)
+
+// refusalOf is the option that refuses this one request, "" if the agent offers none. The app follows the same rule (approvalTalk.ts refusalOf).
+func refusalOf(options []string) string {
+	for _, o := range options {
+		if refusalLabel.MatchString(o) && !lastingLabel.MatchString(o) {
+			return o
+		}
+	}
+	return ""
+}
+
+// refuseApprovals answers the task's open permission requests with their refusal: the owner spoke instead of answering, and words never allow.
+// Questions (kind "choice") and requests without a refusal stay open. The agent hears the refusal after the message,
+// since the Hermes bridge replaces a parked run on the message itself. Caller holds h.mu.
+func (h *hub) refuseApprovals(t store.OwnedTask, taskID string) error {
+	open, err := h.store.TaskApprovals(taskID)
+	if err != nil {
+		return err
+	}
+	refused := false
+	for _, e := range open {
+		var p struct {
+			ID, Kind string
+			Options  []string
+		}
+		if err := json.Unmarshal(e.Payload, &p); err != nil {
+			return err
+		}
+		choice := refusalOf(p.Options)
+		if p.Kind == "choice" || choice == "" {
+			continue
+		}
+		if err := h.record(t.OwnerID, taskID, "user", "approval_result", map[string]string{"id": p.ID, "choice": choice}); err != nil {
+			return err
+		}
+		h.toAgent(t.AgentID, protocol.ServerMessage{Type: "approval_result", Task: taskID, ID: p.ID, Choice: choice})
+		refused = true
+	}
+	if refused && t.State == protocol.TaskWaiting && h.store.UnansweredApprovals(taskID) == 0 {
+		return h.moveTask(t.OwnerID, taskID, protocol.TaskRunning)
+	}
 	return nil
 }
 

@@ -599,6 +599,10 @@ func (b *Bridge) userInput(ctx context.Context, task, text, instructions string)
 		if r != nil && b.runs[task] == r {
 			delete(b.runs, task)
 		}
+		if b.ended == nil {
+			b.ended = map[string]time.Time{}
+		}
+		b.ended[task] = time.Now() // the refusal that follows a message must not fail the task a second time
 		b.mu.Unlock()
 		b.fail(task, "Hermes 실행 실패: "+err.Error())
 		b.publishStatus()
