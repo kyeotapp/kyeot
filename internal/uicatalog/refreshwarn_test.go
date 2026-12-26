@@ -22,6 +22,8 @@ func TestRefreshWarnings(t *testing.T) {
 		{"refresh button turned chat", `{"type":"stat","value":{"$data":"deck.tasks.today"}},{"type":"button","label":"새로고침","say":"다시 계산해 줘"}`, []string{`button "새로고침"`}},
 		{"recalculate button turned chat", `{"type":"stat","value":{"$data":"deck.tasks.today"}},{"type":"button","label":"Recalculate now","say":"x"},{"type":"button","label":"다시 계산","say":"x"}`, []string{`button "Recalculate now"`, `button "다시 계산"`}},
 		{"a list the user types into", `{"type":"list","notes":true,"items":{"$data":"memo.items"}}`, nil},
+		{"a list the user deletes from", `{"type":"text","text":"x"},{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}}`, nil},
+		{"the same bundle also has a number", `{"type":"list","remove":"Delete '{title}'","items":{"$data":"memo.items"}},{"type":"stat","label":"n","value":{"$data":"memo.count"}}`, []string{"묶음 memo"}},
 		{"both", `{"type":"stat","value":3},{"type":"list","items":{"$data":"prs.open"}}`, []string{"stat.value", "묶음 prs"}},
 		{"bundle with refresh", `{"type":"stat","value":{"$data":"status.open"}},{"type":"refresh","say":"Recount","data":"status"},{"type":"button","label":"Refresh","say":"x"}`, nil},
 		{"refresh inside a sheet counts", `{"type":"stat","value":{"$data":"status.open"}},{"type":"button","label":"More","sheet":[{"type":"refresh","say":"Recount"}]}`, nil},
