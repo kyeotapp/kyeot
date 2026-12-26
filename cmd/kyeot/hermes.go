@@ -144,6 +144,8 @@ func installSkill(cfg hermesbridge.Config) {
 		log.Printf("could not install the deck-ui skill: %v", err)
 	case res == deckui.Installed || res == deckui.Updated:
 		log.Printf("deck-ui skill %s version %s: %s", res, deckui.Version(deckui.Skill), deckui.Path(cfg.HermesHome))
+	case res == deckui.Kept && deckui.Edited(cfg.HermesHome, cfg.UIKey):
+		log.Printf("deck-ui skill version %s was edited in place (by hand or by the agent) and is kept; the next version replaces it and leaves a .bak: %s", deckui.Version(deckui.Skill), deckui.Path(cfg.HermesHome))
 	}
 }
 

@@ -120,6 +120,16 @@ func InstallKey(hermesHome, key string) (string, error) {
 	return Updated, write(dest, skill)
 }
 
+// Edited reports an installed copy that carries our version but not our content. A link to the source is not one.
+func Edited(hermesHome, key string) bool {
+	dest := Path(hermesHome)
+	if fi, err := os.Lstat(dest); err != nil || fi.Mode()&fs.ModeSymlink != 0 {
+		return false
+	}
+	got, err := os.ReadFile(dest)
+	return err == nil && Version(got) == Version(Skill) && !bytes.Equal(got, For(key))
+}
+
 // Remove results
 const (
 	Removed  = "removed"   // unchanged from our install, removed
