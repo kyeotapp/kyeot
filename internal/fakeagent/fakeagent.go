@@ -336,6 +336,9 @@ func makeScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bo
 	}
 	done := true
 	send(protocol.AgentMessage{Type: "tool", Task: msg.Task, Call: "ui-1", Phase: "started", Name: "terminal", Summary: "curl ui/put"})
+	if strings.Contains(msg.Text, "메모 화면") {
+		putNotes(send, title)
+	}
 	for _, s := range [][3]string{{"run-log-detail", title + " 자세히", "hidden"}, {"run-log", title, ""}} {
 		spec, _ := json.Marshal(map[string]any{"version": 1, "id": s[0], "title": s[1], "icon": "figure.run", "blocks": []map[string]string{{"type": "text", "text": title + " 내용"}}})
 		send(protocol.AgentMessage{Type: "ui.put", Screen: spec, Place: s[2]})
@@ -344,6 +347,21 @@ func makeScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bo
 	send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "요청한 대로 해 뒀어요"})
 	send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 	return true
+}
+
+// putNotes puts a screen whose rows and ticks a person can press: notes, a checklist, and a list whose rows can be removed.
+func putNotes(send func(protocol.AgentMessage), title string) {
+	data, _ := json.Marshal(map[string]any{
+		"items": []map[string]any{{"id": "a", "title": "신발 끈 묶기"}, {"id": "b", "title": "물 챙기기"}},
+		"old":   []map[string]any{{"title": "지난주 달리기"}, {"title": "지난달 달리기"}},
+	})
+	send(protocol.AgentMessage{Type: "data.put", Name: "runnotes", Data: data})
+	spec, _ := json.Marshal(map[string]any{"version": 1, "id": "run-notes", "title": title, "icon": "figure.run", "blocks": []map[string]any{
+		{"type": "checklist", "title": "오늘 할 일", "items": []map[string]any{{"title": "3km 뛰기", "say": "3km 뛰기 했어", "undo": "3km 뛰기 취소"}}},
+		{"type": "list", "title": "메모", "notes": true, "items": map[string]string{"$data": "runnotes.items"}},
+		{"type": "list", "title": "기록", "remove": "{title} 지워 줘", "items": map[string]string{"$data": "runnotes.old"}},
+	}})
+	send(protocol.AgentMessage{Type: "ui.put", Screen: spec})
 }
 
 func quoted(s string) (string, bool) {
