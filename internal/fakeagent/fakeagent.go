@@ -349,7 +349,7 @@ func makeScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bo
 	return true
 }
 
-// putNotes puts a screen whose rows and ticks a person can press: notes, a checklist, and a list whose rows can be removed.
+// putNotes puts a screen whose rows and ticks a person can press: notes, a checklist, a list whose rows can be removed, and a button that asks.
 func putNotes(send func(protocol.AgentMessage), title string) {
 	data, _ := json.Marshal(map[string]any{
 		"items": []map[string]any{{"id": "a", "title": "신발 끈 묶기"}, {"id": "b", "title": "물 챙기기"}},
@@ -360,6 +360,7 @@ func putNotes(send func(protocol.AgentMessage), title string) {
 		{"type": "checklist", "title": "오늘 할 일", "items": []map[string]any{{"title": "3km 뛰기", "say": "3km 뛰기 했어", "undo": "3km 뛰기 취소"}}},
 		{"type": "list", "title": "메모", "notes": true, "items": map[string]string{"$data": "runnotes.items"}},
 		{"type": "list", "title": "기록", "remove": "{title} 지워 줘", "items": map[string]string{"$data": "runnotes.old"}},
+		{"type": "button", "label": "달리기 돌아보기", "say": "이번 달 달리기 돌아봐 줘"},
 	}})
 	send(protocol.AgentMessage{Type: "ui.put", Screen: spec})
 }
