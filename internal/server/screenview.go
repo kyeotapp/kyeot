@@ -67,14 +67,15 @@ func (h *hub) viewScreen(ownerID, agentID, task, id string) (json.RawMessage, er
 	if v.State = "saved"; preview {
 		v.State = "preview"
 	}
-	v.Tell(h.refreshTargets(agentID, uicatalog.ExpandStored(spec, parts))...)
+	found := h.refreshTargets(agentID, uicatalog.ExpandStored(spec, parts))
 	for _, n := range h.refreshNotes(agentID, spec) {
 		result := "fix"
 		if strings.Contains(n, "그대로 둔다") { // the note itself says when it may stay
 			result = "look"
 		}
-		v.Tell(uicatalog.Check{Check: "refresh", Result: result, Note: n})
+		found = append(found, uicatalog.Check{Check: "refresh", Result: result, Note: n})
 	}
+	v.Tell(found...)
 	return json.Marshal(v)
 }
 

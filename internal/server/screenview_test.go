@@ -71,3 +71,15 @@ func TestViewOfARefresh(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestViewOfARefreshWithNoSuchRoutine(t *testing.T) {
+	r := newChatRig(t)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "report", Report: json.RawMessage(`{"routines":[{"id":"job_1","name":"Morning"}]}`)})
+	r.ask(t, true)
+	for id, want := range map[string]bool{"job_1": false, "job_2": true} {
+		r.put(t, `{"version":1,"id":"gym","title":"Gym","icon":"star","blocks":[{"type":"text","text":"x"},{"type":"refresh","routine":"`+id+`"}]}`, "", "")
+		if got := slices.ContainsFunc(r.view(t, "gym").Checks, func(c uicatalog.Check) bool { return c.Check == "refresh" && c.Text == id }); got != want {
+			t.Errorf("%s told: %v", id, got)
+		}
+	}
+}
