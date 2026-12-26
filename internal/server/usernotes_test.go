@@ -259,6 +259,24 @@ func TestDigestOfEachLink(t *testing.T) {
 	}
 }
 
+// The one summary an older app knows is the first link's, also on a row the agent put.
+func TestOldAppSeesTheFirstLinksDigest(t *testing.T) {
+	r := memoRig(t)
+	putMemo(t, r, `{"items":[{"id":"1","title":"https://a.example/x","subtitle":"https://b.example/y"}]}`)
+	ask := func(url string) string {
+		if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "id:1", "url": url}, nil); s != 204 {
+			t.Fatalf("ask: %d", s)
+		}
+		return string(uiOf(t, r.h, r.id).Data["memo"].Value)
+	}
+	if v := ask("https://b.example/y"); strings.Contains(v, `"digesting"`) || !strings.Contains(v, `"state":"running"`) || strings.Contains(v, `"lines":null`) {
+		t.Fatalf("the second link's is not the first's: %s", v)
+	}
+	if v := ask(""); !strings.Contains(v, `"digesting":true`) {
+		t.Fatalf("the first link's: %s", v)
+	}
+}
+
 func TestAgentNoteSummarizesEveryLink(t *testing.T) {
 	r := memoRig(t)
 	patchNotes(t, r, map[string]any{"digest": true})
@@ -325,6 +343,16 @@ func TestAskAboutANote(t *testing.T) {
 	refused("cannot tell which conversation", read("", plan))
 	if a := read(asked, plan); !*a.OK {
 		t.Fatalf("named: %+v", a)
+	}
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "tool", Task: asked, Call: "c1", Phase: "start", Name: "terminal"})
+	refused("a tool open in one of two is a guess", read("", plan))
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: plain, Result: "done"})
+	setRow(r, "items", "note:cccccccc", "Link https://a.example/x")
+	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "note:cccccccc"}, nil); s != 204 {
+		t.Fatalf("digest: %d", s)
+	}
+	if a := read("", plan); !*a.OK {
+		t.Fatalf("a running summary does not stand in the way: %+v", a)
 	}
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: asked, Result: "done"})
 	refused("after the turn", read(asked, plan))

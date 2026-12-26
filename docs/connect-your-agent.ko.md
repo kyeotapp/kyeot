@@ -85,7 +85,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `data.put` | `name`, `data` 객체 | 데이터 묶음을 통째로 올리거나 바꿀 때. 결과는 `ui.ack` |
 | `data.remove` | `name` | 데이터 묶음을 지울 때. 결과는 `ui.ack` |
 | `note.add` | `text`, (`name`) | 사용자가 적어 달라고 할 때. `notes: true` 인 `list` 에 사용자의 메모로 들어간다. `name` 은 `묶음.목록` 이고 메모 목록이 여럿일 때만 필요하다. 결과는 `ui.ack` |
-| `note.find` | (`text`, `ref`, `task`) | 사용자가 자기 메모를 물을 때. `text` 는 낱말로 찾기이고, 메모 설정에서 켜기 전에는 거절된다. `ui.ack` 의 `ui` 에 `{notes: [{ref, title, text, made, edited, digest, digests}], total}` 이 온다. `digests` 는 링크마다의 요약, `digest` 는 첫 링크의 요약이다. `ref` 는 그 키의 메모 하나를 전체 글로 준다. 찾기가 꺼져 있어도 사용자가 그 메모에서 시작한 대화(말에 키가 적혀 있다)에서는 읽을 수 있다. `task` 는 그 대화다. 없으면 서버가 지금 돌고 있는 대화 하나를, 여럿이면 `tool` 이 열려 있는 하나를 고른다 |
+| `note.find` | (`text`, `ref`, `task`) | 사용자가 자기 메모를 물을 때. `text` 는 낱말로 찾기이고, 메모 설정에서 켜기 전에는 거절된다. `ui.ack` 의 `ui` 에 `{notes: [{ref, title, text, made, edited, digest, digests}], total}` 이 온다. `digests` 는 링크마다의 요약, `digest` 는 첫 링크의 요약이다. `ref` 는 그 키의 메모 하나를 전체 글로 준다. 찾기가 꺼져 있어도 사용자가 그 메모에서 시작한 대화(말에 키가 적혀 있다)에서는 읽을 수 있다. 읽는 대화를 `task` 로 보낸다. 없으면 열린 대화가 여럿일 때, 또는 하나뿐인 대화가 이미 `tool` 을 썼고 지금 열린 `tool` 이 없을 때 거절된다 |
 
 `ui.*` 와 `data.*` 에 `req` 문자열을 붙이면 `ui.ack` 에 그대로 돌아온다. 동시에 보낸 요청의 답을 구별할 때 쓴다.
 

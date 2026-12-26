@@ -353,15 +353,20 @@ func (h *hub) agentReadNote(agentID, task, ref string) (json.RawMessage, error) 
 		return nil, err
 	}
 	refused := reject(http.StatusForbidden, "이 키의 메모를 읽을 수 없다. 사용자가 이 대화에 열어 준 메모가 아니거나 지운 메모다. 사용자에게 그 메모를 열고 「에이전트에게 물어보기」로 다시 물어 달라고 한다")
-	if key == "" {
-		return nil, refused
+	var set store.NoteList
+	if key != "" {
+		if set, err = h.noteList(agentID, name, list); err != nil {
+			return nil, err
+		}
 	}
-	set, err := h.noteList(agentID, name, list)
-	if err != nil {
-		return nil, err
-	}
-	if !set.Find && !h.store.NoteGranted(agentID, h.writeTask(agentID, task), name, list, key) {
-		return nil, refused
+	if !set.Find {
+		in := h.readTask(agentID, task)
+		if in == "" { // said before looking at the note, so it tells nothing either
+			return nil, reject(http.StatusForbidden, "어느 대화에서 읽는지 알 수 없다. 메시지에 task 로 대화를 적거나, 다른 대화의 일이 끝난 뒤 다시 부른다")
+		}
+		if key == "" || !h.store.NoteGranted(agentID, in, name, list, key) {
+			return nil, refused
+		}
 	}
 	data, err := h.store.Data(agentID)
 	if err != nil {
@@ -373,6 +378,24 @@ func (h *hub) agentReadNote(agentID, task, ref string) (json.RawMessage, error) 
 		}
 	}
 	return nil, refused
+}
+
+// readTask is the conversation a note is being read in, "" when that is not certain. Stricter than writeTask, whose guess among several
+// running tasks could hand a note to the wrong one. Link summaries are left out: they never read notes, and a note may start ten.
+func (h *hub) readTask(agentID, named string) string {
+	if named != "" {
+		return h.writeTask(agentID, named)
+	}
+	open, err := h.store.OpenTasks(agentID)
+	if err != nil {
+		log.Printf("agent %s open tasks: %v", agentID, err)
+		return ""
+	}
+	open = slices.DeleteFunc(open, func(t store.OwnedTask) bool { return h.store.DigestTask(t.ID) })
+	if len(open) != 1 || open[0].State != protocol.TaskRunning || h.store.ToolSeen(open[0].ID) && !h.store.ToolOpen(open[0].ID) {
+		return ""
+	}
+	return open[0].ID
 }
 
 // noteByRef finds the note with this ref on the agent's notes lists; key is empty when there is none.

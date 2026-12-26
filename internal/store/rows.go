@@ -228,7 +228,7 @@ func linkDigests(rows *sql.Rows, err error) (map[[3]string][]LinkDigest, error) 
 	for rows.Next() {
 		var note [3]string
 		var url, digest string
-		var d LinkDigest
+		d := LinkDigest{Digest: Digest{Lines: []string{}}}
 		if err := rows.Scan(&note[0], &note[1], &note[2], &url, &digest, &d.State); err != nil {
 			return nil, err
 		}
@@ -444,7 +444,10 @@ func NoteAddresses(u UserRow, stored json.RawMessage) []string {
 	if u.Row != nil {
 		return Addresses(u.Text)
 	}
-	r := FindRow(stored, u.List, u.Key)
+	return drawnAddresses(FindRow(stored, u.List, u.Key))
+}
+
+func drawnAddresses(r map[string]any) []string {
 	title, _ := r["title"].(string)
 	subtitle, _ := r["subtitle"].(string)
 	return Addresses(title + "\n" + subtitle + "\n" + RowKey(r))
@@ -514,7 +517,7 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 			case u.Gone:
 			case u.Row == nil:
 				if r, ok := row.(map[string]any); ok {
-					r[OwnField] = u.own()
+					r[OwnField] = u.own(drawnAddresses(r))
 				}
 				kept = append(kept, row)
 			case !drawn[u.Key]:
@@ -535,7 +538,8 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 	return encode(b, value)
 }
 
-func (u UserRow) own() map[string]any {
+// own is what OwnField holds. links are the addresses the row shows, in order.
+func (u UserRow) own(links []string) map[string]any {
 	o := map[string]any{"made": u.Made, "edited": u.Edited, "ref": RowRef(u.bundle, u.List, u.Key)}
 	if u.Row != nil {
 		o["key"], o["text"] = u.Key, u.Text
@@ -548,14 +552,12 @@ func (u UserRow) own() map[string]any {
 		return o
 	}
 	o["digests"] = all
-	first := all[0] // digest, digesting and digestFailed are the first link's, for apps that know one per note
-	if address, _ := FirstAddress(u.Text); u.Row != nil && address != first.URL {
-		i := slices.IndexFunc(all, func(d LinkDigest) bool { return d.URL == address })
-		if i < 0 {
-			return o
-		}
-		first = all[i]
+	// digest, digesting and digestFailed are the first link's, for apps that know one per note
+	i := slices.IndexFunc(all, func(d LinkDigest) bool { return len(links) > 0 && d.URL == links[0] })
+	if i < 0 {
+		return o
 	}
+	first := all[i]
 	if len(first.Lines) > 0 {
 		o["digest"] = first.Digest
 	}
@@ -573,7 +575,7 @@ func (u UserRow) drawn() any {
 	if r == nil {
 		r = map[string]any{}
 	}
-	r[OwnField] = u.own()
+	r[OwnField] = u.own(Addresses(u.Text))
 	return r
 }
 
