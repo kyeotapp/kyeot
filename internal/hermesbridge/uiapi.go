@@ -153,28 +153,8 @@ func (b *Bridge) uiHandler() http.Handler {
 		}
 		b.uiAck(w, protocol.AgentMessage{Type: "ui.remove", ID: body.ID}, body.ID)
 	})
-	m.HandleFunc("GET /ui/screens/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "ui.versions", ID: id}, "ui.ack", id)
-		if status != http.StatusOK {
-			writeUI(w, status, uiResult{Reason: reason})
-			return
-		}
-		if reply.OK == nil || !*reply.OK {
-			status := http.StatusBadRequest
-			if strings.HasPrefix(reply.Reason, "no such screen") {
-				status = http.StatusNotFound
-			}
-			writeUI(w, status, uiResult{ID: id, Reason: reply.Reason})
-			return
-		}
-		if len(reply.UI) == 0 {
-			writeUI(w, http.StatusBadGateway, uiResult{ID: id, Reason: "the deck answered without a version list"})
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(reply.UI)
-	})
+	m.HandleFunc("GET /ui/screens/{id}/versions", b.uiAnswer("ui.versions"))
+	m.HandleFunc("GET /ui/screens/{id}/view", b.uiAnswer("ui.view"))
 	m.HandleFunc("POST /ui/screens/{id}/revert", func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := readBody(w, r)
 		if !ok {
@@ -396,4 +376,30 @@ func (b *Bridge) uiCatalog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", cmp.Or(res.Header.Get("Content-Type"), "application/json"))
 	w.WriteHeader(res.StatusCode)
 	io.Copy(w, res.Body)
+}
+
+// uiAnswer asks the deck about one screen and passes its answer on.
+func (b *Bridge) uiAnswer(typ string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: typ, ID: id}, "ui.ack", id)
+		if status != http.StatusOK {
+			writeUI(w, status, uiResult{Reason: reason})
+			return
+		}
+		if reply.OK == nil || !*reply.OK {
+			status := http.StatusBadRequest
+			if strings.HasPrefix(reply.Reason, "no such screen") {
+				status = http.StatusNotFound
+			}
+			writeUI(w, status, uiResult{ID: id, Reason: reply.Reason})
+			return
+		}
+		if len(reply.UI) == 0 {
+			writeUI(w, http.StatusBadGateway, uiResult{ID: id, Reason: "the deck answered without a body"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(reply.UI)
+	}
 }

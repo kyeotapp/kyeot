@@ -289,6 +289,13 @@ func (h *hub) agentSetTabs(ownerID, agentID string, tabs []string) error {
 	if err != nil {
 		return err
 	}
+	if screens, err := h.store.Screens(agentID); err == nil {
+		for _, id := range tabs {
+			if d, ok, _ := h.store.DraftOf(agentID, id); ok && d.Chat != "" && !hasScreen(screens, id) {
+				return reject(http.StatusConflict, "the screen "+id+" is a preview the person has not added yet. They put it on the tab bar themselves; there is nothing to do here")
+			}
+		}
+	}
 	var dropped []string
 	for _, id := range now {
 		if !slices.Contains(tabs, id) {
@@ -795,12 +802,16 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	drafted := false // the write goes to the draft of an open tab edit: nothing saved to link to
 	switch msg.Type {
 	case "ui.put", "ui.revert", "ui.template":
-		_, drafted, _ = h.draftFor(a.OwnerID, a.ID, writeTarget(msg), msg.Task)
+		d, ok, _ := h.draftFor(a.OwnerID, a.ID, writeTarget(msg), msg.Task)
+		drafted = ok && d.Chat == ""
 	}
 	switch msg.Type {
 	case "ui.versions":
 		id = msg.ID
 		body, err = h.versionSummaries(a.ID, msg.ID)
+	case "ui.view":
+		id = msg.ID
+		body, err = h.viewScreen(a.OwnerID, a.ID, msg.Task, msg.ID)
 	case "ui.revert":
 		id = msg.ID
 		note, err = h.revertScreen(a.OwnerID, a.ID, msg.ID, msg.To, true, msg.Task)
@@ -1077,8 +1088,8 @@ func (h *hub) revertScreen(ownerID, agentID, screenID string, version int, agent
 			var err error
 			drafted := false
 			if agent {
-				_, drafted, _ = h.draftFor(ownerID, agentID, screenID, task)
 				_, note, err = h.agentPutScreen(ownerID, agentID, task, r.Spec, "", "")
+				_, drafted, _ = h.draftFor(ownerID, agentID, screenID, task)
 			} else {
 				_, note, err = h.putScreen(ownerID, agentID, r.Spec, "", "")
 			}

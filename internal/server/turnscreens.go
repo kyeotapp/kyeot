@@ -14,10 +14,12 @@ import (
 
 // turnScreen is the payload of a "screen" event. How is made, changed, or kept (a template that was already there).
 type turnScreen struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Icon  string `json:"icon,omitempty"`
-	How   string `json:"how"`
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Icon   string `json:"icon,omitempty"`
+	How    string `json:"how"`
+	Draft  string `json:"draft,omitempty"`  // open: waits to be added or saved (tasks.draft); saved: the person did
+	Hidden bool   `json:"hidden,omitempty"` // a new screen only another one links to
 }
 
 // touchedScreens are the saved screens an accepted ui.* message made or changed, given the screens before it and the acked id.
@@ -36,7 +38,7 @@ func touchedScreens(msg protocol.AgentMessage, id string, before []store.ScreenR
 		return []string{id}, how, true
 	case "ui.part.put":
 		return partUsers(before)[id], "changed", true
-	case "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.part.remove", "data.put", "data.remove", "note.add", "note.find": // no screen made or changed
+	case "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.view", "ui.part.remove", "data.put", "data.remove", "note.add", "note.find": // no screen made or changed
 		return nil, "", true
 	}
 	return nil, "", false
@@ -86,10 +88,17 @@ func (h *hub) recordTurnScreens(a store.AgentAuth, msg protocol.AgentMessage, id
 	own := h.store.ScreenOfTask(task) // a tab's own chat is already on that tab
 	for _, id := range ids {
 		spec := savedSpec(now, id)
+		d, drafted, _ := h.store.DraftOf(a.ID, id)
+		if drafted = drafted && msg.Type != "ui.part.put" && d.Chat == task && d.Spec != nil; drafted {
+			spec = d.Spec
+		}
 		if id == own || spec == nil {
 			continue
 		}
 		s := turnScreen{ID: id, How: how}
+		if drafted {
+			s.Draft, s.Hidden = "open", d.Place == "hidden"
+		}
 		json.Unmarshal(spec, &s)
 		if err := h.record(a.OwnerID, task, "agent", protocol.EventScreen, s); err != nil {
 			log.Printf("task %s screen %s: %v", task, id, err)

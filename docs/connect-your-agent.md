@@ -76,6 +76,7 @@ Fields with no type noted are strings. Fields in parentheses are optional. `task
 | `ui.remove` | `id` | When deleting a screen. Result is `ui.ack` |
 | `ui.layout` | `tabs` string array | When reordering the tab bar or adding screens to free slots. A list that leaves out a current tab is rejected; to swap a tab out, use `ui.put` with `place` `tab` and `replace`. Result is `ui.ack` |
 | `ui.list` | none | When reading the current screens, tabs, data bundles, and composite parts. The answer is `ui.state` |
+| `ui.view` | `id` | To check a screen before telling the person about it. The answer is `ui.ack` whose `ui` is the report under "Check a screen" |
 | `ui.versions` | `id` | When listing a screen's saved versions (latest 20). The answer is `ui.ack` whose `ui` is `{versions: [{version, createdAt, current, summary}]}`, newest first. `summary` is one line (title, block count, block types) |
 | `ui.revert` | `id`, `to` number | When going back to an earlier version. The deck uploads that version's spec again as a new version. Result is `ui.ack`, with the new version number in `reason` |
 | `ui.template` | `id`, (`place`, `replace`) | When adding a ready-made template from the catalog's `templates` (for example `computer`). The deck saves it the way the app's template list does: linked screens hidden, the main screen under a copy id such as `computer-2` when its id holds another screen. `place` defaults to `tab`; `replace` works as in `ui.put`. A sensor template is refused where Kyeot's sensors do not fill it. Result is `ui.ack` with the screen id |
@@ -128,7 +129,7 @@ If the report has `routines`, the deck server marks the agent with the `routines
 | `routine.remove` | `routine` | When the user deletes a routine |
 | `routine.trigger` | `routine` | When the user asks, via a screen's refresh button, to run a routine once now. **Optional feature** — sent only to agents that put `routines.run` in `hello` `features`. Send the result as usual with `routine.run` |
 | `data.refresh` | `name` | When the user asks, via a screen's refresh button, to fetch that bundle again now. **Optional feature** — sent only to agents that put `data.refresh` in `hello` `features`. Used by the kyeot bridge's sensors. Send the refreshed bundle with `data.put` |
-| `ui.ack` | `id`, `ok` boolean, (`reason`, `req`) | Result of `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find`. For `data.*`, `id` is the bundle name. On rejection, `reason` says what to fix. If `ok` and `reason` is present, the request was accepted but handled differently (placed off the tab bar because it was full, or saved in the draft of an edit the user has open; only a write naming that edit's `task`, or no `task`, goes to the draft, and one naming another task is saved live with a note), or something in it will stay empty in the app (a row value of the wrong type, a date that is not `YYYY-MM-DD`, a bundle that does not exist, an unknown `deck.` path). Read it and fix what it names. `req` is the value attached to the request, unchanged |
+| `ui.ack` | `id`, `ok` boolean, (`reason`, `req`) | Result of `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.view`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find`. For `data.*`, `id` is the bundle name. On rejection, `reason` says what to fix. If `ok` and `reason` is present, the request was accepted but handled differently (placed off the tab bar because it was full, or saved in the draft of an edit the user has open; only a write naming that edit's `task`, or no `task`, goes to the draft, and one naming another task is saved live with a note), or something in it will stay empty in the app (a row value of the wrong type, a date that is not `YYYY-MM-DD`, a bundle that does not exist, an unknown `deck.` path). Read it and fix what it names. `req` is the value attached to the request, unchanged |
 | `ui.state` | `ui` object `{screens, tabs, data, parts}` | Answer to `ui.list`. `screens` and `parts` are the uploaded originals as is (including `use`) |
 | `error` | `reason` | When a message is malformed, or points to someone else's conversation or a nonexistent room |
 
@@ -244,6 +245,34 @@ To undo a change, do not rebuild the old spec from memory. List the versions and
 {"type": "ui.ack", "id": "revenue", "ok": true, "reason": "restored version 2 as version 4"}
 ```
 
+### Check a screen
+
+You cannot see the screen, so ask before you tell the person it is ready. `ui.view` answers with the screen in words, with the data it has now. A waiting preview is told before the saved screen.
+
+```json
+{"type": "ui.view", "id": "revenue"}
+{"type": "ui.ack", "id": "revenue", "ok": true, "ui": {"id": "revenue", "title": "Revenue", "state": "preview", "checks": [{"check": "long-text", "result": "fix", "at": "blocks[1].items.0.title", "text": "A very long title", "note": "it gets one line here and ends in …"}, {"check": "taps", "result": "ok"}], "blocks": [{"at": "blocks[0]", "type": "button", "shows": ["Plan"], "press": [{"on": "\"Plan\"", "does": "chat", "then": "opens a new conversation with \"plan\" written in; the person still has to send it, and nothing changes on this screen"}]}]}}
+```
+
+Every check below is in the answer at least once. `result` is `ok`, `fix` (wrong as it is), `look` (may be meant) or `unknown` (the server cannot tell; do not say you checked it). `does` is `screen`, `sheet`, `url`, `chat`, `send`, `run`, `input` or `nothing`.
+
+| `check` | Finds |
+|---|---|
+| `data` | A bundle was never put, has another shape, or a cell has no value |
+| `empty` | What stands there with no rows |
+| `many` | Too many rows on one screen |
+| `long-text` | Text is cut on a 393 point phone |
+| `narrow` | Text is cut on a 320 point phone |
+| `large-type` | Text is cut with large text on |
+| `no-link` | A link to a screen that does not exist |
+| `taps` | A row that only looks like an input, a button that promises to write and opens a chat, a check that cannot be pressed |
+| `refresh` | Nothing brings new data, or the refresh does not fit the bundle |
+| `old-app` | A part the last released apps do not know |
+| `emphasis` | More than one primary button, many large numbers or colors |
+| `type-sizes` | Three text sizes one under another |
+| `wording` | The title said twice, values joined with a dot, an emoji for an icon |
+| `theme` | Colors in dark and light, always `unknown` |
+
 ## Data bundles
 
 For a screen whose numbers change daily, it is better to upload the spec and the numbers separately. In the spec, put only `{"$data": "path"}` where a number goes, and upload the numbers as a data bundle — one JSON object attached to one name. Then you do not re-upload the spec to swap numbers, and the screen's revision history does not grow because of numbers.
@@ -303,6 +332,7 @@ A bridge can also open screen features to an agent that cannot speak the deck pr
 | `POST /ui/put` | Body spec becomes `screen` of `ui.put`. Position via `?place=tab\|off\|hidden`, the tab to swap out via `&replace=<id>` | `{"ok", "id", "reason"}` |
 | `POST /ui/remove` | Body `{"id"}` becomes `ui.remove` | Same shape |
 | `POST /ui/layout` | Body `{"tabs"}` becomes `ui.layout` | Same shape |
+| `GET /ui/screens/<id>/view` | `ui.view` | The report, 404 if the agent has no such screen |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 404 if the agent has no such screen |
 | `POST /ui/screens/<id>/revert` | Body `{"version"}` becomes `to` of `ui.revert` | `{"ok", "id", "reason"}` |
 | `POST /ui/template` | Body `{"id"}` becomes `id` of `ui.template`; `?place=` and `&replace=` as in `/ui/put` | `{"ok", "id", "reason"}` |

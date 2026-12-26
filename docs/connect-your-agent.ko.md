@@ -76,6 +76,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `ui.remove` | `id` | 화면을 지울 때. 결과는 `ui.ack` |
 | `ui.layout` | `tabs` 문자열 배열 | 탭 순서를 바꾸거나 빈 칸에 화면을 더할 때. 지금 탭을 하나라도 빠뜨린 목록은 거절한다. 탭을 바꿔 넣으려면 `ui.put` 의 `place` `tab` 과 `replace` 를 쓴다. 결과는 `ui.ack` |
 | `ui.list` | 없음 | 지금 화면과 탭, 데이터 묶음, 조립 부품을 읽을 때. 답은 `ui.state` |
+| `ui.view` | `id` | 사용자에게 알리기 전에 화면을 확인할 때. 답은 `ui.ack` 이고 `ui` 가 「화면 확인」의 보고다 |
 | `ui.versions` | `id` | 화면의 저장된 판을 볼 때(최근 20개). 답은 `ui.ack` 이고 `ui` 가 `{versions: [{version, createdAt, current, summary}]}`, 최신부터. `summary` 는 한 줄(제목, 블록 수, 블록 종류) |
 | `ui.revert` | `id`, `to` 숫자 | 앞선 판으로 되돌릴 때. 덱이 그 판 설계도를 새 판으로 다시 올린다. 결과는 `ui.ack`, 새 판 번호는 `reason` 에 |
 | `ui.template` | `id`, (`place`, `replace`) | 카탈로그 `templates` 의 견본(예: `computer`)을 놓을 때. 덱이 앱의 견본 목록과 같은 꼴로 저장한다: 딸린 화면은 숨김으로, 본 화면은 그 id 에 다른 화면이 있으면 `computer-2` 같은 사본 id 로. `place` 기본은 `tab`, `replace` 는 `ui.put` 과 같다. 곁 센서가 채우지 못하는 곳에서는 센서 견본을 거절한다. 결과는 화면 id 를 담은 `ui.ack` |
@@ -128,7 +129,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `routine.remove` | `routine` | 사용자가 루틴을 지웠을 때 |
 | `routine.trigger` | `routine` | 사용자가 화면의 갱신 버튼으로 루틴을 지금 한 번 돌리라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `routines.run` 을 넣은 에이전트에게만 온다. 돌린 결과는 평소처럼 `routine.run` 으로 보낸다 |
 | `data.refresh` | `name` | 사용자가 화면의 갱신 버튼으로 그 묶음을 지금 다시 구하라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `data.refresh` 를 넣은 에이전트에게만 온다. 곁 브리지의 센서가 쓴다. 다시 구한 묶음은 `data.put` 으로 보낸다 |
-| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
+| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.view`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
 | `ui.state` | `ui` 객체 `{screens, tabs, data, parts}` | `ui.list` 의 답. `screens` 와 `parts` 는 올린 원문 그대로(`use` 포함) |
 | `error` | `reason` | 형식이 틀렸거나 남의 대화, 없는 방을 가리켰을 때 |
 
@@ -244,6 +245,34 @@ curl -s http://127.0.0.1:7700/ui/catalog
 {"type": "ui.ack", "id": "revenue", "ok": true, "reason": "restored version 2 as version 4"}
 ```
 
+### 화면 확인
+
+에이전트는 화면을 볼 수 없으니, 다 됐다고 말하기 전에 물어본다. `ui.view` 는 지금 데이터로 그린 화면을 글로 답한다. 추가를 기다리는 미리보기가 있으면 저장된 화면보다 먼저 답한다.
+
+```json
+{"type": "ui.view", "id": "revenue"}
+{"type": "ui.ack", "id": "revenue", "ok": true, "ui": {"id": "revenue", "title": "Revenue", "state": "preview", "checks": [{"check": "long-text", "result": "fix", "at": "blocks[1].items.0.title", "text": "A very long title", "note": "it gets one line here and ends in …"}, {"check": "taps", "result": "ok"}], "blocks": []}}
+```
+
+아래 점검은 답에 모두 한 번 이상 나온다. `result` 는 `ok`, `fix`(그대로면 틀림), `look`(뜻한 것일 수 있음), `unknown`(서버가 알 수 없음. 확인했다고 말하지 않는다) 중 하나다. `does` 는 `screen`, `sheet`, `url`, `chat`, `send`, `run`, `input`, `nothing` 중 하나다.
+
+| `check` | 찾는 것 |
+|---|---|
+| `data` | 묶음을 올린 적이 없거나, 모양이 다르거나, 칸에 값이 없다 |
+| `empty` | 0건일 때 보이는 것 |
+| `many` | 한 화면에 줄이 너무 많다 |
+| `long-text` | 폭 393 휴대폰에서 글자가 잘린다 |
+| `narrow` | 폭 320 휴대폰에서 글자가 잘린다 |
+| `large-type` | 큰 글씨 설정에서 글자가 잘린다 |
+| `no-link` | 없는 화면으로 가는 링크 |
+| `taps` | 입력처럼 보이기만 하는 줄, 적어 준다고 하고 대화만 여는 버튼, 못 누르는 체크 |
+| `refresh` | 새 데이터를 가져올 길이 없거나, 새로고침이 묶음과 맞지 않는다 |
+| `old-app` | 최근 배포된 앱이 모르는 부품 |
+| `emphasis` | 강조 버튼이 둘 이상, 큰 숫자나 색이 많다 |
+| `type-sizes` | 글자 크기 셋이 이어진다 |
+| `wording` | 제목이 두 번 나오거나, 값을 점으로 이어 붙였거나, 아이콘 대신 이모지 |
+| `theme` | 다크와 라이트의 색. 늘 `unknown` |
+
 ## 데이터 묶음
 
 숫자가 매일 바뀌는 화면은 설계도와 숫자를 따로 올리는 편이 낫다. 설계도에는 숫자 자리에 `{"$data": "경로"}` 만 두고, 숫자는 데이터 묶음(bundle) — 이름 하나에 붙은 JSON 객체 하나 — 으로 올린다. 그러면 숫자를 갈 때 설계도를 다시 올리지 않아도 되고 화면의 판 기록도 숫자 때문에 쌓이지 않는다.
@@ -303,6 +332,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `POST /ui/put` | 본문 설계도가 `ui.put` 의 `screen`. 자리는 `?place=tab\|off\|hidden`, 바꿔 넣을 탭은 `&replace=<id>` | `{"ok", "id", "reason"}` |
 | `POST /ui/remove` | 본문 `{"id"}` 가 `ui.remove` | 같은 모양 |
 | `POST /ui/layout` | 본문 `{"tabs"}` 가 `ui.layout` | 같은 모양 |
+| `GET /ui/screens/<id>/view` | `ui.view` | 화면 보고, 그 에이전트에게 없는 화면이면 404 |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 그 에이전트에게 없는 화면이면 404 |
 | `POST /ui/screens/<id>/revert` | 본문 `{"version"}` 이 `ui.revert` 의 `to` | `{"ok", "id", "reason"}` |
 | `POST /ui/template` | 본문 `{"id"}` 가 `ui.template` 의 `id`, `?place=`·`&replace=` 는 `/ui/put` 과 같다 | `{"ok", "id", "reason"}` |

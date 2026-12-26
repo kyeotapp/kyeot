@@ -64,3 +64,5 @@ push.mute
 netwatch.ranges
 ui.toggle
 tasks.screens
+tasks.draft
+ui.view

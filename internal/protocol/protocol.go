@@ -113,7 +113,7 @@ type ServerMessage struct {
 	Attachments []Attachment `json:"attachments,omitempty"`
 	// whether ui.ack succeeded; the failure reason is Reason
 	OK *bool `json:"ok,omitempty"`
-	// ui.state — {screens, tabs, data}. ui.ack for ui.versions — {versions}
+	// ui.state — {screens, tabs, data}. ui.ack for ui.versions — {versions}, for ui.view — the report
 	UI json.RawMessage `json:"ui,omitempty"`
 }
 
@@ -381,6 +381,7 @@ var required = map[string][]string{
 	"ui.part.put":     {},
 	"ui.part.remove":  {"id"},
 	"ui.versions":     {"id"},
+	"ui.view":         {"id"},
 	"ui.revert":       {"id"},
 	"ui.template":     {"id"},
 	"data.put":        {"name"},

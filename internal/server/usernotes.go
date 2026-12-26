@@ -348,6 +348,7 @@ func (s *Server) remindLoop(every time.Duration) {
 			return
 		case now := <-t.C:
 			s.hub.remind(now)
+			s.hub.sweepDrafts(now)
 		}
 	}
 }
