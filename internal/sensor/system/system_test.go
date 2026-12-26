@@ -150,7 +150,7 @@ func TestMeasureOnThisComputer(t *testing.T) {
 func TestRunPublishesAndRefreshes(t *testing.T) {
 	got := make(chan Bundle, 4)
 	n := 0.0
-	s := &Sensor{Every: time.Hour, Measure: func(context.Context) Sample { n += 10; return Sample{CPU: f(n)} },
+	s := &Sensor{Dir: t.TempDir(), Every: time.Hour, Measure: func(context.Context) Sample { n += 10; return Sample{CPU: f(n)} },
 		Push: func(raw json.RawMessage) { var b Bundle; json.Unmarshal(raw, &b); got <- b }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -163,6 +163,9 @@ func TestRunPublishesAndRefreshes(t *testing.T) {
 	case b := <-got:
 		if *b.CPUPct != 20 {
 			t.Fatalf("refresh %v", *b.CPUPct)
+		}
+		if got := b.CPU.Series[0].Values; len(got) != 2 || *got[0] != 10 || *got[1] != 20 {
+			t.Fatalf("the chart must keep both measurements: %v", show(got))
 		}
 	case <-time.After(testlimit.Wait):
 		t.Fatal("refresh was not uploaded")

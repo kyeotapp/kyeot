@@ -136,7 +136,7 @@ func New(cfg Config) *Bridge {
 		if cfg.DiskMeasure != nil {
 			dk.Measure = cfg.DiskMeasure
 		}
-		sy := system.New(b.pushSensor(system.BundleName))
+		sy := system.New(filepath.Join(cfg.SensorDir, system.BundleName), b.pushSensor(system.BundleName))
 		if cfg.SystemMeasure != nil {
 			sy.Measure = cfg.SystemMeasure
 		}
