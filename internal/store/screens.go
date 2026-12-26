@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"slices"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -150,6 +151,57 @@ func (s *Store) SetPickHidden(agentID, slot string, keys []string) error {
 	}
 	_, err = s.db.Exec(`INSERT INTO ui_layouts (agent_id, tabs, pick_hidden, updated_at) VALUES (?, '[]', ?, ?)
 		ON CONFLICT(agent_id) DO UPDATE SET pick_hidden = excluded.pick_hidden, updated_at = excluded.updated_at`, agentID, string(raw), now())
+	return err
+}
+
+// HomeCard is one card on the app's home: a screen's lead value, or one block of it.
+type HomeCard struct {
+	Block string `json:"block,omitempty"` // the app's name for a block; empty is the screen's lead value
+	Size  string `json:"size,omitempty"`  // half, wide; empty lets the app choose
+}
+
+// HomeEntry is one place in the home's order: a screen with its cards, or a section the app draws itself.
+type HomeEntry struct {
+	Screen  string     `json:"screen,omitempty"`
+	Section string     `json:"section,omitempty"` // rooms, latest
+	Cards   []HomeCard `json:"cards,omitempty"`
+}
+
+// HomeLayout is the home from top to bottom. A screen in neither list came later: the app puts it up by itself.
+type HomeLayout struct {
+	Entries []HomeEntry `json:"entries"`
+	Removed []string    `json:"removed"` // screens the person keeps off the home
+}
+
+// Home is the home the person arranged. nil: never arranged, the app draws its own order; an arranged empty home stays empty.
+func (s *Store) Home(agentID string) (*HomeLayout, error) {
+	var raw string
+	err := s.db.QueryRow(`SELECT home FROM ui_layouts WHERE agent_id = ?`, agentID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && raw == "") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var l HomeLayout
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
+		log.Printf("home layout of %s is unreadable, using the app's order: %v", agentID, err) // the agent's screens still open
+		return nil, nil
+	}
+	return &l, nil
+}
+
+// SetHome replaces the whole arrangement. nil goes back to the app's own order.
+func (s *Store) SetHome(agentID string, l *HomeLayout) error {
+	raw := []byte{}
+	if l != nil {
+		var err error
+		if raw, err = json.Marshal(l); err != nil {
+			return err
+		}
+	}
+	_, err := s.db.Exec(`INSERT INTO ui_layouts (agent_id, tabs, home, updated_at) VALUES (?, '[]', ?, ?)
+		ON CONFLICT(agent_id) DO UPDATE SET home = excluded.home, updated_at = excluded.updated_at`, agentID, string(raw), now())
 	return err
 }
 

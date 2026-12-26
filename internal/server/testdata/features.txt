@@ -71,3 +71,4 @@ guide
 approvals.refuse
 notes.digests
 notes.ask
+ui.home
