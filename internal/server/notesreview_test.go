@@ -10,6 +10,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/decktest"
 	"github.com/kyeotapp/kyeot/internal/protocol"
 	"github.com/kyeotapp/kyeot/internal/server"
+	"github.com/kyeotapp/kyeot/internal/testlimit"
 )
 
 func remindOf(r draftRig, key string, after time.Duration) int {
@@ -65,7 +66,7 @@ func TestReminderWaitsForItsNote(t *testing.T) {
 		t.Fatal("the reminder was lost with the tab away")
 	}
 	put(memoScreen)
-	for end := time.Now().Add(5 * time.Second); memoHas(t, r, `"remind"`); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(testlimit.Wait); memoHas(t, r, `"remind"`); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("never reminded once the tab was back")
 		}
