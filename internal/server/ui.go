@@ -667,7 +667,7 @@ func (h *hub) recheckData(agentID string) []string {
 }
 
 func (h *hub) recheck(agentID string) ([]string, error) {
-	rows, err := h.store.Data(agentID)
+	rows, err := h.store.DataForAgent(agentID) // the notes quote values back to the agent
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -732,6 +732,9 @@ func (h *hub) putPart(ownerID, agentID string, raw []byte) (string, error) {
 		}
 	}
 	if _, err := h.store.PutPart(agentID, p.ID, spec.Bytes()); err != nil {
+		return p.ID, err
+	}
+	if err := h.seeRows(ownerID, agentID); err != nil {
 		return p.ID, err
 	}
 	h.recheckData(agentID)

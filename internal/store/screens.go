@@ -188,8 +188,8 @@ type DataRow struct {
 	UpdatedAt int64                  `json:"updatedAt"`
 	Warnings  []protocol.DataWarning `json:"warnings,omitempty"`
 	Sensor    bool                   `json:"sensor,omitempty"` // measured by the server, not the agent's
-	Moved     map[string]string      `json:"moved,omitempty"`
-	Notes     map[string]NoteList    `json:"notes,omitempty"` // what the owner set for the notes lists in it
+	Moved     map[string]string      `json:"moved,omitempty"`  // owner's view only: row key of a row the owner moved -> the list the agent's bundle still holds it in (MovedFrom)
+	Notes     map[string]NoteList    `json:"notes,omitempty"`  // what the owner set for the notes lists in it
 }
 
 // PutData replaces the whole bundle. Warnings are replaced too (cleared if none).

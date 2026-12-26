@@ -353,11 +353,12 @@ func (s *Server) remindLoop(every time.Duration) {
 
 var remindTitle = words{"다시 볼 메모", "A note to look at again"}
 
-// remind tells the owner of every note whose time has come, on phones by push and on open screens by note.remind. A time that passed while the server was off counts.
+// remind tells the owner of every note whose time has come, on phones by push and on open screens by note.remind. A time that passed while the server was off counts,
+// and one whose note or tab is missing right now waits for it to come back.
 func (h *hub) remind(now time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	due, err := h.store.TakeDue(now.UnixMilli())
+	due, err := h.store.DueRows(now.UnixMilli())
 	if err != nil {
 		log.Printf("note reminders: %v", err)
 	}
@@ -369,13 +370,17 @@ func (h *hub) remind(now time.Time) {
 		}
 		ref := store.RowRef(d.Bundle, d.List, d.Key)
 		title, screen := noteTitle(data[d.Bundle].Value, d.List, ref), h.screenOfNotes(d.AgentID, d.Bundle+"."+d.List)
-		if title == "" || screen == "" { // the note or its tab is gone
+		if title == "" || screen == "" {
+			continue
+		}
+		if err := h.store.SetRemind(d.AgentID, d.Bundle, d.List, d.Key, 0); err != nil { // before sending: never twice
+			log.Printf("note reminders: %v", err)
 			continue
 		}
 		h.toClients(d.OwnerID, protocol.ClientMessage{Type: "ui", AgentID: d.AgentID})
 		h.toClients(d.OwnerID, protocol.ClientMessage{Type: "note.remind", AgentID: d.AgentID, Note: &protocol.NoteRemind{Screen: screen, Ref: ref, Title: title}})
 		if h.push != nil {
-			h.pushTo(d.OwnerID, func(lang string) push.Notice {
+			h.pushPhones(d.OwnerID, false, func(lang string) push.Notice {
 				text := pushText(title, pushBodyRunes)
 				return push.Notice{Title: remindTitle.in(lang), Body: text, AgentID: d.AgentID, ScreenID: screen, NoteRef: ref, Kind: "note.remind", Text: text}
 			})

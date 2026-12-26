@@ -120,14 +120,15 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 
 	m.HandleFunc("PUT /api/agents/{id}/ui/data/{name}/rows", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var b struct {
-			List string  `json:"list"`
-			Key  string  `json:"key"`
-			Text *string `json:"text"`
+			List string   `json:"list"`
+			Key  string   `json:"key"`
+			Text *string  `json:"text"`
+			Was  []string `json:"was"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 128<<10)).Decode(&b) != nil {
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 512<<10)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
-		row, err := s.hub.SetRow(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.Text)
+		row, err := s.hub.SetRow(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.Text, b.Was)
 		if err != nil {
 			return err
 		}

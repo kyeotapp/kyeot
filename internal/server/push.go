@@ -83,9 +83,17 @@ func (h *hub) notify(a store.AgentAuth, taskID string, body, fallback words, kin
 // pushTo sends each phone the notice in its own language; notice runs outside the hub lock.
 // It returns nil when nothing is to be sent, else a channel that gives whether any phone's push was accepted.
 func (h *hub) pushTo(owner string, notice func(lang string) push.Notice) <-chan bool {
+	return h.pushPhones(owner, true, notice)
+}
+
+// pushPhones is pushTo. tabCounts false: an open web tab does not keep phones quiet, for what the owner asked to be told at a set time.
+func (h *hub) pushPhones(owner string, tabCounts bool, notice func(lang string) push.Notice) <-chan bool {
 	open := map[string]bool{} // phones whose app is open now
 	for p, o := range h.clients {
 		if o != owner {
+			continue
+		}
+		if p.device == "" && !tabCounts {
 			continue
 		}
 		if p.device == "" {

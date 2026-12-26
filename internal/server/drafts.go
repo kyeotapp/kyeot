@@ -221,9 +221,9 @@ func (h *hub) draftScreens(agentID string, d store.Draft) uicatalog.Screens {
 	return uicatalog.ParseScreens(specs)
 }
 
-// draftData is the saved bundles with the draft's on top; a bundle the draft removed is gone.
+// draftData is the saved bundles with the draft's on top, as the agent may see them; a bundle the draft removed is gone.
 func (h *hub) draftData(agentID string, d store.Draft) (map[string]store.DataRow, error) {
-	data, err := h.store.Data(agentID)
+	data, err := h.store.DataForAgent(agentID)
 	if err != nil {
 		return nil, err
 	}

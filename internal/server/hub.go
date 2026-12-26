@@ -245,6 +245,9 @@ func (h *hub) moveTask(ownerID, taskID, state string) error {
 		return err
 	}
 	h.publishTask(ownerID, t)
+	if protocol.TaskFinished(state) && h.store.DigestTask(taskID) { // cancelled: the note must stop saying it is being read
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: t.AgentID})
+	}
 	return nil
 }
 

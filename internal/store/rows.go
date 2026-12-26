@@ -24,7 +24,8 @@ type UserRow struct {
 	Gone   bool            // deleted by the owner
 	Made   int64
 	Edited int64
-	Agent  bool // the agent wrote the text last, asked to in a conversation (note.add)
+	Look   string // RowKey of a note as the agent first wrote it (note.add), empty for the owner's own
+	Agent  bool   // the agent wrote the text last, asked to in a conversation (note.add)
 
 	Remind       int64   // when to push it to the owner again, 0: never
 	Digest       *Digest // what the agent made of its link, kept apart from the text
@@ -74,16 +75,24 @@ func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key, text string, row
 	}
 	defer tx.Rollback()
 	if row == nil && strings.HasPrefix(key, OwnPrefix) {
-		if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, agentID, bundle, list, key); err != nil {
+		var look string
+		err := tx.QueryRow(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ? RETURNING look`, agentID, bundle, list, key).Scan(&look)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		return tx.Commit()
+		if look == "" {
+			return tx.Commit()
+		}
+		key = look // the agent may still have it in a copy of its own: remember it as deleted, like a row of the agent's
 	}
-	at := now()
-	if _, err := tx.Exec(`INSERT INTO user_rows (owner_id, agent_id, bundle, list, key, row, text, gone, made, edited, by_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	at, look := now(), ""
+	if byAgent {
+		look = RowKey(decode(row))
+	}
+	if _, err := tx.Exec(`INSERT INTO user_rows (owner_id, agent_id, bundle, list, key, row, text, gone, made, edited, by_agent, look) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(agent_id, bundle, list, key) DO UPDATE SET owner_id = excluded.owner_id, row = excluded.row, text = excluded.text, gone = excluded.gone, edited = excluded.edited, by_agent = excluded.by_agent,
 			remind = CASE WHEN excluded.gone THEN 0 ELSE remind END`,
-		ownerID, agentID, bundle, list, key, string(row), text, row == nil, at, at, byAgent); err != nil {
+		ownerID, agentID, bundle, list, key, string(row), text, row == nil, at, at, byAgent, look); err != nil {
 		return err
 	}
 	if row == nil {
@@ -129,7 +138,7 @@ func (s *Store) SeeRows(ownerID, agentID, bundle, list string, value json.RawMes
 		return err
 	}
 	for _, u := range have[bundle] {
-		if u.List == list && u.Row == nil && !u.Gone && !here[u.Key] {
+		if u.List == list && u.Row == nil && !u.Gone && u.Remind == 0 && u.Digest == nil && !here[u.Key] {
 			if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, agentID, bundle, list, u.Key); err != nil {
 				return err
 			}
@@ -156,7 +165,7 @@ func (s *Store) UserRows(agentID string) (map[string][]UserRow, error) {
 func (s *Store) userRows(db interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, agentID string) (map[string][]UserRow, error) {
-	rows, err := db.Query(`SELECT bundle, list, key, row, text, gone, made, edited, by_agent, remind, digest, digest_task <> '',
+	rows, err := db.Query(`SELECT bundle, list, key, row, text, gone, made, edited, by_agent, look, remind, digest, digest_task <> '',
 		EXISTS (SELECT 1 FROM tasks WHERE id = digest_task AND state IN ('running', 'waiting')) FROM user_rows WHERE agent_id = ? ORDER BY made, user_rows.rowid`, agentID)
 	if err != nil {
 		return nil, err
@@ -167,7 +176,7 @@ func (s *Store) userRows(db interface {
 		var bundle, row, digest string
 		var asked, open bool
 		var u UserRow
-		if err := rows.Scan(&bundle, &u.List, &u.Key, &row, &u.Text, &u.Gone, &u.Made, &u.Edited, &u.Agent, &u.Remind, &digest, &asked, &open); err != nil {
+		if err := rows.Scan(&bundle, &u.List, &u.Key, &row, &u.Text, &u.Gone, &u.Made, &u.Edited, &u.Agent, &u.Look, &u.Remind, &digest, &asked, &open); err != nil {
 			return nil, err
 		}
 		if row != "" {
@@ -252,9 +261,9 @@ func (s *Store) SetDigest(task string, d Digest) error {
 // A DueRow is a row whose reminder has come.
 type DueRow struct{ OwnerID, AgentID, Bundle, List, Key string }
 
-// TakeDue returns the rows to remind of by at, and forgets their reminders.
-func (s *Store) TakeDue(at int64) (due []DueRow, err error) {
-	rows, err := s.db.Query(`UPDATE user_rows SET remind = 0 WHERE remind > 0 AND remind <= ? RETURNING owner_id, agent_id, bundle, list, key`, at)
+// DueRows returns the rows whose reminder has come by at. SetRemind with 0 forgets one.
+func (s *Store) DueRows(at int64) (due []DueRow, err error) {
+	rows, err := s.db.Query(`SELECT owner_id, agent_id, bundle, list, key FROM user_rows WHERE remind > 0 AND remind <= ? AND gone = 0 ORDER BY remind`, at)
 	if err != nil {
 		return nil, err
 	}
@@ -406,6 +415,8 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 			case !drawn[u.Key]:
 				drawn[u.Key] = true
 				kept = append(kept, u.drawn())
+			default: // another row the agent gave the same name
+				kept = append(kept, row)
 			}
 		}
 		var top []any
@@ -478,6 +489,9 @@ func WithoutUserRows(stored, next json.RawMessage, rows []UserRow) (value json.R
 				if u.Row != nil {
 					if d := u.drawn().(map[string]any); d["id"] == nil {
 						byLook[RowKey(d)] = u
+					}
+					if u.Look != "" {
+						byLook[u.Look] = u
 					}
 				}
 			}

@@ -22,7 +22,8 @@ var typedKey = regexp.MustCompile(`^` + store.OwnPrefix + `[A-Za-z0-9-]{8,64}$`)
 
 // SetRow types, edits or deletes (text nil) one row of a list for the owner, without the agent. The list must be a notes list on a saved screen.
 // A typed row's key comes from the app, so sending it twice makes one row. It returns the row as drawn, nil when deleted.
-func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string) (row json.RawMessage, err error) {
+// was holds the texts the app last knew the note to have: when another device has changed it since, nothing is saved (409). nil skips that check.
+func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string, was []string) (row json.RawMessage, err error) {
 	typed := strings.HasPrefix(key, store.OwnPrefix)
 	switch {
 	case key == "" || len(key) > store.MaxMarkKey || (typed && !typedKey.MatchString(key)):
@@ -62,6 +63,17 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string) (ro
 		note := ""
 		if text != nil {
 			note = strings.TrimSpace(*text)
+			if was != nil {
+				users, err := h.store.UserRows(agentID)
+				if err != nil {
+					return err
+				}
+				for _, u := range users[name] {
+					if u.List == list && u.Key == key && u.Row != nil && u.Text != note && !slices.ContainsFunc(was, func(s string) bool { return strings.TrimSpace(s) == u.Text }) {
+						return reject(http.StatusConflict, "다른 기기에서 고친 메모다")
+					}
+				}
+			}
 			row = store.TypedRow(note, base)
 		}
 		if err := h.store.SetUserRow(ownerID, agentID, name, list, key, note, row, false); errors.Is(err, store.ErrTooManyRows) {
