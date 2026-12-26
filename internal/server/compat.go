@@ -50,6 +50,7 @@ var Features = []string{
 	"ui.tabReplace",        // ui.put replace (with place tab): a full tab bar swaps that tab off the tabs (not deleted); an agent ui.layout that drops a current tab is refused
 	"ui.order",             // PUT /api/agents/{id}/ui/order {order}, order in the ui response (screen order outside tabs, deleted screens drop out)
 	"ui.pin",               // PUT /api/agents/{id}/ui/pinned {pinned}, pinned in the ui response (any existing screen id, kept while it sits in the tabs or hidden; the app draws only the off-tab ones first, in pin order; order is kept, deleted screens drop out)
+	"ui.home",              // PUT /api/agents/{id}/ui/home {home: {entries, removed}}, home in the ui response: the home the person arranged, top to bottom. An entry is {screen, cards: [{block, size: half|wide}]} or {section: rooms|latest}; removed lists the screens kept off it, any other screen is new. null is never arranged, and puts it back so. Deleted screens drop out
 	"server.id",            // serverId in /version, server in notification bodies. Made once on first start and never changed
 	"server.close",         // POST /api/server/close {confirm}. After closing, 410 {closed:true} instead of /version, websocket server.closed and close code 4010
 	"links.preview",        // GET /api/link-preview?url= {ok, reason | kind, title, description, site, author, image, favicon, at}, image via the signed /api/link-preview/image/{sha256} address

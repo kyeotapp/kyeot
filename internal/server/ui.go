@@ -26,6 +26,7 @@ type uiState struct {
 	Order   []string                 `json:"order"`            // off-tab order
 	Pick    map[string][]string      `json:"pickHidden"`       // hidden pick choices by pick slot
 	Pinned  []string                 `json:"pinned"`           // off-tab screens drawn first, in pin order
+	Home    *store.HomeLayout        `json:"home"`             // the home the person arranged, null when never
 	Drafts  map[string]DraftView     `json:"drafts,omitempty"` // unsaved tab edits by screen id (ui.chatDraft), owner only
 }
 
@@ -74,7 +75,11 @@ func (h *hub) ui(agentID string) (uiState, error) {
 	}
 	order := slices.DeleteFunc(h.store.OffOrder(agentID), func(id string) bool { return !hasScreen(screens, id) })
 	pinned := slices.DeleteFunc(h.store.PinnedScreens(agentID), func(id string) bool { return !hasScreen(screens, id) })
-	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID), pinned, nil}, nil
+	home, err := h.store.Home(agentID)
+	if err != nil {
+		return uiState{}, err
+	}
+	return uiState{screens, tabs, h.store.Hidden(agentID), h.store.Locked(agentID), data, parts, order, h.store.PickHidden(agentID), pinned, homeOf(home, screens), nil}, nil
 }
 
 // parts maps an agent's assembly parts by id. Stored parts have already been validated.
@@ -436,6 +441,90 @@ const (
 	maxPickKeys    = 300
 	maxPickKeyLen  = 200
 )
+
+// Limits for an arranged home, above what the catalog lets one agent have (screens, blocks).
+const (
+	maxHomeEntries  = 60
+	maxHomeCards    = 61 // per screen: every block and the lead value
+	maxHomeBlockLen = 400
+)
+
+var homeSections = []string{"rooms", "latest"}
+
+// homeOf leaves out screens that are gone.
+func homeOf(l *store.HomeLayout, screens []store.ScreenRow) *store.HomeLayout {
+	if l == nil {
+		return nil
+	}
+	out := &store.HomeLayout{Entries: []store.HomeEntry{}, Removed: []string{}}
+	for _, e := range l.Entries {
+		if e.Section != "" || hasScreen(screens, e.Screen) {
+			out.Entries = append(out.Entries, e)
+		}
+	}
+	for _, id := range l.Removed {
+		if hasScreen(screens, id) {
+			out.Removed = append(out.Removed, id)
+		}
+	}
+	return out
+}
+
+func checkHome(l *store.HomeLayout) error {
+	bad := func(format string, a ...any) error { return reject(http.StatusBadRequest, fmt.Sprintf(format, a...)) }
+	if len(l.Entries) > maxHomeEntries || len(l.Removed) > maxHomeEntries {
+		return bad("at most %d entries and %d removed screens", maxHomeEntries, maxHomeEntries)
+	}
+	placed := map[string]bool{}
+	for _, e := range l.Entries {
+		if (e.Screen == "") == (e.Section == "") {
+			return bad("an entry is a screen or a section")
+		}
+		if e.Section != "" && (!slices.Contains(homeSections, e.Section) || len(e.Cards) > 0) {
+			return bad("a section is rooms or latest, without cards")
+		}
+		if e.Screen != "" && (len(e.Cards) == 0 || len(e.Cards) > maxHomeCards) {
+			return bad("a screen has 1 to %d cards", maxHomeCards)
+		}
+		key := e.Section + "/" + e.Screen
+		if placed[key] {
+			return bad("twice on the home: %s%s", e.Section, e.Screen)
+		}
+		placed[key] = true
+		blocks := map[string]bool{}
+		for _, c := range e.Cards {
+			switch {
+			case len(c.Block) > maxHomeBlockLen:
+				return bad("block is at most %d bytes", maxHomeBlockLen)
+			case c.Size != "" && c.Size != "half" && c.Size != "wide":
+				return bad("size is half or wide")
+			case blocks[c.Block]:
+				return bad("the same card twice on %s", e.Screen)
+			}
+			blocks[c.Block] = true
+		}
+	}
+	for _, id := range l.Removed {
+		if id == "" || placed["/"+id] {
+			return bad("removed lists screens that are not on the home")
+		}
+	}
+	return nil
+}
+
+// setHome replaces the whole home. A screen deleted meanwhile on another device is no error: homeOf leaves it out.
+func (h *hub) setHome(ownerID, agentID string, l *store.HomeLayout) error {
+	if l != nil {
+		if err := checkHome(l); err != nil {
+			return err
+		}
+	}
+	if err := h.store.SetHome(agentID, l); err != nil {
+		return err
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return nil
+}
 
 // setPickHidden saves the agent's choice keys under the lock held by ownedUI.
 // An import only fills a slot that no device has saved yet.
@@ -1046,6 +1135,10 @@ func (h *hub) SetOffOrder(ownerID, agentID string, ids []string) error {
 
 func (h *hub) SetPickHidden(ownerID, agentID, slot string, keys []string, importOnly bool) error {
 	return h.ownedUI(ownerID, agentID, func() error { return h.setPickHidden(ownerID, agentID, slot, keys, importOnly) })
+}
+
+func (h *hub) SetHome(ownerID, agentID string, l *store.HomeLayout) error {
+	return h.ownedUI(ownerID, agentID, func() error { return h.setHome(ownerID, agentID, l) })
 }
 
 func (h *hub) SetPinned(ownerID, agentID string, ids []string) error {
