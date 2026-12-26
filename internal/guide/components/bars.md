@@ -14,6 +14,7 @@
 ```json block
 { "type": "bars", "title": "Daily sales", "unit": "KRW", "items": { "$data": "sales.daily" }, "pending": { "$data": "sales.pending" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=sales
 { "daily": [ { "label": "11/09", "value": 42000 }, { "label": "11/10", "value": -3000 }, { "label": "11/11", "value": 0 } ], "pending": [2] }

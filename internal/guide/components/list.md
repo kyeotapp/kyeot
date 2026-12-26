@@ -16,6 +16,7 @@
 { "type": "list", "title": "To buy", "valueSize": "big", "items": { "$data": "shopping.items" },
   "remove": "Take \"{title}\" off my shopping list", "emptyText": "Things you ask me to buy show up here" }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=shopping
 { "items": [ { "title": "Coffee beans", "subtitle": "Kitchen", "value": "-18,000", "valueTone": "sign", "tags": ["Weekly"] },

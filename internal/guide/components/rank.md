@@ -14,6 +14,7 @@ For "Rank the best sellers, highlight only #1, and show the category next to eac
 ```json block
 { "type": "rank", "title": "Best sellers", "unit": "pcs", "highlight": 1, "items": { "$data": "shop.best" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=shop
 { "best": [ { "label": "Stickers", "value": 342, "tags": ["Stationery"] },

@@ -14,3 +14,4 @@
 ```json bundle=shop
 { "today": [ { "label": "Orders", "value": 14, "unit": "pcs" }, { "label": "Refund rate", "value": 1.5, "unit": "%", "decimals": 1, "color": "warn" } ] }
 ```
+Visible strings in examples are English samples: write them in the user's language.

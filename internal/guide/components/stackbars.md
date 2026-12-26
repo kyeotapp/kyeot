@@ -13,6 +13,7 @@
 ```json block
 { "type": "stackbars", "title": "Sales by channel", "unit": "KRW", "labels": { "$data": "sales.labels" }, "series": { "$data": "sales.series" }, "pending": { "$data": "sales.pending" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=sales
 { "labels": ["11/09", "11/10", "11/11"],

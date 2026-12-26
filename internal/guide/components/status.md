@@ -11,6 +11,7 @@
 ```json block
 { "type": "status", "title": "Services", "items": { "$data": "uptime.services" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=uptime
 { "services": [ { "label": "API", "state": "ok", "note": "Normal" }, { "label": "Backups", "state": "warn", "note": "Last run 2 days ago", "tags": ["Nightly"] } ] }

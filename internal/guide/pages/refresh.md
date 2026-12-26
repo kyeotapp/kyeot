@@ -19,6 +19,7 @@ Not for: any other button → guide/actions; a refresh message that just arrived
    ```json block
    { "type": "refresh", "label": "Recalculate now", "say": "Recalculate the revenue tab numbers now", "data": "revenue" }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    ```call ui.put
    <the whole screen spec, with the refresh block among its blocks>
    ```

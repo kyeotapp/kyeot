@@ -9,3 +9,4 @@
 ```json block
 { "type": "text", "text": "Numbers are updated every morning.", "align": "center", "size": "sub" }
 ```
+Visible strings in examples are English samples: write them in the user's language.

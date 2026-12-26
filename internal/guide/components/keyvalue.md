@@ -10,6 +10,7 @@
 ```json block
 { "type": "keyvalue", "title": "Server", "items": { "$data": "server.facts" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=server
 { "facts": [ { "label": "Version", "value": "1.4.2", "tags": ["Latest"] }, { "label": "Disk left", "value": "12 GB", "color": "warn" } ] }

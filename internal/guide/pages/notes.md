@@ -16,19 +16,17 @@ Do only the part the user asked for: A, B, or C.
    { "version": 1, "id": "memo", "title": "<user's language>", "icon": "doc.text",
      "blocks": [ { "type": "list", "notes": true, "items": { "$data": "memo.items" }, "emptyText": "Nothing written yet" } ] }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: the ack is ok. Read its `reason`. If it starts "kept as a preview", the tab does not exist yet: read → guide/check-screen and make its call before step 2.
 2. **Tell the user what the `reason` allows.** A preview: say it is ready to look at and that the tab exists once they add it. A live screen: say the tab is there. Either way they write in it themselves: the app draws adding, editing, swipe-delete and sorting, the server saves it, and nothing is sent to you.
 
 **B. Write a note down**
 
 1. **Write it in the same turn the user asks.** Do not check first whether a notes list exists: a rejected reply tells you (step 2). The payload is the note as plain text. The first line is the title. Keep the user's words.
-   ```call note.add
-   Buy milk
-   ```
-   With several notes lists, name one: `to` is `<bundle>.<list>`.
    ```call note.add to=memo.items
    Buy milk
    ```
+   `to` is `<bundle>.<list>`. Leave it out when there is one notes list.
    Check: the ack is ok.
 2. **If it is rejected, read the `reason`.** No notes tab yet (「메모 탭이 없다 …」): offer to make one (part A), and write the note once it exists. A notes tab that is still a preview does not count: `note.add` stays rejected until the user adds the tab, so do not upload the screen again. Put the rows they gave you into the bundle of step A1, each with a stable `id`, and upload it whole; ask them to add the tab. Several lists and no `to`: the `reason` lists them; pick the one the user means or ask. List full: ask the user what to delete.
 3. **Answer that it is written down.**

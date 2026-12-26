@@ -16,6 +16,7 @@ For "Let me search the order list" (「주문 목록에서 찾을 수 있게 해
   { "type": "list", "title": "Orders", "items": { "$data": "shop.orders" } },
   { "type": "refresh", "say": "Read the order list again", "data": "shop" } ] }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=shop
 { "orders": [ { "title": "Stickers x3", "subtitle": "11/24", "value": "9,000", "tags": ["Stationery"] },

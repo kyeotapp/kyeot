@@ -12,6 +12,7 @@
 ```json block
 { "type": "groupbars", "title": "This week and last week", "unit": "KRW", "labels": { "$data": "sales.labels" }, "series": { "$data": "sales.series" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=sales
 { "labels": ["Mon", "Tue", "Wed"],

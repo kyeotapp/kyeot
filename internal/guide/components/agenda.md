@@ -13,6 +13,7 @@
 ```json block
 { "type": "agenda", "title": "Schedule", "items": { "$data": "schedule.items" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=schedule
 { "items": [

@@ -19,6 +19,7 @@ Not for: changing blocks → guide/edit-screen; a note the user asked you to wri
          "head": { "label": "This month", "value": 1200000, "unit": "KRW", "change": "+250,000 26%" } } ],
      "bySource": [ { "label": "App Store", "value": 800000 }, { "label": "Ads", "value": 400000 } ] }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: the ack is ok. If its `reason` lists paths that do not match the screen, fix the value and upload again.
 4. **Tell the user in one line what changed.**
 

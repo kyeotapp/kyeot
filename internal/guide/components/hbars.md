@@ -12,6 +12,7 @@
 ```json block
 { "type": "hbars", "title": "By kind", "unit": "KRW", "style": "stack", "items": { "$data": "assets.byKind" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=assets
 { "byKind": [ { "label": "Stocks", "value": 8200000, "note": "3 holdings" }, { "label": "Cash", "value": 1800000, "color": "neutral" } ] }

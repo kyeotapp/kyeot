@@ -31,7 +31,7 @@ Reading this page checks nothing: make the call in step 1.
 
    | `reason` starts with | Say |
    |---|---|
-   | "kept as a preview, not on the tab bar and not saved yet" | "Open the preview and add it to your tabs" (「미리보기를 열어 보고 탭에 추가해 주세요」). Where it sits after that → guide/place |
+   | "kept as a preview, not on the tab bar and not saved yet" | "Open the preview and add it to your tabs" (「미리보기를 열어 보고 탭에 추가해 주세요」). Only the person adds it: `ui.layout` and `place=tab` do not. Where it sits after that → guide/place |
    | "kept as a preview: the saved screen … is unchanged until the person presses save" | "Open the preview and press Save" (「미리보기를 열어 보고 저장을 눌러 주세요」) |
    | "saved in the draft, not live" | It shows in the tab once they save the edit |
    | neither (a routine, or a conversation whose app shows no previews) | What changed, in one line; it is already live |
@@ -45,7 +45,7 @@ Reading this page checks nothing: make the call in step 1.
 | `data` | A bundle never put, another shape, a cell with no value | → guide/data |
 | `empty` | What stands there with no rows | → guide/empty |
 | `many` | Too many rows on one screen | → guide/links |
-| `long-text` | Text cut on a 393-wide phone. Measured: `list`, `table`, `status`, `rank`, `stats` tiles, `button` labels. Charts are `unknown`; other blocks are not measured | → guide/design-rules |
+| `long-text` | Text cut on a 393-wide phone. If you shorten a `list` row's title, keep the user's own words in its `subtitle`. Measured: `list`, `table`, `status`, `rank`, `stats` tiles, `button` labels. Charts are `unknown`; other blocks are not measured | → guide/design-rules |
 | `narrow` | The same text cut on a 320-wide phone | → guide/design-rules |
 | `large-type` | The same text cut with large text on | → guide/design-rules |
 | `no-link` | A link to a screen that does not exist | → guide/links |

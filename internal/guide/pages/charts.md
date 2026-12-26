@@ -13,6 +13,7 @@ Not for: picking a chart type or its full property list → guide/components; a 
        { "key": "month", "label": "Month", "head": { "label": "Market value", "value": 12524000, "unit": "KRW", "change": "+₩974,000 8.4%" } }
      ] }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: the block still has its own `labels` and `series` (`items` on `bars`), and `range` names one of the keys.
 2. **Mark cells whose numbers are not in yet with `pending`,** and send real negative numbers for losses. Details are in the Reference table.
    Check: every `pending` cell has the value 0, and no loss was clipped or flipped.

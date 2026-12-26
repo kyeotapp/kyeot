@@ -46,6 +46,7 @@ A deleting button that follows the rules:
 ```json block
 { "type": "button", "label": "Delete done", "kind": "danger", "quiet": true, "say": "Delete the to-dos that are done", "undo": "Bring back the done to-dos you just deleted" }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ## Next
 

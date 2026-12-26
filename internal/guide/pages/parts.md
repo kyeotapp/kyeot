@@ -37,6 +37,7 @@ Limits: up to 20 parts per agent. A screen with its parts expanded still has at 
       {"type": "bars", "items": {"$param": "daily"}},
       {"type": "button", "label": "Details", "say": {"$param": "ask"}}]}
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: the reply is ok. A rejection names what is wrong; a new version is also rejected when a screen that uses the part no longer expands with it.
 4. **Call the part from each screen with one `use` block, then upload the screen.**
    ```json

@@ -19,3 +19,4 @@ One `picks` row:
   "link": { "title": "How small teams ship", "sheet": [ { "type": "text", "text": "A short summary of the post." },
             { "type": "link", "title": "Open the page", "url": "https://example.com/a" } ] } }
 ```
+Visible strings in examples are English samples: write them in the user's language.

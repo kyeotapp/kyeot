@@ -11,6 +11,7 @@
 ```json block
 { "type": "table", "title": "Holdings", "columns": ["Name", "Today", "Total"], "rows": { "$data": "stock.rows" }, "toneBySign": true, "toneColumns": ["Today"] }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=stock
 { "rows": [ ["ACME", "+2.1%", "+18.4%"], ["Globex", "-0.4%", "+3.0%"] ] }

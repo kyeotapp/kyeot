@@ -10,6 +10,7 @@ Not for: a button that reloads numbers → guide/refresh; opening a screen or sh
    ```json block
    { "type": "button", "label": "Details", "say": "Tell me more about this month's revenue" }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: a `quiet` button's `undo` names the thing to take back. Without an `undo` the app asks before it sends, which is also fine.
 3. **Upload the screen with the button in it.**
    ```call ui.put

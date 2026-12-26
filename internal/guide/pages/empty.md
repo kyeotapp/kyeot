@@ -10,6 +10,7 @@ Not for: chart cells whose numbers are not in yet (`pending`) → guide/charts; 
    ```json block
    { "type": "list", "title": "Open to-dos", "items": { "$data": "todos.items" }, "emptyText": "Nothing left for today" }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    ```json block
    { "type": "list", "title": "To check", "items": { "$data": "todos.alerts" }, "hideWhenEmpty": true }
    ```

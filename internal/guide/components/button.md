@@ -19,3 +19,4 @@
   "say": "How are the orders counted?",
   "sheet": [ { "type": "text", "text": "Orders are counted once a day at 9 AM." } ] }
 ```
+Visible strings in examples are English samples: write them in the user's language.

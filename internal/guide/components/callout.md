@@ -11,3 +11,4 @@
 ```json block
 { "type": "callout", "tone": "warn", "title": "Couldn't read today", "text": "Showing yesterday's numbers.", "hideWhenData": "prices" }
 ```
+Visible strings in examples are English samples: write them in the user's language.

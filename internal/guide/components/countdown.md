@@ -10,3 +10,4 @@
 ```json block
 { "type": "countdown", "label": "Launch", "to": "2026-12-24T18:00:00+09:00" }
 ```
+Visible strings in examples are English samples: write them in the user's language.

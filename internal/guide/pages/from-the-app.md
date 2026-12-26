@@ -21,7 +21,7 @@ Not for: "This conversation is about the screen …" or "Request from the screen
 | The message | It came from | What to do |
 |---|---|---|
 | A `say`, then "Sent from the refresh button on the "<title>" screen (id <id>)." (「<title>」 화면(id <id>)의 갱신 단추에서 보냈어요.) and "Rebuild the data bundle <names> with current values …" (데이터 묶음 <names> 를 지금 값으로 다시 만들어 …). Short form: "Sent from a refresh button on a screen." (화면의 갱신 단추에서 보냈어요.) | A `refresh` block | Rebuild exactly those bundles with current values and `data.put` them, or run the routine that uploads them. The screen waits about two minutes for the upload |
-| The same, but the named bundle is a list the user keeps (a notes list → guide/notes, or a `list` with `remove`) | A `refresh` added by mistake | Skip step 3. Without asking, upload the screen again without the `refresh` block; tell the user the list is theirs and the button was removed → guide/refresh |
+| The same, but the named bundle is a list the user keeps (a notes list → guide/notes, or a `list` with `remove`) | A stray `refresh` | Skip step 3. Without asking, upload the screen again without the `refresh` block; tell the user the list is theirs and the button was removed → guide/refresh |
 | The `say` of a `checklist` item; several ticks come one per line | A tick | Set `done` to true on those items. An item's `undo` text means false |
 | A list's `remove` message with a row title in it | A row swiped away, after the 6-second undo | Send the bundle without that row |
 | "I finished "<title>" (<when>). Mark it done in my schedule." (「<title>」(<when>) 끝냈어. 일정에서 끝낸 일로 표시해 줘.) | "Done" on an `agenda` to-do row | Set `done: true` on that row |
@@ -33,12 +33,6 @@ Not for: "This conversation is about the screen …" or "Request from the screen
 | "Open and read the link below, and answer with the summary only …" (아래 링크를 열어 읽고, 답으로 요약만 써 줘. …) and an address | A link in the user's note | Answer with three lines of one sentence each, then a line "Tags: " (「태그: 」) with up to three tags. If the page could not be read, answer only "Could not read" (「못 읽음」). Upload nothing; the server puts the answer under the note |
 | "Add the … blocks from the new template version to the "<title>" screen. Keep the parts I changed as they are." (「<title>」 화면에 견본 새 판의 … 블록을 넣어 줘. …) and "New version blocks (JSON):" (새 판 블록(JSON):) | A template's new version | Read that screen with `ui.list`, add the blocks where they fit, and `ui.put` it with the same id. Keep the other blocks, title and icon. Fill bundle values the new blocks read. If it cannot be done, say why in one line |
 | A request to fill a template tab, ending "The bundle name is `<name>` and its shape is: …" (묶음 이름은 `<name>`, 모양은 다음과 같아: …) | A template's fill button | → guide/templates |
-
-Two rows change a spec:
-
-```call ui.put
-<the screen you read, same id, with the change the row names>
-```
 
 ## Rules
 | Rule | Why |

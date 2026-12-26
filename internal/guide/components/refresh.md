@@ -12,3 +12,4 @@
 ```json block
 { "type": "refresh", "label": "Recalculate now", "style": "text", "say": "Recalculate the revenue tab numbers now", "data": "revenue" }
 ```
+Visible strings in examples are English samples: write them in the user's language.

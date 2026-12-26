@@ -16,6 +16,7 @@ For "Show the apps connected to me" (「나한테 연결된 앱 보여 줘」):
 ```json block
 { "type": "connections", "title": "Connected apps", "items": { "$data": "apps.list" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=apps
 { "list": [

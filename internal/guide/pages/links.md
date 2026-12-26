@@ -11,6 +11,7 @@ Not for: a button that sends a message → guide/actions; where a screen sits (t
    { "version": 1, "id": "cost-detail", "title": "Cost detail", "icon": "chart.bar",
      "blocks": [ { "type": "bars", "title": "Costs, last 7 days", "items": { "$data": "deck.costs.daily" } } ] }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: the ack is ok.
 3. **Add `link` to the block or the row on the summary screen, and upload that screen.**
    ```json block
@@ -36,7 +37,7 @@ Not for: a button that sends a message → guide/actions; where a screen sits (t
 A row that opens a web page, as it sits in a bundle:
 
 ```json
-{ "title": "Example article", "link": { "title": "Example article", "sheet": [ { "type": "link", "title": "Open the page", "url": "https://example.com/a" } ] } }
+{ "title": "Example article", "link": { "title": "Example article", "sheet": [ { "type": "link", "title": "<user's language>", "url": "https://example.com/a" } ] } }
 ```
 
 A built-in screen opened with a period:

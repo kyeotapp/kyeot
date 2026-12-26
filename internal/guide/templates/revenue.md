@@ -17,6 +17,7 @@ Bars with day and month buttons (this month 1,200,000 KRW, up from 950,000), bar
   { "type": "hbars", "title": "By source", "unit": "KRW", "items": { "$data": "revenue.bySource" } },
   { "type": "refresh", "label": "Recalculate now", "say": "Recalculate the revenue tab numbers now", "data": "revenue" } ] }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=revenue
 { "ranges": [

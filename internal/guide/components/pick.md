@@ -15,6 +15,7 @@
   { "type": "stat", "label": "Installs today", "value": { "$data": "apps.installs" } },
   { "type": "refresh", "say": "Read today's installs again", "data": "apps" } ] }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=apps
 { "installs": 120,

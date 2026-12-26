@@ -16,6 +16,7 @@
 ```json block
 { "type": "calendar", "title": "Last 14 days", "days": 14, "items": { "$data": "habits.days" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=habits
 { "days": [

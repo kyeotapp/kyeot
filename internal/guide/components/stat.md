@@ -12,6 +12,7 @@
 { "type": "stat", "label": "This month", "unit": "KRW", "value": { "$data": "sales.month" },
   "compare": { "$data": "sales.lastMonth" }, "compareLabel": "Last month", "better": "up" }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=sales
 { "month": 1200000, "lastMonth": 950000 }

@@ -46,6 +46,7 @@ To place a template, do steps 1 to 4. When the tab is already there and the user
      { "title": "Send the invoice", "subtitle": "Due today", "value": "Today" },
      { "title": "Book the dentist", "subtitle": "This week" } ] }
    ```
+   Visible strings in examples are English samples: write them in the user's language.
    Check: the reply is `ok` and you read its `reason`. If a key name differs, that slot stays empty and `reason` tells you which path is off: fix it and upload again → guide/replies.
 
 ## Rules

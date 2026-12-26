@@ -12,6 +12,7 @@
 ```json block
 { "type": "checklist", "title": "Today", "items": { "$data": "habits.today" } }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=habits
 { "today": [ { "title": "Water 2L", "done": true, "say": "I finished: Water 2L", "undo": "Undo: Water 2L is not done" },

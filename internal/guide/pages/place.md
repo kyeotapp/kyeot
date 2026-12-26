@@ -54,6 +54,7 @@ The answer to `ui.list` also carries what the user set in the app:
 | Never use `ui.layout` to make room. It only reorders tabs or fills free slots | A list that drops a current tab is rejected; an agent cannot take a tab out this way |
 | Put only screen ids that exist now in `ui.layout`, not template ids such as `rooms` | A template id exists only if the user added that template. A new agent has none |
 | Send at least one id in `ui.layout` | An empty list is rejected |
+| A preview is not put on the tab bar by `ui.layout` or `place=tab`. The person adds it from the preview → guide/check-screen | The deck refuses: the `reason` says "is a preview the person has not added yet" |
 | Use `replace` only together with `place=tab` | Any other combination is rejected |
 | Do not try to set `hidden`, `order`, `pinned`, `locked`, or `pickHidden`. Read them only | The user set them in the app; they are the user's choices. What `locked` stops → guide/remove |
 | Tell the user which tab was replaced. The replaced screen is not deleted | It moves outside the tabs, and the user must know where to find it |

@@ -11,6 +11,7 @@
 ```json block
 { "type": "spark", "label": "Stars", "unit": "per day", "value": { "$data": "repo.stars.value" }, "values": { "$data": "repo.stars.values" }, "emptyText": "First value comes tomorrow" }
 ```
+Visible strings in examples are English samples: write them in the user's language.
 
 ```json bundle=repo
 { "stars": { "value": 12, "values": [8, 15, 12] } }
