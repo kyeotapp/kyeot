@@ -364,7 +364,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"Test"}' http:
 AGENT_TOKEN=<received token> bin/fake-agent &
 ```
 
-On a deployed kyeot you do not receive the token directly. Send the 6-digit code from the app's "How to connect" to `POST /pair/agent`, and `{"token"}` comes back (valid for 10 minutes, once). Only when calling from a browser page (when an `Origin` header is present) is the `X-Kyeot-Pair: 1` header required. For Hermes, `kyeot connect <server address> <code>` does this for you.
+On a deployed kyeot you do not receive the token directly. Send the 6-digit code from the app's "How to connect" to `POST /pair/agent`, and `{"token", "guide"}` comes back (valid for 10 minutes, once). `guide` is the path of the agent pages on the same server (`/guide`, no host): read it with `GET` to learn how to build screens; `POST /api/agents` answers with the same field. Only when calling from a browser page (when an `Origin` header is present) is the `X-Kyeot-Pair: 1` header required. For Hermes, `kyeot connect <server address> <code>` does this for you.
 
 ```sh
 curl -X POST 'http://<deck address>/pair/agent' -H 'Content-Type: application/json' -d '{"code":"123456"}'

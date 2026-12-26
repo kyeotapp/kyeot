@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -95,6 +96,40 @@ func TestGuideIsNeverCached(t *testing.T) {
 		res.Body.Close()
 		if got := res.Header.Get("Cache-Control"); res.StatusCode != http.StatusOK || got != "no-store" {
 			t.Errorf("%s: %d, Cache-Control %q, want no-store", path, res.StatusCode, got)
+		}
+	}
+}
+
+// The two answers that hand an agent its token also say where its instructions are: "guide" is a path on the same
+// server, never a host, and that path serves the start page.
+func TestRegistrationAnswersNameTheGuide(t *testing.T) {
+	h := decktest.New(t)
+	var created struct {
+		Agent struct{ ID string }
+		Token string
+		Guide string
+	}
+	if s := h.API("POST", "/api/agents", map[string]string{"name": "New"}, &created); s != http.StatusCreated || created.Token == "" {
+		t.Fatalf("create: %d", s)
+	}
+	var issued struct{ Code string }
+	h.API("POST", "/api/agents/"+created.Agent.ID+"/pair", nil, &issued)
+	res, err := http.Post(h.URL+"/pair/agent", "application/json", strings.NewReader(`{"code":"`+issued.Code+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var paired struct{ Token, Guide string }
+	if json.NewDecoder(res.Body).Decode(&paired); res.StatusCode != http.StatusOK || paired.Token == "" {
+		t.Fatalf("pair: %d", res.StatusCode)
+	}
+	for name, got := range map[string]string{"POST /api/agents": created.Guide, "POST /pair/agent": paired.Guide} {
+		if got != "/guide" {
+			t.Errorf("%s: guide %q, want the path /guide", name, got)
+			continue
+		}
+		if status, _, text := getText(t, h.URL+got); status != http.StatusOK || !strings.Contains(text, "→ guide/") {
+			t.Errorf("%s: its guide path does not serve the start page: %d", name, status)
 		}
 	}
 }

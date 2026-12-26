@@ -193,6 +193,6 @@ func (s *Server) pairRoutes() {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "에이전트가 없거나 해제됐다"})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"token": token})
+		writeJSON(w, http.StatusOK, map[string]string{"token": token, "guide": guidePath})
 	})
 }

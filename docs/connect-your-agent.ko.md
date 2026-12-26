@@ -364,7 +364,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"시험"}' htt
 AGENT_TOKEN=<받은 token> bin/fake-agent &
 ```
 
-배포된 곁에서는 토큰을 직접 받지 않는다. 앱 「연결 방법 보기」의 6자리 코드를 `POST /pair/agent` 로 보내면 `{"token"}` 이 온다(10분, 한 번). 브라우저 페이지에서 부를 때만(`Origin` 머리말이 있을 때) `X-Kyeot-Pair: 1` 머리말이 필요하다. Hermes 라면 `kyeot connect <서버 주소> <코드>` 가 이 일을 대신한다.
+배포된 곁에서는 토큰을 직접 받지 않는다. 앱 「연결 방법 보기」의 6자리 코드를 `POST /pair/agent` 로 보내면 `{"token", "guide"}` 가 온다(10분, 한 번). `guide` 는 같은 서버에 있는 에이전트 안내 쪽의 경로다(`/guide`, 호스트 없음). `GET` 으로 읽으면 화면 만드는 법이 나온다. `POST /api/agents` 응답에도 같은 필드가 있다. 브라우저 페이지에서 부를 때만(`Origin` 머리말이 있을 때) `X-Kyeot-Pair: 1` 머리말이 필요하다. Hermes 라면 `kyeot connect <서버 주소> <코드>` 가 이 일을 대신한다.
 
 ```sh
 curl -X POST 'http://<덱 주소>/pair/agent' -H 'Content-Type: application/json' -d '{"code":"123456"}'

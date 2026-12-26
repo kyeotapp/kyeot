@@ -10,6 +10,10 @@ import (
 
 // guideRoutes serves the agent pages as text, with calls written as websocket messages. No authentication, like
 // GET /ui/catalog: pages are fixed text from the binary and carry nothing of this server (no address, name or data).
+// guidePath is where the agent pages start. The two answers that hand an agent its token (POST /api/agents,
+// POST /pair/agent) carry it as "guide", a path on this server without a host, so a new agent knows where its instructions are.
+const guidePath = "/guide"
+
 func (s *Server) guideRoutes(m *http.ServeMux) {
 	send := func(w http.ResponseWriter, text string, err error) {
 		switch {
@@ -25,7 +29,7 @@ func (s *Server) guideRoutes(m *http.ServeMux) {
 			w.Write([]byte(text))
 		}
 	}
-	m.HandleFunc("GET /guide", func(w http.ResponseWriter, r *http.Request) {
+	m.HandleFunc("GET "+guidePath, func(w http.ResponseWriter, r *http.Request) {
 		text, err := guide.Index(guide.WS)
 		send(w, text, err)
 	})
