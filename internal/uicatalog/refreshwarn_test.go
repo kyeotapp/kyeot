@@ -18,6 +18,7 @@ func TestRefreshWarnings(t *testing.T) {
 		{"keyvalue text values", `{"type":"text","text":"x"},{"type":"keyvalue","items":[{"label":"Version","value":"0.21.3"}]}`, []string{"blocks[1(keyvalue.items)]"}},
 		{"series numbers", `{"type":"line","labels":["a","b"],"series":[{"name":"n","values":[1,2]}]}`, []string{"line.series"}},
 		{"bundle without refresh", `{"type":"stat","label":"Open","value":{"$data":"status.open"}}`, []string{"묶음 status"}},
+		{"a list the user fills may stay without one", `{"type":"list","items":{"$data":"memo.items"}}`, []string{"사용자가 적는 목록"}},
 		{"refresh button turned chat", `{"type":"stat","value":{"$data":"deck.tasks.today"}},{"type":"button","label":"새로고침","say":"다시 계산해 줘"}`, []string{`button "새로고침"`}},
 		{"both", `{"type":"stat","value":3},{"type":"list","items":{"$data":"prs.open"}}`, []string{"stat.value", "묶음 prs"}},
 		{"bundle with refresh", `{"type":"stat","value":{"$data":"status.open"}},{"type":"refresh","say":"Recount","data":"status"},{"type":"button","label":"Refresh","say":"x"}`, nil},

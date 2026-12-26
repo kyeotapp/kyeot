@@ -63,7 +63,7 @@ func RefreshWarnings(raw []byte, live func(bundle string) bool) []string {
 		}
 		if len(stale) > 0 {
 			slices.Sort(stale)
-			out = append(out, "묶음 "+strings.Join(stale, ", ")+" 을 읽지만 갱신 수단이 없다. type refresh 를 하나 둔다(루틴이 묶음을 다시 올리면 routine 에 그 id, 아니면 say 에 다시 구해 올릴 말)")
+			out = append(out, "묶음 "+strings.Join(stale, ", ")+" 을 읽지만 갱신 수단이 없다. type refresh 를 하나 둔다(루틴이 묶음을 다시 올리면 routine 에 그 id, 아니면 say 에 다시 구해 올릴 말). 사용자가 적는 목록(메모, 링크, 할 일)이라 다시 구할 것이 없으면 그대로 둔다")
 		}
 	}
 	return out
