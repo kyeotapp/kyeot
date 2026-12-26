@@ -70,3 +70,25 @@ func TestInstallSkillReplacesAnEditedCopyAndSaysSo(t *testing.T) {
 		t.Fatalf("wrote through the linked folder: %v", left)
 	}
 }
+
+// The bridge installs the skill written for the address it was told to listen on (BRIDGE_UI_ADDR), not the default.
+func TestInstallSkillUsesTheConfiguredAddress(t *testing.T) {
+	t.Setenv("BRIDGE_UI_ADDR", "127.0.0.1:17791")
+	t.Setenv("HERMES_HOME", t.TempDir())
+	cfg := hermesbridge.FromEnv()
+	log.SetOutput(new(bytes.Buffer))
+	defer log.SetOutput(os.Stderr)
+	for key, want := range map[string]string{"": "http://127.0.0.1:17791", "profkey-0123456789abcd": "http://127.0.0.1:17791/h/profkey-0123456789abcd"} {
+		cfg.UIKey = key
+		installSkill(cfg)
+		b, _ := os.ReadFile(deckui.Path(cfg.HermesHome))
+		if s := string(b); !strings.Contains(s, "DECK="+want+"\n") || !strings.Contains(s, "curl -s "+want+"/guide/<page>") || strings.Contains(s, "7701") {
+			t.Errorf("key %q: the installed skill is not written for %s", key, want)
+		}
+	}
+	off := hermesbridge.Config{HermesHome: t.TempDir(), UIAddr: ""} // BRIDGE_UI_ADDR set to empty: no local address, so no skill that would call one
+	installSkill(off)
+	if _, err := os.Stat(deckui.Path(off.HermesHome)); err == nil {
+		t.Error("a bridge with the local address off installed the skill")
+	}
+}

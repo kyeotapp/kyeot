@@ -133,7 +133,7 @@ func runHermes(ctx context.Context, addr, token string, cfg hermesbridge.Config)
 	}
 }
 
-// installSkill installs the deck-ui skill on Hermes that opens the screen address (7701). A copy whose content differs from
+// installSkill installs the deck-ui skill on Hermes that opens the screen address, written for that address (BRIDGE_UI_ADDR, default 7701). A copy whose content differs from
 // this binary's is replaced whatever version it claims, so an edit by the agent cannot stay. A failure does not stop the conversation.
 // A profile gets it in its own profile folder, with its own key address. The log never quotes the file.
 func installSkill(cfg hermesbridge.Config) {
@@ -141,7 +141,7 @@ func installSkill(cfg hermesbridge.Config) {
 		return
 	}
 	path := deckui.Path(cfg.HermesHome)
-	switch res, err := deckui.InstallKey(cfg.HermesHome, cfg.UIKey); {
+	switch res, err := deckui.InstallAt(cfg.HermesHome, cfg.UIAddr, cfg.UIKey); {
 	case err != nil:
 		log.Printf("could not install the deck-ui skill: %v", err)
 	case res == deckui.Installed:

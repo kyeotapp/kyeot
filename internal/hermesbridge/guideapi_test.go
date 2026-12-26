@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -300,6 +301,7 @@ func TestRenderedCallsRunAgainstTheBridge(t *testing.T) {
 		{"ui.list", "", 200, `"screens"`},
 		{"ui.layout", `["memo"]`, 200, `"ok":true`},
 		{"ui.versions id=todos", "", 200, `"versions"`},
+		{"ui.view id=todos", "", 200, `"blocks"`},
 		{"ui.revert id=todos to=1", "", 200, `"ok":true`},
 		{"ui.template id=revenue place=off lang=en", "", 200, `"id":"revenue"`},
 		{"ui.part.put", `{ "version": 1, "id": "money-card", "title": "Money", "params": { "label": { "kind": "text", "required": true, "sample": "Sales" } }, "blocks": [ { "type": "heading", "text": { "$param": "label" } } ] }`, 200, `"id":"money-card"`},
@@ -329,5 +331,32 @@ func TestRenderedCallsRunAgainstTheBridge(t *testing.T) {
 	h.API("GET", "/api/agents/"+agent.Agent.ID+"/ui", nil, &rows)
 	if memo := string(rows.Data["memo"].Value); !strings.Contains(memo, `Buy \"oat\" milk`) || !strings.Contains(memo, "Second note") {
 		t.Errorf("the notes did not arrive as written: %s", memo)
+	}
+}
+
+// A bridge told to listen on a port other than the default writes that port into the header and every command.
+func TestBridgePagesUseAConfiguredPort(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0") // a free fixed port, as BRIDGE_UI_ADDR would name one
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	deck := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(deck.Close)
+	b := hermesbridge.New(hermesbridge.Config{DeckURL: deck.URL, UIAddr: addr, UITimeout: 2 * time.Second})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if got, err := b.ListenUI(ctx); err != nil || got != addr {
+		t.Fatalf("listen on %s: %s %v", addr, got, err)
+	}
+	for _, path := range []string{"/guide", "/guide/notes", "/guide/routines", "/guide/component/stat"} {
+		status, page := getPage(t, "http://"+addr+path)
+		if status != http.StatusOK || !strings.Contains(page, "http://"+addr+"/guide/<page>") || strings.Contains(page, "7701") {
+			t.Errorf("%s: %d, not written for %s:\n%.300s", path, status, addr, page)
+		}
+		if n, own := strings.Count(page, "http://127.0.0.1"), strings.Count(page, "http://"+addr); n != own {
+			t.Errorf("%s: %d of %d local addresses are not the bridge's own", path, n-own, n)
+		}
 	}
 }

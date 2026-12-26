@@ -14,8 +14,8 @@ Not for: changing a screen to something new → guide/edit-screen; wrong or old 
 3. **Revert to that version number.**
    ```call ui.revert id=habits to=3
    ```
-   Check: the reply is ok. Its `reason` says which new version it became.
-4. **Tell the user in one line which version is back.** Also say that the numbers did not change: bundles have no versions.
+   Check: the reply is ok. A `reason` that starts "restored version 3 as version …" means it is live as that new version. A `reason` that starts "version 3 is restored in the draft only, no new version yet" means the saved screen is unchanged: the restored version waits as a preview or in the user's open edit, and the rest of the `reason` says which.
+4. **Tell the user in one line.** Live: which version is back. In the draft only: the earlier version is ready to look at, and it is back once they save or add it → guide/check-screen. Also say that the numbers did not change: bundles have no versions.
 
 ## Rules
 
@@ -23,7 +23,7 @@ Not for: changing a screen to something new → guide/edit-screen; wrong or old 
 |---|---|
 | Never rebuild the old spec from memory or from earlier messages. Use `ui.versions` and `ui.revert` | A new conversation does not have those messages, and a rebuilt spec drifts from what was saved |
 | Restore only from the latest 20 versions; if the one asked for is older, say so | The deck keeps only those for restoring |
-| To undo a revert, revert again the same way | Reverting uploads the old version again as a new version, so it is itself a version |
+| To undo a revert, revert again the same way | A live revert uploads the old version again as a new version, so it is itself a version |
 | For a removed screen, use the same steps with its id | A removed screen keeps its versions |
 | Do not promise that a revert brings old numbers back | Bundles have no versions; reverting a screen does not change its data |
 

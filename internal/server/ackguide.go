@@ -12,20 +12,21 @@ import (
 // Values come only from these constants, the topics uicatalog marks its errors with, and component names of the catalog;
 // TestAckGuidesExist checks that each one is a real page or card.
 const (
-	guideData      = "data"
-	guideLinks     = uicatalog.TopicLinks
-	guideNotes     = uicatalog.TopicNotes
-	guideParts     = "parts"
-	guidePlace     = "place"
-	guideRefresh   = uicatalog.TopicRefresh
-	guideRemove    = "remove"
-	guideReplies   = "replies"
-	guideTemplates = "templates"
-	guideVersions  = "versions"
+	guideCheckScreen = "check-screen"
+	guideData        = "data"
+	guideLinks       = uicatalog.TopicLinks
+	guideNotes       = uicatalog.TopicNotes
+	guideParts       = "parts"
+	guidePlace       = "place"
+	guideRefresh     = uicatalog.TopicRefresh
+	guideRemove      = "remove"
+	guideReplies     = "replies"
+	guideTemplates   = "templates"
+	guideVersions    = "versions"
 )
 
 // ackGuidePages is every page name an ack can carry.
-var ackGuidePages = []string{guideData, guideLinks, guideNotes, guideParts, guidePlace, guideRefresh, guideRemove, guideReplies, guideTemplates, guideVersions}
+var ackGuidePages = []string{guideCheckScreen, guideData, guideLinks, guideNotes, guideParts, guidePlace, guideRefresh, guideRemove, guideReplies, guideTemplates, guideVersions}
 
 // rejectedGuide is the page for a rejected message of each type when the rejection itself names none.
 var rejectedGuide = map[string]string{
@@ -34,6 +35,7 @@ var rejectedGuide = map[string]string{
 	"ui.remove":      guideRemove,
 	"ui.layout":      guidePlace,
 	"ui.versions":    guideVersions,
+	"ui.view":        guideCheckScreen,
 	"ui.revert":      guideVersions,
 	"ui.part.put":    guideParts,
 	"ui.part.remove": guideRemove,
@@ -67,8 +69,10 @@ func guideForRejection(typ string, err error) string {
 func hintRank(page string) int {
 	switch {
 	case strings.HasPrefix(page, "component/"):
-		return 4
+		return 5
 	case page == guideData:
+		return 4
+	case page == guideCheckScreen: // a preview: looking at it also tells what the refresh note would
 		return 3
 	case page == guideRefresh:
 		return 2

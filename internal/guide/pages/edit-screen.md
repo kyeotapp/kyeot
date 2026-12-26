@@ -27,8 +27,8 @@ A conversation from the edit state starts with a note such as "This conversation
    ```call data.put name=metrics
    <the whole bundle from step 1 with your change>
    ```
-   Check: the reply is `ok` and you read its `reason`. If the `reason` says it is saved in the draft, tell the person it shows in the tab once they press Save. Rejected → guide/replies.
-5. **Say in a line or two what changed.**
+   Check: the reply is `ok` and you read its `reason`. A `reason` that starts "kept as a preview": the saved screen is unchanged until the person presses Save; check it → guide/check-screen. A `reason` that says it is saved in the draft: the person is editing that tab, and it shows once they save the edit. Rejected → guide/replies.
+5. **Say what is ready to look at,** in the words → guide/check-screen gives. Say that it is changed only when the `reason` has no "kept as a preview" and no "saved in the draft".
 
 ## Rules
 

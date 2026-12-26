@@ -24,6 +24,8 @@ The deck writes `reason` in Korean or English, whatever your language is.
 | Values are fixed in the spec | Move them to a bundle, unless the user asked for a fixed snapshot → guide/data |
 | A bundle is read but has no refresh | Add one → guide/refresh. A list only the user fills: leave it |
 | The write is saved in the draft | Tell the user it shows in the tab once they save |
+| "kept as a preview, not on the tab bar and not saved yet" | The screen waits under your answer. Do not say it was added → guide/check-screen; where it sits once added → guide/place |
+| "kept as a preview: the saved screen … is unchanged" | The saved screen stays until the user presses Save. Do not say it is changed → guide/check-screen |
 | The server picked an icon | Nothing to fix |
 | `blocks[2]: ...` | That block is wrong (counted from 0). Read its card, such as → guide/component/list |
 

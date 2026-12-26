@@ -66,8 +66,8 @@ func TestRemove(t *testing.T) {
 		{"current version", Skill, false, Removed, true},
 		{"profile key", For("k1"), false, Removed, true},
 		{"old version", old, false, MovedOld, true},
-		{"hand-edited same version", edited, false, Kept, false},
-		{"newer version", newer, false, Kept, false},
+		{"hand-edited same version", edited, false, MovedOld, true},
+		{"claims a newer version", newer, false, MovedOld, true},
 		{"link", Skill, true, Kept, false},
 	}
 	for _, c := range cases {
@@ -98,7 +98,14 @@ func TestRemove(t *testing.T) {
 			if c.want == MovedOld {
 				m, _ := filepath.Glob(dest + ".bak-*")
 				if len(m) != 2 {
-					t.Fatalf("old version was not moved to .bak: %v", m)
+					t.Fatalf("the copy was not moved to .bak: %v", m)
+				}
+				moved := m[1]
+				if b, _ := os.ReadFile(moved); !bytes.Equal(b, c.content) {
+					t.Fatalf("%s does not hold the copy as it was", moved)
+				}
+				if fi, _ := os.Stat(moved); fi.Mode().Perm() != 0o600 {
+					t.Fatalf("%s: mode %v, want 0600", moved, fi.Mode().Perm())
 				}
 			}
 		})
@@ -124,5 +131,53 @@ func TestRemoveKeepsSkillBehindLinkedFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(real, "deck-ui", "SKILL.md")); err != nil {
 		t.Fatal("deleted the skill on the link target side")
+	}
+}
+
+// The installed skill names the address its bridge really listens on, everywhere it names one: the DECK= line and the
+// start page's commands. The checked-in file keeps the default.
+func TestSkillCarriesTheBridgesOwnAddress(t *testing.T) {
+	if !bytes.Contains(Skill, []byte("DECK=http://"+defaultAddr+"\n")) {
+		t.Fatal("the checked-in skill has no DECK= line for the default address")
+	}
+	for _, c := range []struct{ addr, key, want string }{
+		{"127.0.0.1:17791", "", "127.0.0.1:17791"},
+		{"127.0.0.1:17791", "k1", "127.0.0.1:17791/h/k1"},
+		{"[::1]:17791", "", "[::1]:17791"},
+		{"", "k1", defaultAddr + "/h/k1"},
+		{"", "", defaultAddr},
+		{"127.0.0.1:0", "", defaultAddr},      // a port picked at listen time is not known here
+		{"example.com:80", "", defaultAddr},   // never an address outside this computer
+		{"127.0.0.1:80/x y", "", defaultAddr}, // never text that is not an address
+	} {
+		got := string(At(c.addr, c.key))
+		if !strings.Contains(got, "DECK=http://"+c.want+"\n") || !strings.Contains(got, "curl -s http://"+c.want+"/guide/<page>") {
+			t.Errorf("At(%q, %q): the DECK= line or the start page does not use %s", c.addr, c.key, c.want)
+		}
+		if n, own := strings.Count(got, "http://"), strings.Count(got, "http://"+c.want); n != own || (!strings.Contains(c.want, "7701") && strings.Contains(got, "7701")) {
+			t.Errorf("At(%q, %q): %d of %d addresses are not the bridge's own", c.addr, c.key, n-own, n)
+		}
+		if !bytes.Equal(unkeyed([]byte(got)), Skill) {
+			t.Errorf("At(%q, %q) is not recognized as our copy", c.addr, c.key)
+		}
+	}
+	home := t.TempDir()
+	if res, err := InstallAt(home, "127.0.0.1:17791", "k1"); err != nil || res != Installed {
+		t.Fatalf("%s %v", res, err)
+	}
+	if b, _ := os.ReadFile(Path(home)); !bytes.Equal(b, At("127.0.0.1:17791", "k1")) {
+		t.Fatal("the installed copy is not written for the address")
+	}
+	if res, _ := InstallAt(home, "127.0.0.1:17791", "k1"); res != Current {
+		t.Fatalf("same address again: %s", res)
+	}
+	if res, _ := InstallAt(home, "127.0.0.1:17792", "k1"); res != Updated {
+		t.Fatalf("the address moved: %s", res)
+	}
+	if baks, _ := filepath.Glob(Path(home) + ".bak-*"); len(baks) != 0 {
+		t.Fatalf("our own copy at another address needs no backup: %v", baks)
+	}
+	if res, err := Remove(home); err != nil || res != Removed {
+		t.Fatalf("our copy at another address is ours to remove: %s %v", res, err)
 	}
 }

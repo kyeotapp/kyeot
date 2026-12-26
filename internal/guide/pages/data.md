@@ -70,6 +70,7 @@ The `ui.list` answer:
 | For what the deck already knows (costs, routines, approvals), use `deck.` paths and make no bundle | The app keeps those current by itself |
 | Read the user's settings keys; do not try to set them | They are the user's choices in the app → guide/place |
 | Do not write a note into a notes list's bundle → guide/notes | The upload replaces the list |
+| When the `reason` starts "kept with the preview of the screen", do not say the numbers changed | The bundle waits with that preview and is live only once the user adds or saves it → guide/check-screen |
 
 ## Next
 | If | Read |

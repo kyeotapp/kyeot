@@ -29,8 +29,8 @@ A screen is one spec (JSON). The app draws only the components in the catalog. T
        { "type": "list", "title": "Open to-dos", "items": { "$data": "todos.items" }, "emptyText": "Nothing left for today" } ] }
    ```
    Check: both replies are `ok`, and you read `reason` in both. A `reason` that says values are fixed in the spec: move them to the bundle, unless the user asked for a fixed snapshot. A `reason` that says the bundle has no refresh, on a list only the user fills: leave it. Rejected: `reason` names the block (`blocks[2]: ...`); fix it and upload again → guide/replies.
-7. **See where it went.** A new screen joins the end of the tab bar when a slot is free. When the slots are full it goes outside the tab bar ("Other screens" in the All tab), and `reason` says so and lists the current tabs. Tell the user as is. If they asked for it in the tab bar, read → guide/place.
-8. **Tell the user** in one or two sentences what you made and which tab it is in. Ask when to recompute the numbers: just now, or daily. Daily: read → guide/schedule.
+7. **Read where it went.** In a conversation the `reason` starts "kept as a preview, not on the tab bar and not saved yet": the screen is not in the tabs, and the user adds it themselves. Check it before you say anything → guide/check-screen. Without that phrase (an upload from a routine) the screen is live, and `reason` says where it sits → guide/place.
+8. **Tell the user** what → guide/check-screen says to say; never that the tab was made or added. Ask when to recompute the numbers: just now, or daily. Daily: read → guide/schedule.
 
 ## Rules
 

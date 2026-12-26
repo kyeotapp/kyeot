@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/kyeotapp/kyeot/internal/decktest"
@@ -47,6 +48,7 @@ func TestAckNamesTheGuidePage(t *testing.T) {
 		{"bad part", map[string]any{"type": "ui.part.put", "part": map[string]any{"version": 1}}, false, "parts"},
 		{"unknown template", map[string]any{"type": "ui.template", "id": "nope"}, false, "templates"},
 		{"versions of a missing screen", map[string]any{"type": "ui.versions", "id": "nope"}, false, "versions"},
+		{"view of a missing screen", map[string]any{"type": "ui.view", "id": "nope"}, false, "check-screen"},
 		{"note with no notes tab", map[string]any{"type": "note.add", "text": "x"}, false, "notes"},
 		{"screen that reads a bundle", map[string]any{"type": "ui.put", "screen": screen("b", `{"type":"stat","label":"a","value":{"$data":"nums.total"}}`)}, true, "data"},
 		{"bundle whose shape the screen cannot draw", map[string]any{"type": "data.put", "name": "nums", "data": map[string]any{"total": "many"}}, true, "data"},
@@ -71,5 +73,19 @@ func TestAckNamesTheGuidePage(t *testing.T) {
 	}
 	if ack := send(map[string]any{"type": "ui.put", "screen": screen("t5", `{"type":"divider"}`), "place": "tab"}); !okAck(ack) || ack.Guide != "place" || ack.Reason == "" {
 		t.Errorf("a screen that did not fit the tab bar names the place page: %+v", ack)
+	}
+}
+
+// A screen written in a conversation is kept as a preview: the ack points to the page that says how to check it and
+// what to tell the person. A rejection on that path names its page like the live path does.
+func TestAckOfAPreviewNamesCheckScreen(t *testing.T) {
+	r := newChatRig(t)
+	r.ask(t, true)
+	r.data(t, "gym", `{"runs":3}`)
+	if m := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(strings.Replace(gymV1, `"blocks":[{`, `"blocks":[{"nope":1,`, 1))}); m.OK == nil || *m.OK || !strings.HasPrefix(m.Guide, "component/") {
+		t.Fatalf("a bad block on the preview path: %+v", m)
+	}
+	if m := r.put(t, gymV1, "", "tab"); m.OK == nil || !*m.OK || !strings.Contains(m.Reason, "preview") || m.Guide != "check-screen" {
+		t.Fatalf("the preview note: %+v", m)
 	}
 }

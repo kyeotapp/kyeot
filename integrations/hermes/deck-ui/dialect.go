@@ -30,6 +30,7 @@ var Forms = map[string]Form{
 	"ui.remove":      {Method: "POST", Path: "/ui/remove", Body: []Sent{{"id", "id"}}},
 	"ui.layout":      {Method: "POST", Path: "/ui/layout", Payload: "tabs"},
 	"ui.versions":    {Method: "GET", Path: "/ui/screens/{id}/versions", PathArg: "id"},
+	"ui.view":        {Method: "GET", Path: "/ui/screens/{id}/view", PathArg: "id"},
 	"ui.revert":      {Method: "POST", Path: "/ui/screens/{id}/revert", PathArg: "id", Body: []Sent{{"to", "version"}}},
 	"ui.part.put":    {Method: "POST", Path: "/ui/part/put", Payload: "*"},
 	"ui.part.remove": {Method: "POST", Path: "/ui/part/remove", Body: []Sent{{"id", "id"}}},

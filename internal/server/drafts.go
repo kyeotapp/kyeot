@@ -194,7 +194,7 @@ func (h *hub) dropOldPreview(agentID, screenID string) error {
 // chatPutScreen keeps a screen written in a conversation as its draft. The spec is checked before the draft is opened.
 func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place, replace string) (string, string, error) {
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
-		return id, "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+		return id, "", rejectTo(guidePlace, http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
 	}
 	if err := checkReplaceCombo(place, replace); err != nil {
 		return id, "", err
@@ -204,7 +204,7 @@ func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place
 		return id, "", err
 	}
 	if _, _, err := uicatalog.Expand(raw, parts); err != nil {
-		return id, "", reject(http.StatusBadRequest, err.Error())
+		return id, "", rejectSpec(http.StatusBadRequest, err)
 	}
 	d, err := h.startChatDraft(ownerID, agentID, id, chat, place)
 	if err != nil {
@@ -227,6 +227,7 @@ func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place
 	} else if saved && place != "" {
 		ignored = "place was not used: the screen stays where it is"
 	}
+	h.hint(guideCheckScreen) // the preview note; a warning about a component or the data outranks it
 	return id, joinNotes([]string{chatDraftNote(id, saved), ignored, note}), nil
 }
 

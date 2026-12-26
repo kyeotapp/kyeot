@@ -52,6 +52,7 @@ var Actions = []Action{
 	{Name: "ui.remove", Scalars: []Scalar{{Key: "id", Field: "id", Required: true}}, Answer: ackAnswer},
 	{Name: "ui.layout", Payload: JSONPayload, PayloadField: "tabs", Answer: ackAnswer},
 	{Name: "ui.versions", Scalars: []Scalar{{Key: "id", Field: "id", Required: true}}, Answer: "Answer: `ui.ack`; its `ui` field holds `versions`, newest first."},
+	{Name: "ui.view", Scalars: []Scalar{{Key: "id", Field: "id", Required: true}}, Answer: "Answer: `ui.ack`; its `ui` field holds the report of how the screen looks to the person now."},
 	{Name: "ui.revert", Scalars: []Scalar{{Key: "id", Field: "id", Required: true}, {Key: "to", Field: "to", Required: true, Number: true}}, Answer: ackAnswer},
 	{Name: "ui.part.put", Payload: JSONPayload, PayloadField: "part", Answer: ackAnswer},
 	{Name: "ui.part.remove", Scalars: []Scalar{{Key: "id", Field: "id", Required: true}}, Answer: ackAnswer},

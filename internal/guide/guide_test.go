@@ -72,6 +72,7 @@ func TestWSCallsAreRealMessages(t *testing.T) {
 		"ui.template id=revenue place=off lang=en": {"", `{"type":"ui.template","id":"revenue","place":"off","lang":"en"}`},
 		"ui.remove id=a":         {"", `{"type":"ui.remove","id":"a"}`},
 		"ui.layout":              {`["a", "b"]`, `{"type":"ui.layout","tabs":["a","b"]}`},
+		"ui.view id=a":           {"", `{"type":"ui.view","id":"a"}`},
 		"ui.versions id=a":       {"", `{"type":"ui.versions","id":"a"}`},
 		"ui.revert id=a to=3":    {"", `{"type":"ui.revert","id":"a","to":3}`},
 		"ui.part.put":            {`{ "id": "p" }`, `{"type":"ui.part.put","part":{"id":"p"}}`},

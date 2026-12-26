@@ -65,22 +65,38 @@ func Path(hermesHome string) string {
 	return filepath.Join(hermesHome, "skills", "productivity", "deck-ui", "SKILL.md")
 }
 
-// defaultAddr is the on-Mac address the skill body calls; non-default profiles get /h/<key> appended.
+// defaultAddr is the local address the checked-in skill is written for. An installed copy carries the address its
+// bridge really listens on, and non-default profiles get /h/<key> appended.
 const defaultAddr = "127.0.0.1:7701"
 
-var profileAddr = regexp.MustCompile(`127\.0\.0\.1:7701/h/[A-Za-z0-9_-]+`)
+// installedAddr is a bridge address as an installed copy may carry it: any loopback host and port, with or without a profile key.
+var installedAddr = regexp.MustCompile(`(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\]):\d{1,5}(?:/h/[A-Za-z0-9_-]+)?`)
 
-// For is the skill for a profile that takes a key; an empty key returns Skill unchanged.
-func For(key string) []byte {
-	if key == "" {
+var listenAddr = regexp.MustCompile(`^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\]):[1-9]\d{0,4}$`)
+
+// For is the skill for a profile that takes a key, at the default address; an empty key returns Skill unchanged.
+func For(key string) []byte { return At("", key) }
+
+// At is the skill for a bridge that listens on addr (host:port) under a profile key. An empty addr, or one that is not
+// a loopback host with a fixed port, means the default address; an empty key means the default profile.
+// Every place the skill names the address changes together: the DECK= line and the start page's commands.
+func At(addr, key string) []byte {
+	if !listenAddr.MatchString(addr) {
+		addr = defaultAddr
+	}
+	if key != "" {
+		addr += "/h/" + key
+	}
+	if addr == defaultAddr {
 		return Skill
 	}
-	return bytes.ReplaceAll(Skill, []byte(defaultAddr), []byte(defaultAddr+"/h/"+key))
+	return bytes.ReplaceAll(Skill, []byte(defaultAddr), []byte(addr))
 }
 
-// unkeyed is the body with the profile key removed; used to recognize our copy that differs only by key.
+// unkeyed is the body with the bridge address put back to the default; used to recognize our copy that differs only
+// by address or profile key.
 func unkeyed(skill []byte) []byte {
-	return profileAddr.ReplaceAll(skill, []byte(defaultAddr))
+	return installedAddr.ReplaceAll(skill, []byte(defaultAddr))
 }
 
 // Install installs the skill into hermesHome, or replaces a copy whose content is not ours.
@@ -94,7 +110,12 @@ func Install(hermesHome string) (string, error) {
 // .bak-<time> and replaced. The one way to keep a hand-made copy is a link: a linked file or folder is never written.
 // Other files in the folder are not touched.
 func InstallKey(hermesHome, key string) (string, error) {
-	skill := For(key)
+	return InstallAt(hermesHome, "", key)
+}
+
+// InstallAt is InstallKey for a bridge whose local address is addr (BRIDGE_UI_ADDR) instead of the default.
+func InstallAt(hermesHome, addr, key string) (string, error) {
+	skill := At(addr, key)
 	if hermesHome == "" {
 		return Skipped, nil
 	}
@@ -120,7 +141,7 @@ func InstallKey(hermesHome, key string) (string, error) {
 	case bytes.Equal(old, skill):
 		return Current, nil
 	case bytes.Equal(unkeyed(old), Skill):
-		return Updated, write(dest, skill) // ours with another key: nothing of anyone's to keep
+		return Updated, write(dest, skill) // ours with another address or key: nothing of anyone's to keep
 	}
 	if err := backup(dest, old); err != nil {
 		return "", err
@@ -172,11 +193,12 @@ func backup(dest string, old []byte) error {
 // Remove results
 const (
 	Removed  = "removed"   // unchanged from our install, removed
-	MovedOld = "moved-old" // old version, moved to .bak-<time>
+	MovedOld = "moved-old" // content that is not ours (an older release's, or edited), moved to .bak-<time>
 )
 
-// Remove deletes the skill we installed. The current version (including key-only differences) is deleted; an old version is moved to .bak.
-// Symlinks, hand-edited same versions, and newer versions are Kept. Absent is Skipped. .bak files are left alone.
+// Remove takes the skill away, judged by content like InstallKey. Our content (including key-only differences) is deleted.
+// Any other regular file is moved to .bak-<time>, whatever its version line says: its text is kept, and no skill is left
+// telling the agent to call an address that is gone. A linked file or folder is Kept. Absent is Skipped. Earlier .bak files are left alone.
 func Remove(hermesHome string) (string, error) {
 	if hermesHome == "" {
 		return Skipped, nil
@@ -199,22 +221,22 @@ func Remove(hermesHome string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch {
-	case bytes.Equal(unkeyed(old), Skill):
+	if bytes.Equal(unkeyed(old), Skill) {
 		if err := os.Remove(dest); err != nil {
 			return "", err
 		}
 		os.Remove(filepath.Dir(dest)) // only removed when empty
 		return Removed, nil
-	case Version(old) != "" && Compare(Version(old), Version(Skill)) < 0:
-		bak := dest + ".bak-" + now().Format("20060102-150405")
-		if err := os.Rename(dest, bak); err != nil {
-			return "", err
-		}
-		os.Chmod(bak, 0o600)
-		return MovedOld, nil
 	}
-	return Kept, nil
+	bak := dest + ".bak-" + now().Format("20060102-150405")
+	if _, err := os.Lstat(bak); err == nil {
+		bak += "x" // a backup made in the same second stays
+	}
+	if err := os.Rename(dest, bak); err != nil {
+		return "", err
+	}
+	os.Chmod(bak, 0o600)
+	return MovedOld, nil
 }
 
 func write(dest string, skill []byte) error {
