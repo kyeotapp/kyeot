@@ -109,3 +109,21 @@ func TestRefusalRecordedAsAnswer(t *testing.T) {
 		t.Fatalf("last event %s %s %s", last.Type, last.Source, last.Payload)
 	}
 }
+
+// Only a label that is a refusal as a whole is picked for the person.
+func TestMessageNeverPicksAnAction(t *testing.T) {
+	r := newLifecycleRig(t)
+	r.say(t, "clear ap-1")
+	var want []string
+	for _, options := range [][]string{
+		{"Stop", "Don't reject, continue"}, {"중단", "거부하지 않고 진행"}, {"Approve PR", "Reject PR"}, {"승인 메일 보내기", "거절 메일 보내기"},
+	} {
+		want = append(want, options[1])
+		r.send(protocol.AgentMessage{Type: "approval", ID: options[1], Question: "Which way?", Options: options})
+	}
+	r.sync()
+	r.say(t, "wait, show me first")
+	eqList(t, "pending", r.pending(t), want...)
+	r.say(t, "end")
+	eqList(t, "agent heard", r.heard(t, "end"), "say:clear ap-1", "ap-1:No", "say:wait, show me first")
+}

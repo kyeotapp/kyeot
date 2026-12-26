@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -957,15 +958,13 @@ func (h *hub) AnswerApproval(ownerID, taskID, approvalID, choice string) error {
 	return nil
 }
 
-var (
-	refusalLabel = regexp.MustCompile(`(?i)거절|거부|deny|reject|^no$`)
-	lastingLabel = regexp.MustCompile(`(?i)항상|always|permanent|다시 묻지|don.?t ask`)
-)
+// refusalLabel matches the whole label: "Don't reject, continue" or "Reject PR" must never be picked for the person.
+var refusalLabel = regexp.MustCompile(`(?i)^(거절|거부|거절하기|거부하기|아니요|아니오|deny|reject|decline|no|don['’]?t allow)$`)
 
 // refusalOf is the option that refuses this one request, "" if the agent offers none. The app follows the same rule (approvalTalk.ts refusalOf).
 func refusalOf(options []string) string {
 	for _, o := range options {
-		if refusalLabel.MatchString(o) && !lastingLabel.MatchString(o) {
+		if refusalLabel.MatchString(strings.TrimSpace(o)) {
 			return o
 		}
 	}

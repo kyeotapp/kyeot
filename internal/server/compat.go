@@ -85,7 +85,7 @@ var Features = []string{
 	"ui.chartFloor",        // line and area props floor ("auto": the y axis starts near the lowest value) and split (one small plot per line, each on its own axis). Older servers drop them, older apps draw one plot from 0
 	"push.lang",            // POST /api/devices takes lang (ko, en): notifications the server words itself go to that phone in it. Absent or unknown is Korean
 	"push.mute",            // GET /api/push/mutes {agents: {id: {off, kinds}}}, PUT /api/push/mutes/{agentId} {off, kinds: answer|approval|routine}: per person, every phone. Own agents and agents of rooms they are in. join and report pushes are never muted
-	"approvals.refuse",     // a message from the task's owner answers its open approvals with their refusing option (not kind choice, not one without such an option): approval_result after user_message for the agent. Older servers leave them open, though the Hermes bridge refuses by itself
+	"approvals.refuse",     // a message from the task's owner answers its open approvals with their refusing option (not kind choice, not one without such an option): approval_result after user_message for the agent. Older servers leave them open, though the Hermes bridge refuses by itself (on a room member's message too)
 	// netwatch flow.ranges: the network chart's 20 min, 1 hour, 6 hours and day buttons, each with an average head. The app draws them only when this is present
 	"netwatch.ranges",
 	"ui.toggle",     // POST /api/agents/{id}/ui/locked, …/ui/pinned, …/ui/hidden {id, on}: one screen on or off, so an old list on another device can't undo it. on for a missing screen is 400, hidden on for a tab is 400, no change is 204 and quiet. The whole-list PUTs stay
