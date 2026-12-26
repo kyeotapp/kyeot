@@ -85,7 +85,7 @@ Fields with no type noted are strings. Fields in parentheses are optional. `task
 | `data.put` | `name`, `data` object | When uploading or replacing a whole data bundle. Result is `ui.ack` |
 | `data.remove` | `name` | When deleting a data bundle. Result is `ui.ack` |
 | `note.add` | `text`, (`name`) | When the user asks you to note something down. It becomes a note of theirs in the `list` with `notes: true`. `name` is `bundle.list`, needed only when there are several. Result is `ui.ack` |
-| `note.find` | (`text`) | When the user asks about their notes. Refused until they turn it on in the notes settings. The `ui.ack` carries `ui: {notes: [{title, text, made, edited, digest}], total}` |
+| `note.find` | (`text`, `ref`, `task`) | When the user asks about their notes. With `text`, a search: refused until they turn it on in the notes settings. The `ui.ack` carries `ui: {notes: [{ref, title, text, made, edited, digest, digests}], total}`; `digests` has a summary for each link, `digest` the first one's. With `ref`, the one note of that key with its whole text: also allowed, with search off, in the conversation the user started from that note (their message names the key). Send `task`, the conversation you read it in. Without it the read is refused when several conversations are open, or when the only one already made `tool` calls and has none open now |
 
 If you attach a `req` string to `ui.*` and `data.*`, it comes back unchanged in `ui.ack`. Use it to tell apart answers to requests sent at the same time.
 
@@ -343,7 +343,7 @@ A bridge can also open screen features to an agent that cannot speak the deck pr
 | `POST /data/put` | Body `{"name", "data"}` becomes `data.put` | Same shape |
 | `POST /data/remove` | Body `{"name"}` becomes `data.remove` | Same shape |
 | `POST /note/add` | Body `{"text", "to"}` becomes `note.add` | Same shape |
-| `GET /note/find?q=` | `note.find` | `{notes, total}` |
+| `GET /note/find?q=` or `?ref=` | `note.find` | `{notes, total}` |
 
 If the deck rejects, the bridge returns HTTP 400 with `reason` as is, so the agent can read it and fix the request. If the bridge is not connected to the deck, it returns 503. If there is no answer within 5 seconds, 504. The bridge sends requests one at a time and sends the next only after receiving the answer (with `req` attached, concurrent requests can be told apart). The agent learns how to use this address from a skill (`integrations/hermes/deck-ui/SKILL.md`). When attaching another agent, open an address of the same shape that matches the tools that agent can call.
 

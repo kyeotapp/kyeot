@@ -27,17 +27,21 @@ type UserRow struct {
 	Look   string // RowKey of a note as the agent first wrote it (note.add), empty for the owner's own
 	Agent  bool   // the agent wrote the text last, asked to in a conversation (note.add)
 
-	Remind       int64   // when to push it to the owner again, 0: never
-	Digest       *Digest // what the agent made of its link, kept apart from the text
-	Digesting    bool    // the agent is reading the link now
-	DigestFailed bool    // it ended without a summary
+	Remind  int64        // when to push it to the owner again, 0: never
+	Digests []LinkDigest // what the agent made of its links, in the order they were first asked for, kept apart from the text
 }
 
-// Digest is an agent's summary of the web page a note links to.
+// Digest is an agent's summary of a web page a note links to.
 type Digest struct {
 	Lines []string `json:"lines"`
 	Tags  []string `json:"tags,omitempty"`
 	URL   string   `json:"url"`
+}
+
+// LinkDigest is where the summary of one link stands. A link asked again keeps its earlier lines meanwhile.
+type LinkDigest struct {
+	Digest
+	State string `json:"state,omitempty"` // running: the agent is reading the page now, failed: it ended without a summary
 }
 
 // NoteList is how the owner keeps a notes list. By is edited, made or title.
@@ -80,6 +84,9 @@ func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key, text string, row
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if err := forgetNote(tx, agentID, bundle, list, key); err != nil {
+			return err
+		}
 		if look == "" {
 			return tx.Commit()
 		}
@@ -100,6 +107,9 @@ func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key, text string, row
 		return err
 	}
 	if row == nil {
+		if err := forgetNote(tx, agentID, bundle, list, key); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND gone = 1 AND rowid NOT IN
 			(SELECT rowid FROM user_rows WHERE agent_id = ? AND bundle = ? AND gone = 1 ORDER BY edited DESC, rowid DESC LIMIT ?)`, agentID, bundle, agentID, bundle, MaxDeletedRows); err != nil {
 			return err
@@ -115,6 +125,16 @@ func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key, text string, row
 		return ErrTooManyRows
 	}
 	return tx.Commit()
+}
+
+// forgetNote drops what hangs off a note that is being deleted: its links' summaries and the conversations that may read it.
+func forgetNote(tx *sql.Tx, agentID, bundle, list, key string) error {
+	for _, table := range []string{"note_digests", "note_grants"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, agentID, bundle, list, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SeeRows records when each row of a list the agent put was first seen, and forgets the untouched ones it no longer has.
@@ -142,7 +162,10 @@ func (s *Store) SeeRows(ownerID, agentID, bundle, list string, value json.RawMes
 		return err
 	}
 	for _, u := range have[bundle] {
-		if u.List == list && u.Row == nil && !u.Gone && u.Remind == 0 && u.Digest == nil && !here[u.Key] {
+		if u.List == list && u.Row == nil && !u.Gone && u.Remind == 0 && !u.summarized() && !here[u.Key] {
+			if err := forgetNote(tx, agentID, bundle, list, u.Key); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, agentID, bundle, list, u.Key); err != nil {
 				return err
 			}
@@ -151,10 +174,16 @@ func (s *Store) SeeRows(ownerID, agentID, bundle, list string, value json.RawMes
 	return tx.Commit()
 }
 
+// TouchNote makes a note the agent added count as made now: it asked for the same note again, and the app looks for one made since the request.
+func (s *Store) TouchNote(agentID, bundle, list, key string) error {
+	_, err := s.db.Exec(`UPDATE user_rows SET made = ? WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, now(), agentID, bundle, list, key)
+	return err
+}
+
 // DropUserRows forgets everything the owner did to a bundle's rows, when they delete the bundle themselves.
 func (s *Store) DropUserRows(agentID, bundle string) error {
-	for _, q := range []string{`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ?`, `DELETE FROM note_lists WHERE agent_id = ? AND bundle = ?`} {
-		if _, err := s.db.Exec(q, agentID, bundle); err != nil {
+	for _, table := range []string{"user_rows", "note_digests", "note_grants", "note_lists"} {
+		if _, err := s.db.Exec(`DELETE FROM `+table+` WHERE agent_id = ? AND bundle = ?`, agentID, bundle); err != nil {
 			return err
 		}
 	}
@@ -169,31 +198,66 @@ func (s *Store) UserRows(agentID string) (map[string][]UserRow, error) {
 func (s *Store) userRows(db interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, agentID string) (map[string][]UserRow, error) {
-	rows, err := db.Query(`SELECT bundle, list, key, row, text, gone, made, edited, by_agent, look, remind, digest, digest_task <> '',
-		EXISTS (SELECT 1 FROM tasks WHERE id = digest_task AND state IN ('running', 'waiting')) FROM user_rows WHERE agent_id = ? ORDER BY made, user_rows.rowid`, agentID)
+	digests, err := linkDigests(db.Query(`SELECT bundle, list, key, url, digest, CASE WHEN task = '' THEN '' WHEN
+		EXISTS (SELECT 1 FROM tasks WHERE id = task AND state IN ('running', 'waiting')) THEN 'running' ELSE 'failed' END FROM note_digests WHERE agent_id = ? ORDER BY rowid`, agentID))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(`SELECT bundle, list, key, row, text, gone, made, edited, by_agent, look, remind FROM user_rows WHERE agent_id = ? ORDER BY made, user_rows.rowid`, agentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := map[string][]UserRow{}
 	for rows.Next() {
-		var bundle, row, digest string
-		var asked, open bool
+		var bundle, row string
 		var u UserRow
-		if err := rows.Scan(&bundle, &u.List, &u.Key, &row, &u.Text, &u.Gone, &u.Made, &u.Edited, &u.Agent, &u.Look, &u.Remind, &digest, &asked, &open); err != nil {
+		if err := rows.Scan(&bundle, &u.List, &u.Key, &row, &u.Text, &u.Gone, &u.Made, &u.Edited, &u.Agent, &u.Look, &u.Remind); err != nil {
 			return nil, err
 		}
 		if row != "" {
 			u.Row = json.RawMessage(row)
 		}
-		if digest != "" {
-			json.Unmarshal([]byte(digest), &u.Digest)
-		}
-		u.Digesting, u.DigestFailed = open, asked && !open
-		u.bundle = bundle
+		u.bundle, u.Digests = bundle, digests[[3]string{bundle, u.List, u.Key}]
 		out[bundle] = append(out[bundle], u)
 	}
 	return out, rows.Err()
+}
+
+// linkDigests reads the summaries by bundle, list and key.
+func linkDigests(rows *sql.Rows, err error) (map[[3]string][]LinkDigest, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[[3]string][]LinkDigest{}
+	for rows.Next() {
+		var note [3]string
+		var url, digest string
+		d := LinkDigest{Digest: Digest{Lines: []string{}}}
+		if err := rows.Scan(&note[0], &note[1], &note[2], &url, &digest, &d.State); err != nil {
+			return nil, err
+		}
+		if digest != "" {
+			json.Unmarshal([]byte(digest), &d.Digest)
+		}
+		d.URL = url
+		out[note] = append(out[note], d)
+	}
+	return out, rows.Err()
+}
+
+func (u UserRow) summarized() bool {
+	return slices.ContainsFunc(u.Digests, func(d LinkDigest) bool { return len(d.Lines) > 0 })
+}
+
+// linked are the summaries of the links the note still has. An agent's untouched row has no text here, so all of its are.
+func (u UserRow) linked() []LinkDigest {
+	if u.Row == nil {
+		return u.Digests
+	}
+	in := Addresses(u.Text)
+	return slices.DeleteFunc(slices.Clone(u.Digests), func(d LinkDigest) bool { return !slices.Contains(in, d.URL) })
 }
 
 // SetNoteList saves how the owner keeps a list.
@@ -231,9 +295,24 @@ func (s *Store) SetRemind(agentID, bundle, list, key string, at int64) error {
 	return s.updateRow(`UPDATE user_rows SET remind = ? WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ? AND gone = 0`, at, agentID, bundle, list, key)
 }
 
-// AskDigest records the task that is to summarize a row's link.
-func (s *Store) AskDigest(agentID, bundle, list, key, task string) error {
-	return s.updateRow(`UPDATE user_rows SET digest_task = ? WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ? AND gone = 0`, task, agentID, bundle, list, key)
+// AskDigest records the task that is to summarize one link of a row.
+func (s *Store) AskDigest(ownerID, agentID, bundle, list, key, url, task string) error {
+	_, err := s.db.Exec(`INSERT INTO note_digests (owner_id, agent_id, bundle, list, key, url, task) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET owner_id = excluded.owner_id, task = excluded.task`, ownerID, agentID, bundle, list, key, url, task)
+	return err
+}
+
+// GrantNote lets one conversation read one note, whatever the list's find switch says.
+func (s *Store) GrantNote(ownerID, agentID, task, bundle, list, key string) error {
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO note_grants (task_id, owner_id, agent_id, bundle, list, key) VALUES (?, ?, ?, ?, ?, ?)`, task, ownerID, agentID, bundle, list, key)
+	return err
+}
+
+// NoteGranted tells whether the owner opened the note to this conversation of the agent's and the agent is at work in it.
+func (s *Store) NoteGranted(agentID, task, bundle, list, key string) bool {
+	var n int
+	return task != "" && s.db.QueryRow(`SELECT 1 FROM note_grants g JOIN tasks t ON t.id = g.task_id AND t.state IN ('running', 'waiting')
+		WHERE g.task_id = ? AND g.agent_id = ? AND g.bundle = ? AND g.list = ? AND g.key = ?`, task, agentID, bundle, list, key).Scan(&n) == nil
 }
 
 func (s *Store) updateRow(q string, args ...any) error {
@@ -250,16 +329,35 @@ func (s *Store) updateRow(q string, args ...any) error {
 // DigestTask tells whether a task was started to summarize a row's link.
 func (s *Store) DigestTask(task string) bool {
 	var n int
-	return s.db.QueryRow(`SELECT 1 FROM user_rows WHERE digest_task = ?`, task).Scan(&n) == nil
+	return s.db.QueryRow(`SELECT 1 FROM note_digests WHERE task = ?`, task).Scan(&n) == nil
 }
 
-// SetDigest stores what the task made of the link.
+// NoteDigestTasks are the tasks still summarizing links of one note, or of every note in the bundle when key is empty.
+func (s *Store) NoteDigestTasks(agentID, bundle, list, key string) ([]string, error) {
+	rows, err := s.db.Query(`SELECT task FROM note_digests JOIN tasks ON tasks.id = task WHERE note_digests.agent_id = ? AND bundle = ? AND (? = '' OR list = ? AND key = ?) AND state IN (?, ?)`,
+		agentID, bundle, key, list, key, "running", "waiting")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// SetDigest stores what the task made of the link it was given.
 func (s *Store) SetDigest(task string, d Digest) error {
 	raw, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}
-	return s.updateRow(`UPDATE user_rows SET digest = ?, digest_task = '' WHERE digest_task = ?`, string(raw), task)
+	return s.updateRow(`UPDATE note_digests SET digest = ?, task = '' WHERE task = ?`, string(raw), task)
 }
 
 // A DueRow is a row whose reminder has come.
@@ -307,7 +405,10 @@ func RowID(row any) string {
 	return RowKey(row)
 }
 
-var webAddress = regexp.MustCompile(`https?://[^\s<>"「」]+`)
+// The app finds the same addresses (app/src/lib/linkPreview.ts), so a summary lands on its link. testdata/addresses.json holds the shared examples.
+var webAddress = regexp.MustCompile(`(?i)https?://[^\s\v\p{Z}\x{feff}<>"'「」]+`)
+
+const addressTail = ".,;:!?)]}」』"
 
 // maxPreview is the longest second line drawn under a note's title, in characters.
 const maxPreview = 200
@@ -344,12 +445,37 @@ func TypedRow(text string, base map[string]any) json.RawMessage {
 
 // FirstAddress is the first web address in a note and its host, both empty when there is none.
 func FirstAddress(text string) (address, host string) {
-	raw := strings.TrimRight(webAddress.FindString(text), ".,)")
-	u, err := url.Parse(raw)
-	if raw == "" || err != nil || u.Host == "" {
+	all := Addresses(text)
+	if len(all) == 0 {
 		return "", ""
 	}
-	return raw, firstRunes(strings.TrimPrefix(u.Host, "www."), 40)
+	u, _ := url.Parse(all[0])
+	return all[0], firstRunes(strings.TrimPrefix(u.Host, "www."), 40)
+}
+
+// Addresses are the web addresses in a note, each once, in order.
+func Addresses(text string) (all []string) {
+	for _, raw := range webAddress.FindAllString(text, -1) {
+		raw = strings.TrimRight(raw, addressTail)
+		if u, err := url.Parse(raw); err == nil && u.Host != "" && !slices.Contains(all, raw) {
+			all = append(all, raw)
+		}
+	}
+	return all
+}
+
+// NoteAddresses are the addresses the app shows for a row: those in the note, or in an agent's untouched row those it draws and the one it opens.
+func NoteAddresses(u UserRow, stored json.RawMessage) []string {
+	if u.Row != nil {
+		return Addresses(u.Text)
+	}
+	return drawnAddresses(FindRow(stored, u.List, u.Key))
+}
+
+func drawnAddresses(r map[string]any) []string {
+	title, _ := r["title"].(string)
+	subtitle, _ := r["subtitle"].(string)
+	return Addresses(title + "\n" + subtitle + "\n" + RowKey(r))
 }
 
 func onlyLink(row map[string]any) bool {
@@ -416,7 +542,7 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 			case u.Gone:
 			case u.Row == nil:
 				if r, ok := row.(map[string]any); ok {
-					r[OwnField] = u.own()
+					r[OwnField] = u.own(drawnAddresses(r))
 				}
 				kept = append(kept, row)
 			case !drawn[u.Key]:
@@ -437,21 +563,36 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 	return encode(b, value)
 }
 
-func (u UserRow) own() map[string]any {
+// own is what OwnField holds. links are the addresses the row shows, in order.
+func (u UserRow) own(links []string) map[string]any {
 	o := map[string]any{"made": u.Made, "edited": u.Edited, "ref": RowRef(u.bundle, u.List, u.Key)}
+	if u.Look != "" { // note.add made it; stays when the owner edits it
+		o["byAgent"] = true
+	}
 	if u.Row != nil {
 		o["key"], o["text"] = u.Key, u.Text
 	}
 	if u.Remind > 0 {
 		o["remind"] = u.Remind
 	}
-	if u.Digest != nil {
-		o["digest"] = u.Digest
+	all := u.linked()
+	if len(all) == 0 {
+		return o
 	}
-	if u.Digesting {
+	o["digests"] = all
+	// digest, digesting and digestFailed are the first link's, for apps that know one per note
+	i := slices.IndexFunc(all, func(d LinkDigest) bool { return len(links) > 0 && d.URL == links[0] })
+	if i < 0 {
+		return o
+	}
+	first := all[i]
+	if len(first.Lines) > 0 {
+		o["digest"] = first.Digest
+	}
+	switch first.State {
+	case "running":
 		o["digesting"] = true
-	}
-	if u.DigestFailed {
+	case "failed":
 		o["digestFailed"] = true
 	}
 	return o
@@ -462,7 +603,7 @@ func (u UserRow) drawn() any {
 	if r == nil {
 		r = map[string]any{}
 	}
-	r[OwnField] = u.own()
+	r[OwnField] = u.own(Addresses(u.Text))
 	return r
 }
 

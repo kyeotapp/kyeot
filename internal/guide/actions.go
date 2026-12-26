@@ -60,7 +60,7 @@ var Actions = []Action{
 	{Name: "data.put", Scalars: []Scalar{{Key: "name", Field: "name", Required: true}}, Payload: JSONPayload, PayloadField: "data", Answer: ackAnswer},
 	{Name: "data.remove", Scalars: []Scalar{{Key: "name", Field: "name", Required: true}}, Answer: ackAnswer},
 	{Name: "note.add", Scalars: []Scalar{{Key: "to", Field: "name"}}, Payload: TextPayload, PayloadField: "text", Answer: ackAnswer},
-	{Name: "note.find", Scalars: []Scalar{{Key: "q", Field: "text", Required: true}}, Answer: "Answer: `ui.ack`; its `ui` field holds `notes` and `total`."},
+	{Name: "note.find", Scalars: []Scalar{{Key: "q", Field: "text"}, {Key: "ref", Field: "ref"}}, Answer: "Answer: `ui.ack`; its `ui` field holds `notes` and `total`."},
 }
 
 // ActionNamed finds an action by name.

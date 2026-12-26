@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"log"
 )
 
@@ -121,9 +122,27 @@ CREATE TABLE IF NOT EXISTS user_rows (
   by_agent INTEGER NOT NULL DEFAULT 0,
   look TEXT NOT NULL DEFAULT '',
   remind INTEGER NOT NULL DEFAULT 0,
-  digest TEXT NOT NULL DEFAULT '',
-  digest_task TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (agent_id, bundle, list, key)
+);
+CREATE TABLE IF NOT EXISTS note_digests (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  list TEXT NOT NULL,
+  key TEXT NOT NULL,
+  url TEXT NOT NULL,
+  digest TEXT NOT NULL DEFAULT '',
+  task TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (agent_id, bundle, list, key, url)
+);
+CREATE TABLE IF NOT EXISTS note_grants (
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  list TEXT NOT NULL,
+  key TEXT NOT NULL,
+  PRIMARY KEY (task_id, bundle, list, key)
 );
 CREATE TABLE IF NOT EXISTS note_lists (
   owner_id TEXT NOT NULL REFERENCES owners(id),
@@ -347,6 +366,9 @@ func migrate(db dbtx) error {
 	if err := uniqueRuns(db); err != nil {
 		return err
 	}
+	if err := moveNoteDigests(db); err != nil {
+		return err
+	}
 	for _, q := range indexes {
 		if _, err := db.Exec(q); err != nil {
 			return err
@@ -366,6 +388,56 @@ func migrate(db dbtx) error {
 	}
 	for _, id := range ids {
 		if _, err := db.Exec(`UPDATE agents SET avatar = ? WHERE id = ?`, DefaultAvatar(id), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// moveNoteDigests takes the one summary a note could hold out of user_rows into note_digests, one row per address.
+func moveNoteDigests(db dbtx) error {
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('user_rows') WHERE name = 'digest'`).Scan(&n); err != nil || n == 0 {
+		return err
+	}
+	rows, err := db.Query(`SELECT owner_id, agent_id, bundle, list, key, digest, digest_task,
+		coalesce((SELECT json_extract(payload, '$.text') FROM events WHERE task_id = digest_task AND type = 'task.start' AND json_valid(payload) LIMIT 1), '')
+		FROM user_rows WHERE gone = 0 AND (digest <> '' OR digest_task <> '')`)
+	if err != nil {
+		return err
+	}
+	type old struct{ owner, agent, bundle, list, key, digest, task, asked string }
+	var olds []old
+	for rows.Next() {
+		var o old
+		if err := rows.Scan(&o.owner, &o.agent, &o.bundle, &o.list, &o.key, &o.digest, &o.task, &o.asked); err != nil {
+			rows.Close()
+			return err
+		}
+		olds = append(olds, o)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, o := range olds {
+		var d Digest
+		json.Unmarshal([]byte(o.digest), &d)
+		if address, _ := FirstAddress(d.URL); address != "" {
+			if _, err := db.Exec(`INSERT OR IGNORE INTO note_digests (owner_id, agent_id, bundle, list, key, url, digest) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				o.owner, o.agent, o.bundle, o.list, o.key, address, o.digest); err != nil {
+				return err
+			}
+		}
+		if address, _ := FirstAddress(o.asked); address != "" {
+			if _, err := db.Exec(`INSERT INTO note_digests (owner_id, agent_id, bundle, list, key, url, task) VALUES (?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT DO UPDATE SET task = excluded.task`, o.owner, o.agent, o.bundle, o.list, o.key, address, o.task); err != nil {
+				return err
+			}
+		}
+	}
+	for _, column := range []string{"digest", "digest_task"} {
+		if _, err := db.Exec(`ALTER TABLE user_rows DROP COLUMN ` + column); err != nil {
 			return err
 		}
 	}

@@ -64,6 +64,7 @@ var BodyHashes = map[string]string{
 	"1.2.52": "94e175d584aca3660344907109b767c65a0b05b192d251c46f115aa1a5209e2d",
 	"1.2.53": "6ffc59e8883d4b8ad321d5c04bdc3214d42b42f9189cbe7fb32055c585f84726",
 	"2.0.0":  "e8a2f538e9e98381bdd47a5c26c62f8d2af229614f5e6bd73fd06540c2d16f19",
+	"2.0.1":  "993eca55426f2f2a05a40ffece4a6c6613a0d154a3c9bd920391fa68c9b630f3",
 }
 
 // released reports a copy that is one of our releases as installed: any version of ours, at any address or profile key.

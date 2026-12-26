@@ -103,6 +103,7 @@ type message struct {
 	Ask         *bool             `json:"ask"`   // room message: true asks the agent, false is a people message. Defaults to true for the owner
 	Quiet       bool              `json:"quiet"` // new task kept out of lists, screens and notifications (tasks.quiet)
 	Via         *protocol.TaskVia `json:"via"`   // new task: the screen entry that sent text (tasks.via)
+	Note        string            `json:"note"`  // new task: the ref of the note it asks about, opened to this conversation alone (notes.ask)
 }
 
 func (s *Server) readMessage(r *http.Request, owner string) (message, []protocol.Attachment, error) {

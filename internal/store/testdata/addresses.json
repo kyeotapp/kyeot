@@ -1,0 +1,13 @@
+[
+  { "text": "https://a.example/x", "addresses": ["https://a.example/x"] },
+  { "text": "see https://a.example/x? and (https://b.example/y).", "addresses": ["https://a.example/x", "https://b.example/y"] },
+  { "text": "https://a.example/x?q=1&r=[2]", "addresses": ["https://a.example/x?q=1&r=[2"] },
+  { "text": "「https://a.example/x」라고 『https://b.example/y』", "addresses": ["https://a.example/x", "https://b.example/y"] },
+  { "text": "{https://a.example/x} https://b.example/y!", "addresses": ["https://a.example/x", "https://b.example/y"] },
+  { "text": "it's 'https://a.example/x' and \"https://b.example/y\"", "addresses": ["https://a.example/x", "https://b.example/y"] },
+  { "text": "https://a.example/x\nhttps://a.example/x\nHTTPS://B.example/Y;", "addresses": ["https://a.example/x", "HTTPS://B.example/Y"] },
+  { "text": "https://a.example/x https://b.example/y https://c.example", "addresses": ["https://a.example/x", "https://b.example/y", "https://c.example"] },
+  { "text": "https://a.example/x「https://b.example/y", "addresses": ["https://a.example/x", "https://b.example/y"] },
+  { "text": "https://... http:// https://?x ftp://a.example", "addresses": [] },
+  { "text": "http://한글.example/경로", "addresses": ["http://한글.example/경로"] }
+]

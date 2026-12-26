@@ -53,6 +53,13 @@ func (s *Store) LastEventSource(taskID string) string {
 	return src.String
 }
 
+// ParkedOnApproval tells whether the task's last event is the agent's approval request, still open: nothing has come since that could have
+// put the agent back to work. A waiting state alone does not say so: a message leaves questions and requests without a refusal open.
+func (s *Store) ParkedOnApproval(taskID string) bool {
+	var n int
+	return s.db.QueryRow(`SELECT 1 FROM events e WHERE e.id = ? AND e.type = 'approval' AND NOT `+approvalClosed, s.LastEventID(taskID)).Scan(&n) == nil
+}
+
 // UnansweredApprovals counts approvals in the task not yet answered, regardless of task state.
 func (s *Store) UnansweredApprovals(taskID string) int {
 	var n int

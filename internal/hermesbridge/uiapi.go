@@ -231,7 +231,7 @@ func (b *Bridge) uiHandler() http.Handler {
 		b.uiAck(w, protocol.AgentMessage{Type: "data.put", Name: body.Name, Data: body.Data}, body.Name)
 	})
 	m.HandleFunc("GET /note/find", func(w http.ResponseWriter, r *http.Request) {
-		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "note.find", Text: r.URL.Query().Get("q")}, "ui.ack", "")
+		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "note.find", Text: r.URL.Query().Get("q"), Ref: r.URL.Query().Get("ref")}, "ui.ack", "")
 		if status == http.StatusOK && (reply.OK == nil || !*reply.OK) {
 			status, reason = http.StatusBadRequest, reply.Reason
 		}

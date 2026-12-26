@@ -37,7 +37,7 @@ var Forms = map[string]Form{
 	"data.put":       {Method: "POST", Path: "/data/put", Body: []Sent{{"name", "name"}}, Payload: "data"},
 	"data.remove":    {Method: "POST", Path: "/data/remove", Body: []Sent{{"name", "name"}}},
 	"note.add":       {Method: "POST", Path: "/note/add", Body: []Sent{{"to", "to"}}, Payload: "text"},
-	"note.find":      {Method: "GET", Path: "/note/find", Query: []string{"q"}},
+	"note.find":      {Method: "GET", Path: "/note/find", Query: []string{"q", "ref"}},
 }
 
 // Bridge writes calls as curl commands for the bridge's local address. base is that bridge's own address, with its
