@@ -48,6 +48,7 @@ func (list Screens) DataWarnings(name string, raw []byte) []DataWarning {
 	if json.Unmarshal(raw, &value) != nil {
 		return nil
 	}
+	dropOwn(value)
 	var out []DataWarning
 	count := map[bool]int{}
 	add := func(screen, path, msg string, agentOnly bool) {
@@ -77,6 +78,21 @@ func (list Screens) DataWarnings(name string, raw []byte) []DataWarning {
 		}
 	}
 	return out
+}
+
+// dropOwn takes the server's mark on an owner's row (store.OwnField) out of a bundle: it is no field of the agent's to check.
+// The server's own always holds a ref, so an own the agent made up is still told.
+func dropOwn(value any) {
+	b, _ := value.(map[string]any)
+	for _, v := range b {
+		list, _ := v.([]any)
+		for _, row := range list {
+			r, _ := row.(map[string]any)
+			if own, _ := r["own"].(map[string]any); own["ref"] != nil {
+				delete(r, "own")
+			}
+		}
+	}
 }
 
 // pickAt is the index of the screen's first pick over the bundle, -1 without one.

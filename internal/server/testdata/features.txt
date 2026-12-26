@@ -52,6 +52,7 @@ agenda.block
 ui.pickHidden
 ui.hideWhenFilled
 ui.titleStatus
+ui.fold
 ui.chartEmptyText
 ui.chatBlock
 ui.chatDraft

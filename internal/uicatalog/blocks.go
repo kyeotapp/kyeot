@@ -64,6 +64,9 @@ func checkBlock(raw json.RawMessage) error {
 		if err := checkListRemove(fields["remove"]); err != nil {
 			return err
 		}
+		if err := checkListFold(fields); err != nil {
+			return err
+		}
 		if raw, ok := fields["titleStatus"]; ok {
 			var st string
 			if n := comp.Props["titleStatus"].MaxLength; json.Unmarshal(raw, &st) != nil || !between(st, 1, n) || strings.ContainsAny(st, "\r\n") {
@@ -377,6 +380,22 @@ func checkItem(fields []string, x json.RawMessage) error {
 				return fmt.Errorf("decimals 는 %w", err)
 			}
 		}
+	}
+	return nil
+}
+
+// checkListFold: the fold button sits on the title row, and folding a notes list would hide notes not saved yet.
+func checkListFold(f map[string]json.RawMessage) error {
+	if _, ok := f["fold"]; !ok {
+		return nil
+	}
+	var title string
+	if json.Unmarshal(f["title"], &title); strings.TrimSpace(title) == "" {
+		return fmt.Errorf("list.fold 는 title 이 있는 목록에만 쓴다")
+	}
+	var notes bool
+	if json.Unmarshal(f["notes"], &notes); notes {
+		return fmt.Errorf("list.fold 와 notes 는 함께 못 쓴다")
 	}
 	return nil
 }
