@@ -51,6 +51,17 @@ func TestLookFindsWhatIsWrong(t *testing.T) {
 		{"joined values", `[{"type":"list","items":[{"title":"Run","subtitle":"3 km · 20 min"}]}]`, `{}`, "wording look"},
 		{"emoji", `[{"type":"heading","text":"🔥 Streak"}]`, `{}`, "wording look"},
 		{"long button", `[{"type":"button","label":"` + strings.Repeat("이번 주 계획 ", 6) + `","say":"a"}]`, `{}`, "long-text fix"},
+		{"a compare name cut", `[{"type":"compare","aLabel":"` + long + `","aValue":1,"bLabel":"b","bValue":2}]`, `{}`, "long-text fix"},
+		{"a status note that takes the name's room", `[{"type":"status","items":[{"label":"홈 서버","state":"ok","note":"` + long + `"}]}]`, `{}`, "long-text fix"},
+		{"an alert cut", `[{"type":"list","items":[{"title":"a","alert":{"text":"` + long + long + `","tone":"warn"}}]}]`, `{}`, "long-text fix"},
+		{"a cut row in a hidden block", `[{"type":"text","text":"x"},{"type":"list","hideWhenFilled":"gym.on","items":[{"title":"` + long + `"}]}]`, `{"on":true}`, "long-text fix"},
+		{"a false button in a hidden block", `[{"type":"text","text":"x"},{"type":"button","hideWhenFilled":"gym.on","label":"기록 추가","say":"add"}]`, `{"on":true}`, "taps fix"},
+		{"values joined in a value", `[{"type":"keyvalue","items":[{"label":"Cost","value":"8.40 USD · 49%"}]}]`, `{}`, "wording look"},
+		{"values joined in a cell", `[{"type":"table","columns":["a"],"rows":[["8.40 USD · 49%"]]}]`, `{}`, "wording look"},
+		{"nothing left when empty", `[{"type":"list","hideWhenEmpty":true,"items":{"$data":"gym.rows"}},{"type":"divider"}]`, `{"rows":[{"title":"a"}]}`, "empty fix"},
+		{"a fixed color lost in the dark", `[{"type":"stat","label":"a","value":1,"color":"#101010"}]`, `{}`, "theme fix"},
+		{"a fixed color lost in the light, in a row", `[{"type":"list","items":{"$data":"gym.rows"},"emptyText":"x"}]`, `{"rows":[{"title":"a","value":"1","color":"#FFF2A0"}]}`, "theme fix"},
+		{"two blocks colored", `[{"type":"stat","label":"a","value":1,"color":"blue"},{"type":"progress","label":"b","value":1,"goal":2,"color":"teal"}]`, `{}`, "emphasis look"},
 		{"part an older app lacks", `[{"type":"list","notes":true,"items":{"$data":"gym.rows"},"emptyText":"x"}]`, `{"rows":[]}`, "old-app look"},
 	} {
 		data := map[string]string{}
@@ -168,6 +179,102 @@ func TestEveryCheckIsInTheGuides(t *testing.T) {
 			if !strings.Contains(string(doc), "`"+c+"`") {
 				t.Errorf("%s has no row for %s", f, c)
 			}
+		}
+	}
+}
+
+// Labels about reading or removing what is there promise no writing; the ones that do are still caught.
+func TestButtonsThatPromiseToWrite(t *testing.T) {
+	for label, want := range map[string]bool{
+		"Delete done": false, "완료한 일 지우기": false, "기록 보기": false, "Show done": false, "Check prices": false, "메모 정리하기": false,
+		"Add expense": true, "지출 추가": true, "적어 두기": false, "기록해 보기": true, "완료": true, "Done": true, "Log a run": true,
+	} {
+		v := look(t, `[{"type":"button","label":"`+label+`","say":"x"}]`, nil)
+		if got := slices.Contains(found(v), "taps fix"); got != want {
+			t.Errorf("%s: %v", label, got)
+		}
+	}
+}
+
+// ok is only for what was measured or cannot be cut. A new part must be put in layouts, or every screen with it says unknown.
+func TestLongTextIsNotOkWhereNobodyMeasured(t *testing.T) {
+	for typ := range cat.Components {
+		if _, ok := layouts[typ]; !ok && typ != "use" {
+			t.Errorf("%s is not in layouts", typ)
+		}
+	}
+	v := look(t, `[{"type":"bars","items":[{"label":"a","value":1}]}]`, nil)
+	for _, name := range []string{"long-text", "narrow", "large-type"} {
+		if !slices.ContainsFunc(v.Checks, func(c Check) bool { return c.Check == name && c.Result == "unknown" }) {
+			t.Errorf("%s of a chart: %+v", name, v.Checks)
+		}
+	}
+	v = look(t, `[{"type":"timeline","items":[{"title":"`+strings.Repeat("긴 제목 ", 30)+`"}]}]`, nil)
+	if !slices.Contains(v.Checks, Check{Check: "long-text", Result: "ok"}) {
+		t.Errorf("a timeline wraps: %+v", v.Checks)
+	}
+}
+
+// ok from bundle data says it is about today's rows, and the server's own findings do not take that away.
+func TestOkSaysItIsAboutTheDataNow(t *testing.T) {
+	v := look(t, `[{"type":"list","items":{"$data":"gym.rows"},"emptyText":"x"}]`, map[string]string{"gym": `{"rows":[{"title":"a"}]}`})
+	v.Tell(Check{Check: "refresh", Result: "look"})
+	for _, name := range nowOnly {
+		if !slices.ContainsFunc(v.Checks, func(c Check) bool {
+			return c.Check == name && c.Result == "ok" && strings.Contains(c.Note, "it has now")
+		}) {
+			t.Errorf("%s: %+v", name, v.Checks)
+		}
+	}
+}
+
+func TestHiddenBlocksAreCheckedNotShown(t *testing.T) {
+	v := look(t, `[{"type":"text","text":"x"},{"type":"button","hideWhenFilled":"gym.on","label":"Go","open":"nowhere"}]`, map[string]string{"gym": `{"on":true}`})
+	if b := v.Blocks[1]; b.Hidden == "" || b.Shows != nil || b.Press != nil {
+		t.Errorf("told as if on the screen: %+v", b)
+	}
+	if !slices.Contains(found(v), "no-link fix") {
+		t.Errorf("its link was not checked: %+v", v.Checks)
+	}
+}
+
+func TestChecksSayHowManyMore(t *testing.T) {
+	row := `{"title":"` + strings.Repeat("긴 제목 ", 12) + `"}`
+	v := look(t, `[{"type":"list","items":[`+strings.TrimSuffix(strings.Repeat(row+",", 13), ",")+`]}]`, nil)
+	v.Tell(Check{Check: "refresh", Result: "look"})
+	n, said := 0, false
+	for _, c := range v.Checks {
+		if c.Check == "long-text" {
+			n++
+			said = said || strings.Contains(c.Note, "and 3 more")
+		}
+	}
+	if n != maxPerCheck || !said {
+		t.Errorf("%d listed, told of the rest: %v", n, said)
+	}
+}
+
+// Colors the card of both modes shows, and colors that tell chart marks apart, are fine.
+func TestColorsThatAreFine(t *testing.T) {
+	v := look(t, `[{"type":"stat","label":"a","value":1,"color":"#E0562B"},{"type":"bars","color":"teal","items":[{"label":"a","value":1,"color":"blue"},{"label":"b","value":1,"color":"coral"}]}]`, nil)
+	for _, c := range v.Checks {
+		if (c.Check == "theme" || c.Check == "emphasis") && (c.Result == "fix" || c.Result == "look") {
+			t.Errorf("%+v", c)
+		}
+	}
+}
+
+// The report is made under the server's lock: a row with no room left for its name must be told, not hang.
+func TestNoRoomLeftEnds(t *testing.T) {
+	long := strings.Repeat("긴 제목 ", 40)
+	for _, blocks := range []string{
+		`[{"type":"rank","items":[{"label":"이름","value":"` + long + `"}]}]`,
+		`[{"type":"status","items":[{"label":"이름","state":"ok","tags":["` + long + `"]}]}]`,
+		`[{"type":"list","items":[{"title":"이름","value":"1","tags":["` + long + `"]}]}]`,
+	} {
+		raw := `{"version":1,"id":"gym","title":"Gym","icon":"star","blocks":` + blocks + `}`
+		if got := found(Look([]byte(raw), nil, nil)); !slices.Contains(got, "long-text fix") {
+			t.Errorf("%s: %v", blocks[:20], got)
 		}
 	}
 }

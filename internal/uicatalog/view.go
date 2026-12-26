@@ -19,6 +19,8 @@ type View struct {
 	State  string      `json:"state"`  // preview: waits for the person to add or save it; saved: what the person has now
 	Checks []Check     `json:"checks"` // every name in CheckNames at least once, so silence is never taken for a pass
 	Blocks []BlockView `json:"blocks"`
+
+	bound bool // it reads bundles, so its rows and texts change without a new spec
 }
 
 type BlockView struct {
@@ -51,21 +53,38 @@ type Check struct {
 var CheckNames = []string{"data", "empty", "many", "long-text", "narrow", "large-type", "no-link", "taps", "refresh", "old-app", "emphasis", "type-sizes", "wording", "theme"}
 
 const (
-	viewRows   = 5
-	manyRows   = 20
-	maxChecks  = 40
-	phoneWidth = 393
-	smallPhone = 320
-	largeText  = 1.3
+	viewRows    = 5
+	manyRows    = 20
+	maxPerCheck = 10
+	phoneWidth  = 393
+	smallPhone  = 320
+	largeText   = 1.3
 )
 
 // newProps are props the last released apps do not know, with what those draw instead.
 var newProps = map[string]string{
-	"list.notes": "an older app draws a plain list and no way to write in it",
+	"list.notes": "an older app draws a plain list and no way to write in it. Keep it, and tell the person their app may need an update",
 }
 
-// oneLiners are parts with one-line text whose room depends on what the app draws around it.
-var oneLiners = []string{"agenda", "connections", "donut", "funnel", "hbars", "scatter", "treemap", "stackbars", "groupbars", "line", "area", "bars", "heatmap"}
+// How the app lays out a part's texts.
+const (
+	fitted = "measured" // may end in …, and is measured here
+	wraps  = "wraps"    // takes more lines, or a number that shrinks: never cut
+	byApp  = "app"      // one line in room only the app knows
+)
+
+// layouts is every part of the catalog. A part missing here is told as unknown, never as ok.
+var layouts = map[string]string{
+	"list": fitted, "table": fitted, "status": fitted, "rank": fitted, "stats": fitted, "button": fitted, "refresh": fitted, "compare": fitted,
+	"heading": wraps, "text": wraps, "stat": wraps, "progress": wraps, "badges": wraps, "checklist": wraps, "timeline": wraps, "keyvalue": wraps,
+	"callout": wraps, "image": wraps, "countdown": wraps, "divider": wraps,
+	"agenda": byApp, "connections": byApp, "donut": byApp, "funnel": byApp, "hbars": byApp, "scatter": byApp, "treemap": byApp, "stackbars": byApp,
+	"groupbars": byApp, "line": byApp, "area": byApp, "bars": byApp, "heatmap": byApp, "calendar": byApp, "gauge": byApp, "spark": byApp,
+	"link": byApp, "search": byApp, "pick": byApp, "rooms": byApp, "routines": byApp, "costs": byApp,
+}
+
+// charts color their marks to tell them apart, so their colors are not emphasis.
+var charts = []string{"bars", "hbars", "line", "area", "stackbars", "groupbars", "spark", "donut", "gauge", "heatmap", "calendar", "scatter", "funnel", "treemap", "rank"}
 
 type viewer struct {
 	v       *View
@@ -100,35 +119,71 @@ func Look(raw []byte, data map[string]json.RawMessage, screens []string) View {
 			w.check("data", "fix", name, "", "the screen reads the bundle `"+name+"` and it was never put, so its place is empty")
 		}
 	}
+	v.bound = len(named) > 0
 	w.blocks(s.Blocks, "blocks")
+	if len(s.Blocks) > 0 && !slices.ContainsFunc(s.Blocks, func(b map[string]json.RawMessage) bool { return !vanishes(b) }) {
+		w.check("empty", "fix", "blocks", "", "every block goes away when it has nothing, so the person gets a blank screen. Let one stay, with emptyText that says what will come")
+	}
 	w.looks(s.Blocks, s.Title)
-	v.Checks = checklist(v.Checks)
+	v.checklist(v.Checks)
 	return v
 }
 
-// checklist puts the findings in the order of CheckNames and adds ok for a check with none.
-func checklist(found []Check) (out []Check) {
+// vanishes: the block draws nothing of its own once its data is empty.
+func vanishes(b map[string]json.RawMessage) bool {
+	switch typeOf(b) {
+	case "divider", "pick", "search":
+		return true
+	}
+	var hide bool
+	json.Unmarshal(b["hideWhenEmpty"], &hide)
+	return hide && slices.ContainsFunc([]string{"items", "rows", "value"}, func(key string) bool {
+		var ref struct {
+			Data string `json:"$data"`
+		}
+		return json.Unmarshal(b[key], &ref) == nil && ref.Data != ""
+	})
+}
+
+// nowOnly are the checks another row or a longer text can turn from ok.
+var nowOnly = []string{"many", "long-text", "narrow", "large-type"}
+
+// checklist sets the findings in the order of CheckNames and adds ok for a check with none.
+func (v *View) checklist(found []Check) {
+	var out []Check
 	for _, name := range CheckNames {
-		n := len(out)
+		n, more := len(out), 0
 		for _, result := range []string{"fix", "look", "unknown"} {
 			for _, c := range found {
-				if c.Check == name && c.Result == result && len(out)-n < maxChecks/4 {
-					out = append(out, c)
+				if c.Check != name || c.Result != result {
+					continue
 				}
+				if len(out)-n == maxPerCheck {
+					more++
+					continue
+				}
+				out = append(out, c)
 			}
+		}
+		if more > 0 {
+			out[len(out)-1].Note += fmt.Sprintf(" (and %d more places with this check, not listed)", more)
 		}
 		if len(out) == n && name == "theme" {
 			out = append(out, Check{Check: name, Result: "unknown", Note: "colors and contrast in dark and light are only seen on the phone"})
 		} else if len(out) == n {
-			out = append(out, Check{Check: name, Result: "ok"})
+			c := Check{Check: name, Result: "ok"}
+			if v.bound && slices.Contains(nowOnly, name) {
+				c.Note = "with the data it has now; more rows or longer text later are not tried"
+			}
+			out = append(out, c)
 		}
 	}
-	return out
+	v.Checks = out
 }
 
 // Tell adds findings the server made.
 func (v *View) Tell(found ...Check) {
-	v.Checks = checklist(append(slices.DeleteFunc(v.Checks, func(c Check) bool { return c.Result == "ok" }), found...))
+	v.checklist(append(slices.DeleteFunc(v.Checks, func(c Check) bool { return c.Result == "ok" }), found...))
 }
 
 func (w *viewer) check(name, result, at, text, note string) {
@@ -290,10 +345,8 @@ func (w *viewer) block(b map[string]json.RawMessage, at string) {
 			w.check("old-app", "look", at+"."+key, "", say)
 		}
 	}
-	if bv.Hidden = w.hidden(b); bv.Hidden != "" {
-		w.v.Blocks = append(w.v.Blocks, bv)
-		return
-	}
+	bv.Hidden = w.hidden(b)
+	w.hexes(b, at)
 	add := func(parts ...string) {
 		if s := strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " | "); s != "" {
 			bv.Shows = append(bv.Shows, s)
@@ -339,8 +392,21 @@ func (w *viewer) block(b map[string]json.RawMessage, at string) {
 		}
 	}
 	bv.Press = append(bv.Press, w.press(b, typ, at)...)
-	if slices.Contains(oneLiners, typ) {
-		w.check("long-text", "unknown", at, "", "the app lays out the text of a "+typ+" by itself; long names may be cut")
+	if l := layouts[typ]; l != fitted && l != wraps {
+		for _, c := range sizes {
+			w.check(c.check, "unknown", at, "", "the app lays out the text of a "+typ+" by itself; long text may be cut")
+		}
+	}
+	if typ == "compare" {
+		for _, key := range []string{"aLabel", "bLabel"} {
+			w.cut(at+"."+key, w.text(b[key]), subText, 1, oneLine, func(phone, scale float64) float64 {
+				return (room(phone)-2*12-textWidth("vs", captionText, scale))/2 - 8 - 6
+			})
+		}
+	}
+	w.wording(at, w.text(b["emptyText"]), w.text(b["note"]))
+	if bv.Hidden != "" { // checked, since it is drawn as soon as its data changes, but nobody sees or presses it now
+		bv.Shows, bv.Press = nil, nil
 	}
 	w.v.Blocks = append(w.v.Blocks, bv)
 }
@@ -435,18 +501,23 @@ func fixed(f float64) func(float64, float64) float64 {
 	return func(phone, _ float64) float64 { return room(phone) - f }
 }
 
-// tagsWidth is what the small tags of a row take at the right of it.
-func tagsWidth(v any, scale float64) float64 {
+// tagTexts are the texts of a row's small tags, as many as the app draws.
+func tagTexts(v any) (out []string) {
 	list, _ := v.([]any)
-	x := 0.0
-	for i, g := range list {
-		if i == 6 {
-			break
-		}
+	for _, g := range list[:min(len(list), 6)] {
 		s := plain(g)
 		if o, ok := g.(map[string]any); ok {
 			s = cmp.Or(plain(o["label"]), plain(o["text"]))
 		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// tagsWidth is what the small tags of a row take at the right of it.
+func tagsWidth(v any, scale float64) float64 {
+	x := 0.0
+	for _, s := range tagTexts(v) {
 		x += textWidth(s, captionText, scale) + 16 + 6
 	}
 	return x
@@ -474,6 +545,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			said := make([]string, len(cells))
 			for j, c := range cells {
 				said[j] = plain(c)
+				w.wording(fmt.Sprintf("%s.rows.%d.%d", at, i, j), said[j])
 				w.cut(fmt.Sprintf("%s.rows.%d.%d", at, i, j), said[j], subText, 2, twoLines, tableCell(len(cols), b["rowLinks"] != nil))
 			}
 			if i < viewRows {
@@ -495,7 +567,8 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			}
 			add(plain(o["date"]), plain(o["time"]), name, sub, val, plain(o["state"]))
 		}
-		w.wording(here, name, sub)
+		alert, _ := o["alert"].(map[string]any)
+		w.wording(here, append(tagTexts(o["tags"]), name, sub, plain(o["value"]), plain(o["state"]), plain(alert["text"]))...)
 		switch typ {
 		case "list":
 			style := labelText
@@ -518,15 +591,19 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			}
 			w.cut(here+".title", name, bodyText, 1, oneLine, width)
 			w.cut(here+".subtitle", sub, subText, 2, twoLines, width)
+			w.cut(here+".alert", plain(alert["text"]), subText, 2, twoLines, func(phone, scale float64) float64 { return width(phone, scale) - 6 - 6 })
+			w.cut(here+".value", plain(o["value"]), style, 1, oneLine, func(phone, scale float64) float64 { return room(phone)*0.7 - tagsWidth(o["tags"], scale) })
 			if !linked && looksPressable(name) {
 				w.check("taps", "fix", here, name, "it reads like something to press or write in, and nothing happens. Use a part that does it (a list with notes: true takes text), or drop the row")
 			}
 		case "status":
-			w.cut(here+".label", name, labelText, 1, oneLine, func(phone, scale float64) float64 {
-				x := room(phone) - 12 - 16 - tagsWidth(o["tags"], scale)
-				if s := plain(o["note"]); s != "" {
-					x -= math.Min(textWidth(s, captionText, scale), x/2)
-				}
+			said := plain(o["state"])
+			if slices.Contains([]string{"ok", "warn", "danger", "off"}, said) { // a lamp, not a text
+				said = ""
+			}
+			// the name and what stands at its right shrink together: past the row's width both end in …
+			w.cut(here, name, labelText, 1, "the name shares one line with the state and the note, and they end in …", func(phone, scale float64) float64 {
+				x := room(phone) - 12 - 16 - tagsWidth(o["tags"], scale) - max(textWidth(said, labelText, scale), textWidth(plain(o["note"]), captionText, scale))
 				if linked {
 					x -= 28
 				}
@@ -662,6 +739,7 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 		var style string
 		json.Unmarshal(b["style"], &style)
 		on := cmp.Or(label, "refresh")
+		w.cut(at, label, buttonText, 1, oneLine, func(phone, _ float64) float64 { return phone - 32 - 32 })
 		switch {
 		case b["routine"] != nil:
 			out = append(out, Press{on, "run", "runs the routine " + w.text(b["routine"])})
@@ -674,7 +752,11 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 	return out
 }
 
-var writes = regexp.MustCompile(`(?i)(적기|쓰기|기록|입력|추가|체크|저장|완료|했어요|\b(add|write|log|save|check|record|enter|done)\b)`)
+// A label promises to write something down here, unless it is about reading or removing what is there ("Delete done", "기록 보기").
+var (
+	writes    = regexp.MustCompile(`(?i)(적기|쓰기|기록|입력|추가|체크|저장|완료\s*$|했어요|\b(add|write|log|save|check (in|off)|record|enter)\b|\bdone\s*$)`)
+	notWrites = regexp.MustCompile(`(?i)(지우|지워|삭제|비우|숨기|보여|찾기|분석|요약|정리|(^|[^해어아여려\s])\s*보기|\b(delete|remove|clear|hide|show|view|see|open|find|review|summari[sz]e|analy[sz]e)\b)`)
+)
 var starts = regexp.MustCompile(`(?i)시작|\bstart`)
 
 func (w *viewer) button(b map[string]json.RawMessage, label, at string) Press {
@@ -707,7 +789,7 @@ func (w *viewer) button(b map[string]json.RawMessage, label, at string) Press {
 	if chat {
 		then = "opens this screen's own chat with " + say + " written in"
 	}
-	if writes.MatchString(label) {
+	if writes.MatchString(label) && !notWrites.MatchString(label) {
 		result := "fix"
 		if starts.MatchString(label) { // starting to keep something is what a first conversation does
 			result = "look"
@@ -724,13 +806,20 @@ var (
 
 func looksPressable(s string) bool { return pressable.MatchString(s) }
 
+const checkMarks = "☐☑☒✓✔✕✖✗✘"
+
 func hasEmoji(s string) bool {
-	return strings.ContainsFunc(s, func(r rune) bool { return r >= 0x1F300 && r <= 0x1FAFF || r >= 0x2600 && r <= 0x27BF })
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return (r >= 0x1F300 && r <= 0x1FAFF || r >= 0x2600 && r <= 0x27BF) && !strings.ContainsRune(checkMarks, r)
+	})
 }
 
-// wording checks the texts of one row or head.
-func (w *viewer) wording(at, name, sub string) {
-	for _, s := range []string{name, sub} {
+// wording checks the texts of one row or block.
+func (w *viewer) wording(at string, texts ...string) {
+	for _, s := range texts {
+		if strings.ContainsAny(s, checkMarks) {
+			w.check("wording", "look", at, s, "a check mark is typed as text. Use a checklist, or a status with a state")
+		}
 		if joined.MatchString(s) {
 			w.check("wording", "look", at, s, "several values are joined into one text with a dot or a bar. Give each its own field, or a comma")
 		}
@@ -742,17 +831,17 @@ func (w *viewer) wording(at, name, sub string) {
 
 // looks checks what can be counted of the way a screen looks.
 func (w *viewer) looks(blocks []map[string]json.RawMessage, title string) {
-	w.wording("title", title, "")
+	w.wording("title", title)
 	var primary, heroes []string
-	colors := map[string]bool{}
+	var colored []string
 	run := map[string]bool{} // text sizes of heading and text blocks one under another
 	for i, b := range blocks {
 		typ, at := typeOf(b), fmt.Sprintf("blocks[%d]", i)
-		if w.hiddenAt(at) {
+		head := cmp.Or(w.text(b["title"]), w.text(b["label"]), w.text(b["text"]))
+		w.wording(at, head)
+		if w.hiddenAt(at) { // what stands together on the screen is judged by what is drawn
 			continue
 		}
-		head := cmp.Or(w.text(b["title"]), w.text(b["label"]), w.text(b["text"]))
-		w.wording(at, head, "")
 		if w.text(b["kind"]) == "primary" {
 			primary = append(primary, at)
 		}
@@ -776,9 +865,8 @@ func (w *viewer) looks(blocks []map[string]json.RawMessage, title string) {
 				w.check("type-sizes", "look", at, "", "three text sizes stand one under another. Two are enough: a heading and one size of text")
 			}
 		}
-		whole, _ := json.Marshal(b)
-		for _, m := range colorProp.FindAllSubmatch(whole, -1) {
-			colors[string(m[1])] = true
+		if w.text(b["color"]) != "" && !slices.Contains(charts, typ) {
+			colored = append(colored, at)
 		}
 	}
 	if len(primary) > 1 {
@@ -787,12 +875,50 @@ func (w *viewer) looks(blocks []map[string]json.RawMessage, title string) {
 	if len(heroes) > 2 {
 		w.check("emphasis", "look", strings.Join(heroes, ", "), "", "many large numbers compete. Keep one large and put the rest in stats or keyvalue")
 	}
-	if len(colors) > 3 {
-		w.check("emphasis", "look", "blocks", strings.Join(sortedKeys(colors), ", "), "the spec sets many colors by hand. Leave them out where color carries no meaning")
+	if len(colored) > 1 {
+		w.check("emphasis", "look", strings.Join(colored, ", "), "", "more than one block has a color of its own. Keep it for the one that matters most, and leave the rest to the app")
 	}
 }
 
-var colorProp = regexp.MustCompile(`"color":"([^"]+)"`)
+var hexProp = regexp.MustCompile(`"[A-Za-z]*[cC]olor[A-Za-z]*":"(#[0-9A-Fa-f]{6})"`)
+
+// The app's card in light and in dark, as relative luminance (theme.tsx surface: #FFFFFF, #212126).
+const (
+	lightCard = 1.0
+	darkCard  = 0.0156
+	minSeen   = 3 // the WCAG floor for graphics and large text
+)
+
+// hexes checks fixed colors, in the spec and in the rows, against the card of both modes. Names change with the mode; a fixed one does not.
+func (w *viewer) hexes(b map[string]json.RawMessage, at string) {
+	spec, _ := json.Marshal(b)
+	for _, key := range []string{"items", "rows", "series"} {
+		if v, bound, _ := w.value(b[key]); bound {
+			rows, _ := json.Marshal(v)
+			spec = append(spec, rows...)
+		}
+	}
+	for _, m := range hexProp.FindAllSubmatch(spec, -1) {
+		l := luminance(string(m[1]))
+		for mode, card := range map[string]float64{"light": lightCard, "dark": darkCard} {
+			if c := (max(l, card) + 0.05) / (min(l, card) + 0.05); c < minSeen {
+				w.check("theme", "fix", at, string(m[1]), fmt.Sprintf("in %s mode it hardly shows on the card (contrast %.1f, under %d). Use a color name, which changes with the mode", mode, c, minSeen))
+			}
+		}
+	}
+}
+
+func luminance(hex string) float64 {
+	n, _ := strconv.ParseUint(hex[1:], 16, 32)
+	lin := func(c uint64) float64 {
+		x := float64(c&255) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	return 0.2126*lin(n>>16) + 0.7152*lin(n>>8) + 0.0722*lin(n)
+}
 
 func (w *viewer) hiddenAt(at string) bool {
 	return slices.ContainsFunc(w.v.Blocks, func(b BlockView) bool { return b.At == at && b.Hidden != "" })

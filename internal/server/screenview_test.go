@@ -54,3 +54,20 @@ func TestViewOfNoScreen(t *testing.T) {
 		t.Fatalf("reason %q", m.Reason)
 	}
 }
+
+// With a refresh on the screen a number written in on purpose is still only worth a look; a refresh of a bundle nobody shows is told.
+func TestViewOfARefresh(t *testing.T) {
+	r := newChatRig(t)
+	r.ask(t, true)
+	r.put(t, `{"version":1,"id":"gym","title":"Gym","icon":"star","blocks":[{"type":"stat","label":"Best","value":12},{"type":"stat","label":"Runs","value":{"$data":"gym.runs"}},{"type":"refresh","say":"again","data":"other"}]}`, "", "")
+	r.data(t, "gym", `{"runs":7}`)
+	var got []uicatalog.Check
+	for _, c := range r.view(t, "gym").Checks {
+		if c.Check == "refresh" {
+			got = append(got, c)
+		}
+	}
+	if len(got) != 2 || got[0].Result != "look" || got[1].Result != "look" || !slices.ContainsFunc(got, func(c uicatalog.Check) bool { return c.Text == "other" }) {
+		t.Fatalf("%+v", got)
+	}
+}

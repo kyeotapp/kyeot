@@ -254,14 +254,14 @@ You cannot see the screen, so ask before you tell the person it is ready. `ui.vi
 {"type": "ui.ack", "id": "revenue", "ok": true, "ui": {"id": "revenue", "title": "Revenue", "state": "preview", "checks": [{"check": "long-text", "result": "fix", "at": "blocks[1].items.0.title", "text": "A very long title", "note": "it gets one line here and ends in …"}, {"check": "taps", "result": "ok"}], "blocks": [{"at": "blocks[0]", "type": "button", "shows": ["Plan"], "press": [{"on": "\"Plan\"", "does": "chat", "then": "opens a new conversation with \"plan\" written in; the person still has to send it, and nothing changes on this screen"}]}]}}
 ```
 
-Every check below is in the answer at least once. `result` is `ok`, `fix` (wrong as it is), `look` (may be meant) or `unknown` (the server cannot tell; do not say you checked it). `does` is `screen`, `sheet`, `url`, `chat`, `send`, `run`, `input` or `nothing`.
+Every check below is in the answer at least once. They are made with the data in the bundles now, also for blocks hidden now. `result` is `ok`, `fix` (wrong as it is), `look` (may be meant) or `unknown` (the server cannot tell; do not say you checked it). `does` is `screen`, `sheet`, `url`, `chat`, `send`, `run`, `input` or `nothing`.
 
 | `check` | Finds |
 |---|---|
 | `data` | A bundle was never put, has another shape, or a cell has no value |
-| `empty` | What stands there with no rows |
+| `empty` | What stands there with no rows, or a screen that goes blank |
 | `many` | Too many rows on one screen |
-| `long-text` | Text is cut on a 393 point phone |
+| `long-text` | Text is cut on a 393 point phone. `unknown` for charts and other parts whose room only the app knows |
 | `narrow` | Text is cut on a 320 point phone |
 | `large-type` | Text is cut with large text on |
 | `no-link` | A link to a screen that does not exist |
@@ -271,7 +271,7 @@ Every check below is in the answer at least once. `result` is `ok`, `fix` (wrong
 | `emphasis` | More than one primary button, many large numbers or colors |
 | `type-sizes` | Three text sizes one under another |
 | `wording` | The title said twice, values joined with a dot, an emoji for an icon |
-| `theme` | Colors in dark and light, always `unknown` |
+| `theme` | A fixed `#RRGGBB` that hardly shows in dark or light is `fix`. The rest is `unknown`: only the phone shows it |
 
 ## Data bundles
 

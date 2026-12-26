@@ -77,6 +77,9 @@ func fitsLines(s string, t typeStyle, scale, width float64, lines int) bool {
 	if textWidth(s, t, scale) <= width+slack {
 		return true
 	}
+	if width < t.size*scale { // not one letter: other texts took the row. Breaking words into it would never end
+		return false
+	}
 	used, x := 1, 0.0
 	space := textWidth(" ", t, scale)
 	word := 0.0

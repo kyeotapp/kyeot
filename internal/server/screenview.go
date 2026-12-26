@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/store"
 	"github.com/kyeotapp/kyeot/internal/uicatalog"
@@ -65,14 +67,58 @@ func (h *hub) viewScreen(ownerID, agentID, task, id string) (json.RawMessage, er
 	if v.State = "saved"; preview {
 		v.State = "preview"
 	}
-	result := "look" // a routine may keep it current
-	if slices.ContainsFunc(v.Blocks, func(b uicatalog.BlockView) bool { return b.Type == "refresh" }) {
-		result = "fix"
-	}
+	v.Tell(h.refreshTargets(agentID, uicatalog.ExpandStored(spec, parts))...)
 	for _, n := range h.refreshNotes(agentID, spec) {
+		result := "fix"
+		if strings.Contains(n, "그대로 둔다") { // the note itself says when it may stay
+			result = "look"
+		}
 		v.Tell(uicatalog.Check{Check: "refresh", Result: result, Note: n})
 	}
 	return json.Marshal(v)
+}
+
+// refreshTargets reports a refresh that waits for a bundle the screen does not read, or runs a routine the agent did not list.
+func (h *hub) refreshTargets(agentID string, spec []byte) (out []uicatalog.Check) {
+	var s struct {
+		Blocks []struct {
+			Type, Data, Routine string
+			Bundles             []string
+		}
+	}
+	if json.Unmarshal(spec, &s) != nil {
+		return nil
+	}
+	var rep struct {
+		Routines []struct{ ID string } `json:"routines"`
+	}
+	if raw, _ := h.store.Report(agentID); raw != nil {
+		json.Unmarshal(raw, &rep)
+	}
+	learned, _ := h.store.LearnedRoutines(agentID)
+	known := map[string]bool{}
+	for _, r := range rep.Routines {
+		known[r.ID] = true
+	}
+	for _, r := range learned {
+		known[r.ID] = true
+	}
+	read := uicatalog.BundlesRead(spec)
+	for i, b := range s.Blocks {
+		if b.Type != "refresh" {
+			continue
+		}
+		at := fmt.Sprintf("blocks[%d]", i)
+		for _, name := range append(b.Bundles, b.Data) {
+			if name != "" && !read[name] {
+				out = append(out, uicatalog.Check{Check: "refresh", Result: "look", At: at, Text: name, Note: "it waits for the bundle " + name + ", which nothing on this screen shows"})
+			}
+		}
+		if b.Routine != "" && len(rep.Routines) > 0 && !known[b.Routine] { // without a list there is nothing to compare with
+			out = append(out, uicatalog.Check{Check: "refresh", Result: "look", At: at, Text: b.Routine, Note: "your list of routines has no " + b.Routine + ". If you did not just make it, the button runs nothing"})
+		}
+	}
+	return out
 }
 
 func overlayDraft(data map[string]json.RawMessage, d store.Draft) {
