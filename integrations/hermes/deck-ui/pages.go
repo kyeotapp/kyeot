@@ -76,12 +76,15 @@ func PageSource(name string) (string, bool) {
 }
 
 // Page is a page as a bridge at base serves it, with calls written as curl commands for that address.
-func Page(name, base string) (string, error) {
+func Page(name, base string) (string, error) { return PageTagged(name, base, "") }
+
+// PageTagged is Page with the body files of its calls named with tag (BridgeTagged).
+func PageTagged(name, base, tag string) (string, error) {
 	src, ok := PageSource(name)
 	if !ok {
 		return "", guide.ErrNotFound
 	}
-	text, err := guide.Render(src, Bridge(base))
+	text, err := guide.Render(src, BridgeTagged(base, tag))
 	return deckAddress(text, base), err
 }
 

@@ -2,6 +2,7 @@ package hermesbridge
 
 import (
 	"cmp"
+	"crypto/rand"
 	"errors"
 	"log"
 	"net/http"
@@ -43,6 +44,18 @@ func guideName(v string) string {
 	return v
 }
 
+// fileTag is a fresh short tag for the body file names of one served page, so a file left by an earlier conversation
+// never has the name a page shows now.
+func fileTag() string {
+	const letters = "abcdefghijklmnopqrstuvwxyz0123456789"
+	var buf [4]byte
+	rand.Read(buf[:])
+	for i, c := range buf {
+		buf[i] = letters[int(c)%len(letters)]
+	}
+	return string(buf[:])
+}
+
 func (b *Bridge) guideRoutes(m *http.ServeMux) {
 	send := func(w http.ResponseWriter, text string, err error) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -59,11 +72,11 @@ func (b *Bridge) guideRoutes(m *http.ServeMux) {
 		}
 	}
 	m.HandleFunc("GET /guide", func(w http.ResponseWriter, r *http.Request) {
-		text, err := deckui.Page(guide.Start, b.uiBase())
+		text, err := deckui.PageTagged(guide.Start, b.uiBase(), fileTag())
 		send(w, text, err)
 	})
 	m.HandleFunc("GET /guide/{page}", func(w http.ResponseWriter, r *http.Request) {
-		text, err := deckui.Page(r.PathValue("page"), b.uiBase()) // the name is checked before the lookup
+		text, err := deckui.PageTagged(r.PathValue("page"), b.uiBase(), fileTag()) // the name is checked before the lookup
 		send(w, text, err)
 	})
 	m.HandleFunc("GET /guide/component/{name}", func(w http.ResponseWriter, r *http.Request) {

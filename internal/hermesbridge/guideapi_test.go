@@ -498,3 +498,43 @@ func TestBridgeReportsItsAddress(t *testing.T) {
 		<-done
 	}
 }
+
+var bodyFileName = regexp.MustCompile("/tmp/deck-[A-Za-z0-9._-]+\\.json")
+
+// A page names the file a body is saved in, and Hermes refuses to write over a file its session did not make. So every
+// page the bridge serves names its files afresh: the same page read twice never shows the same name, the name saved is
+// the name sent, and the command neither sends the body inline (Hermes scans a heredoc's words and asks for approval)
+// nor removes the file (rm under /tmp asks too).
+func TestBridgePagesNameBodyFilesAfresh(t *testing.T) {
+	h := decktest.New(t)
+	ui, _ := startUIBridge(t, h)
+	seen := map[string]bool{}
+	for range 3 {
+		_, page := getPage(t, ui+"/guide/new-screen")
+		names := bodyFileName.FindAllString(page, -1)
+		if len(names) < 2 {
+			t.Fatalf("new-screen shows no body file:\n%.300s", page)
+		}
+		count := map[string]int{}
+		for _, n := range names {
+			count[n]++
+		}
+		for n, c := range count {
+			if seen[n] {
+				t.Errorf("%s was already named by an earlier read of the page", n)
+			}
+			seen[n] = true
+			if c != 2 { // once to save, once to send
+				t.Errorf("%s is named %d times on the page, want saved once and sent once", n, c)
+			}
+		}
+		for _, b := range guide.Blocks(page) {
+			if b.Info == "bash" && strings.Contains(b.Body, ui) && (strings.Contains(b.Body, "<<") || strings.Contains(b.Body, "rm ") || strings.Contains(b.Body, "\n")) {
+				t.Errorf("a call is not one plain curl command: %q", b.Body)
+			}
+		}
+		if !strings.Contains(page, "Then send it once, with one `terminal` command:") {
+			t.Error("the page does not say to send the body once, with one terminal command")
+		}
+	}
+}

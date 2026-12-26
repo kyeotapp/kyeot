@@ -42,9 +42,22 @@ var Forms = map[string]Form{
 
 // Bridge writes calls as curl commands for the bridge's local address. base is that bridge's own address, with its
 // profile key when it has one (http://127.0.0.1:7701 or http://127.0.0.1:7701/h/<key>).
-func Bridge(base string) guide.Dialect { return bridge{strings.TrimRight(base, "/")} }
+func Bridge(base string) guide.Dialect { return BridgeTagged(base, "") }
 
-type bridge struct{ base string }
+// BridgeTagged is Bridge with a tag put into every body file name. A bridge gives each page it serves a fresh tag, so
+// the file one conversation saved is never in the way of the next: Hermes refuses to write over a file its session did
+// not make. The body stays in a file and is not sent inline (a heredoc, a long -d): Hermes scans a command's whole
+// text, body included, and asks the person to approve when the body's words look like a dangerous command (a note
+// that says "rm -rf", "git push --force"); a task nobody sees hangs on that. Removing the file in the same command
+// (rm under /tmp) asks for approval too.
+func BridgeTagged(base, tag string) guide.Dialect {
+	if !plainValue.MatchString(tag) {
+		tag = ""
+	}
+	return bridge{strings.TrimRight(base, "/"), tag}
+}
+
+type bridge struct{ base, tag string }
 
 func (b bridge) Header() string {
 	return "A page written as → guide/<page> is read with `curl -s " + b.base + "/guide/<page>`; → guide/component/<name> and → guide/template/<id> are read the same way. " +
@@ -122,9 +135,9 @@ func (b bridge) Call(c guide.Call) ([]string, error) {
 	if f.Payload == "*" {
 		body = strings.Split(c.Payload, "\n")
 	}
-	file := bodyFile(c)
+	file := bodyFile(c, b.tag)
 	out := append([]string{"Save this body as `" + file + "`:", "```json"}, body...)
-	return append(out, "```", "Then send it:", "```bash", post+"--data @"+file, "```"), nil
+	return append(out, "```", "Then send it once, with one `terminal` command:", "```bash", post+"--data @"+file, "```"), nil
 }
 
 func scalarOf(a guide.Action, key string) (guide.Scalar, bool) {
@@ -136,8 +149,8 @@ func scalarOf(a guide.Action, key string) (guide.Scalar, bool) {
 	return guide.Scalar{}, false
 }
 
-// bodyFile names the file a call's body is saved in: the action, then what it writes when that is a plain name.
-func bodyFile(c guide.Call) string {
+// bodyFile names the file a call's body is saved in: the action, what it writes when that is a plain name, then the tag.
+func bodyFile(c guide.Call, tag string) string {
 	name := strings.ReplaceAll(c.Action.Name, ".", "-")
 	what := c.Arg("name")
 	if what == "" {
@@ -150,6 +163,9 @@ func bodyFile(c guide.Call) string {
 	}
 	if plainValue.MatchString(what) {
 		name += "-" + what
+	}
+	if tag != "" {
+		name += "-" + tag
 	}
 	return "/tmp/deck-" + name + ".json"
 }

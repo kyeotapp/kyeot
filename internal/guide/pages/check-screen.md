@@ -3,7 +3,7 @@
 Use this page when: you uploaded a new or changed screen in a conversation and have not told the user yet.
 Not for: a rejected upload → guide/replies; writing the spec → guide/new-screen, → guide/edit-screen; only numbers changed → guide/data.
 
-A screen uploaded in a conversation is kept as a preview. The report is `{id, title, state, checks, blocks}`; `state` is `preview` or `saved`. Each check has `check`, `result`, `at` (the place), `text`, and `note`. Every check name appears at least once. The deck reads the screen with the data in the bundles now: `ok` says nothing about more rows or longer text later.
+A screen uploaded in a conversation is kept as a preview. The report is `{id, title, state, checks, blocks}`; `state` is `preview` or `saved`. Each check has `check`, `result`, `at` (the place), `text`, and `note`. The deck reads the screen with the data in the bundles now: `ok` says nothing about more rows or longer text later.
 
 Reading this page checks nothing: make the call in step 1.
 
@@ -63,9 +63,7 @@ Reading this page checks nothing: make the call in step 1.
 |---|---|
 | Never say a check passed when its `result` is `unknown` | The deck could not tell; only the phone shows it |
 | Never say "I made it", "it is added", or "it is changed" while the `reason` starts "kept as a preview" | Nothing is in the tabs until the user adds or saves it |
-| Fix every `fix`. Decide each `look`; do not skip it unread | `fix` is wrong as it is; `look` is wrong unless it was asked for |
 | Fix only what a check names. Do not add blocks while fixing | A new block brings new findings, and the user did not ask for it |
-| Stop at the third `fix` of one check at one place, and at a `look` that one try did not clear | Another try with the same idea fails the same way |
 | Pass `note` on in the user's language, without guessing a cause | The note is a fact from the deck; a guess can be wrong |
 | Check with `ui.view`. Never upload a test spec to see what happens | Every upload replaces the preview the user is looking at |
 

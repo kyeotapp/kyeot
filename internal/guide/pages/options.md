@@ -19,6 +19,7 @@ Most requests stay away from this page. A request that only leaves details open 
 | Rule | Why |
 |---|---|
 | Upload nothing on this page: no screen, no bundle | Every upload shows up on the user's phone, as a preview under your answer or as a real screen, and one they did not pick is clutter |
+| A choice describes only what the components can do → guide/components | A choice that cannot be built ends in a promise you break |
 | Two or three choices, never more | A short list can be answered in one message |
 | Exactly one choice is marked "recommended" | The user can answer with one word |
 | Keep each choice to a line or two, in the user's language | The user reads them in a chat, not on a screen |

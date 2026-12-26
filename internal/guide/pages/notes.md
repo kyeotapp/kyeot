@@ -13,11 +13,11 @@ Do only the part the user asked for: A, B, or C.
    { "items": [] }
    ```
    ```call ui.put
-   { "version": 1, "id": "memo", "title": "Notes", "icon": "doc.text",
+   { "version": 1, "id": "memo", "title": "<user's language>", "icon": "doc.text",
      "blocks": [ { "type": "list", "notes": true, "items": { "$data": "memo.items" }, "emptyText": "Nothing written yet" } ] }
    ```
    Check: the ack is ok. Read its `reason`. If it starts "kept as a preview", the tab does not exist yet: read → guide/check-screen and make its call before step 2.
-2. **Tell the user what the `reason` allows.** A preview: say it is ready to look at and that the tab exists once they add it. A live screen: say the tab is there. Either way they write in it themselves: the app adds the new-note button, opens a row for editing, deletes on swipe, and sorts. The server saves all of it and nothing is sent to you.
+2. **Tell the user what the `reason` allows.** A preview: say it is ready to look at and that the tab exists once they add it. A live screen: say the tab is there. Either way they write in it themselves: the app draws adding, editing, swipe-delete and sorting, the server saves it, and nothing is sent to you.
 
 **B. Write a note down**
 
@@ -52,11 +52,17 @@ Do only the part the user asked for: A, B, or C.
 | The `ui.list` answer (the call is in → guide/data) | Leaves out what the user wrote or edited, so a list that looks short there is not missing anything |
 | Summarize a link | The user asks from the note and you get a task with the address; the task says what to answer |
 
+A row for a saved link carries a `link`, not the bare address in its text → guide/links:
+
+```json
+{ "id": "l1", "title": "Example", "link": { "title": "Example", "sheet": [ { "type": "link", "title": "Open", "url": "https://example.com/a" } ] } }
+```
+
 ## Rules
 | Rule | Why |
 |---|---|
 | Once the notes tab exists, never write a note with `data.put`; use `note.add` | `data.put` replaces the list |
-| Do not only promise to note it, and do not keep it in your own memory instead | The user looks for it in the tab |
+| Do not only promise to note it or keep it in your own memory | The user looks for it in the tab |
 | Add nothing the user did not ask for to the note text | It is their note in their words |
 | Do not add a `button`, a `refresh`, or `remove` to a notes list | The app already draws adding, editing and deleting; `remove` with `notes` is rejected |
 | One notes list per screen, and its `items` reads one list of a bundle | The screen's new-note button writes to that one list |
