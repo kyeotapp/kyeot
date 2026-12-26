@@ -326,6 +326,25 @@ func (s *Store) DigestTask(task string) bool {
 	return s.db.QueryRow(`SELECT 1 FROM note_digests WHERE task = ?`, task).Scan(&n) == nil
 }
 
+// NoteDigestTasks are the tasks still summarizing links of one note.
+func (s *Store) NoteDigestTasks(agentID, bundle, list, key string) ([]string, error) {
+	rows, err := s.db.Query(`SELECT task FROM note_digests JOIN tasks ON tasks.id = task WHERE note_digests.agent_id = ? AND bundle = ? AND list = ? AND key = ? AND state IN (?, ?)`,
+		agentID, bundle, list, key, "running", "waiting")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // SetDigest stores what the task made of the link it was given.
 func (s *Store) SetDigest(task string, d Digest) error {
 	raw, err := json.Marshal(d)
@@ -541,6 +560,9 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 // own is what OwnField holds. links are the addresses the row shows, in order.
 func (u UserRow) own(links []string) map[string]any {
 	o := map[string]any{"made": u.Made, "edited": u.Edited, "ref": RowRef(u.bundle, u.List, u.Key)}
+	if u.Look != "" { // note.add made it; stays when the owner edits it
+		o["byAgent"] = true
+	}
 	if u.Row != nil {
 		o["key"], o["text"] = u.Key, u.Text
 	}

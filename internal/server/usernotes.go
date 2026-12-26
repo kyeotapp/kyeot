@@ -381,7 +381,8 @@ func (h *hub) agentReadNote(agentID, task, ref string) (json.RawMessage, error) 
 }
 
 // readTask is the conversation a note is being read in, "" when that is not certain. Stricter than writeTask, whose guess among several
-// running tasks could hand a note to the wrong one. Link summaries are left out: they never read notes, and a note may start ten.
+// running tasks could hand a note to the wrong one. Left out: link summaries, which never read
+// notes and may be ten at once, and a conversation waiting for an approval, which can call nothing until the person answers.
 func (h *hub) readTask(agentID, named string) string {
 	if named != "" {
 		return h.writeTask(agentID, named)
@@ -391,8 +392,8 @@ func (h *hub) readTask(agentID, named string) string {
 		log.Printf("agent %s open tasks: %v", agentID, err)
 		return ""
 	}
-	open = slices.DeleteFunc(open, func(t store.OwnedTask) bool { return h.store.DigestTask(t.ID) })
-	if len(open) != 1 || open[0].State != protocol.TaskRunning || h.store.ToolSeen(open[0].ID) && !h.store.ToolOpen(open[0].ID) {
+	open = slices.DeleteFunc(open, func(t store.OwnedTask) bool { return t.State != protocol.TaskRunning || h.store.DigestTask(t.ID) })
+	if len(open) != 1 || h.store.ToolSeen(open[0].ID) && !h.store.ToolOpen(open[0].ID) {
 		return ""
 	}
 	return open[0].ID

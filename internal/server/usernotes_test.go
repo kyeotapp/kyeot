@@ -344,8 +344,12 @@ func TestAskAboutANote(t *testing.T) {
 	if a := read(asked, plan); !*a.OK {
 		t.Fatalf("named: %+v", a)
 	}
-	agentSays(t, r.conn, protocol.AgentMessage{Type: "tool", Task: asked, Call: "c1", Phase: "start", Name: "terminal"})
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "tool", Task: asked, Call: "c1", Phase: "started", Name: "terminal", Summary: "ls"})
 	refused("a tool open in one of two is a guess", read("", plan))
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: plain, ID: "a1", Question: "rm?", Options: []string{"yes", "no"}})
+	if a := read("", plan); !*a.OK {
+		t.Fatalf("a conversation waiting for the person does not stand in the way: %+v", a)
+	}
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: plain, Result: "done"})
 	setRow(r, "items", "note:cccccccc", "Link https://a.example/x")
 	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "note:cccccccc"}, nil); s != 204 {
@@ -353,6 +357,12 @@ func TestAskAboutANote(t *testing.T) {
 	}
 	if a := read("", plan); !*a.OK {
 		t.Fatalf("a running summary does not stand in the way: %+v", a)
+	}
+	if s := r.h.API("PUT", "/api/agents/"+r.id+"/ui/data/memo/rows", map[string]any{"list": "items", "key": "note:cccccccc", "text": nil}, nil); s >= 300 {
+		t.Fatalf("delete: %d", s)
+	}
+	if a := read("", plan); !*a.OK {
+		t.Fatalf("nor does the summary of a note deleted since: %+v", a)
 	}
 	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: asked, Result: "done"})
 	refused("after the turn", read(asked, plan))

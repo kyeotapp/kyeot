@@ -93,5 +93,5 @@ var Features = []string{
 	// after a rejection or a note. task.start carries via (refresh, button, check) when the task was started from a screen entry (tasks.via); the text is never changed
 	"guide",
 	"notes.digests", // POST …/ui/data/{name}/digest takes url, one of the note's links; own.digests [{url, lines, tags, state: running|failed}] has one per link. own.digest stays the first link's
-	"notes.ask",     // POST /api/tasks takes note, a note's own.ref: the agent may read that one note whole (note.find ref) while it works in that conversation, with the list's find switch off too
+	"notes.ask",     // own.byAgent: the agent added it (note.add). POST /api/tasks takes note, a note's own.ref: the agent may read that one note whole (note.find ref) while it works in that conversation, with the list's find switch off too
 }

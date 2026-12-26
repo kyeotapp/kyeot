@@ -76,6 +76,17 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string, was
 			}
 			row = store.TypedRow(note, base)
 		}
+		if text == nil { // nobody will read these summaries
+			going, err := h.store.NoteDigestTasks(agentID, name, list, key)
+			if err != nil {
+				return err
+			}
+			for _, id := range going {
+				if err := h.cancelTask(ownerID, agentID, id); err != nil {
+					return err
+				}
+			}
+		}
 		if err := h.store.SetUserRow(ownerID, agentID, name, list, key, note, row, false); errors.Is(err, store.ErrTooManyRows) {
 			return reject(http.StatusBadRequest, "이 목록이 가득 찼다. 메모 "+strconv.Itoa(store.MaxTypedRows)+"개, 글 "+strconv.Itoa(store.MaxTypedBytes>>10)+"KB 까지")
 		} else if err != nil {
