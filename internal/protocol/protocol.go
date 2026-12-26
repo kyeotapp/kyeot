@@ -159,6 +159,14 @@ type ClientMessage struct {
 	RoomReport *RoomReport `json:"roomReport,omitempty"`
 	// for server: the owner renamed the server (empty name: removed). Sent to every screen, never to agents
 	Server *ServerInfo `json:"server,omitempty"`
+	Note   *NoteRemind `json:"note,omitempty"` // note.remind: the time the owner set for a note has come
+}
+
+// NoteRemind names a note: the screen it is on, the ref its row carries in own, and its title.
+type NoteRemind struct {
+	Screen string `json:"screen"`
+	Ref    string `json:"ref"`
+	Title  string `json:"title"`
 }
 
 type ServerInfo struct {
@@ -377,6 +385,8 @@ var required = map[string][]string{
 	"ui.template":     {"id"},
 	"data.put":        {"name"},
 	"data.remove":     {"name"},
+	"note.add":        {"text"},
+	"note.find":       {},
 }
 
 // Places are the place values of ui.put.

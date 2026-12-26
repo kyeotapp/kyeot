@@ -158,7 +158,7 @@ func Validate(raw []byte) (Screen, error) {
 	if err := checkSearch(s.Blocks); err != nil {
 		return s, err
 	}
-	if err := checkInput(s.Blocks); err != nil {
+	if err := checkNotes(s.Blocks); err != nil {
 		return s, err
 	}
 	if err := checkRefresh(s.Blocks); err != nil {

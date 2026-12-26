@@ -113,9 +113,27 @@ CREATE TABLE IF NOT EXISTS user_rows (
   bundle TEXT NOT NULL,
   list TEXT NOT NULL,
   key TEXT NOT NULL,
-  row TEXT,
-  at INTEGER NOT NULL,
+  row TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  gone INTEGER NOT NULL DEFAULT 0,
+  made INTEGER NOT NULL,
+  edited INTEGER NOT NULL,
+  by_agent INTEGER NOT NULL DEFAULT 0,
+  remind INTEGER NOT NULL DEFAULT 0,
+  digest TEXT NOT NULL DEFAULT '',
+  digest_task TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (agent_id, bundle, list, key)
+);
+CREATE TABLE IF NOT EXISTS note_lists (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  list TEXT NOT NULL,
+  by TEXT NOT NULL,
+  up INTEGER NOT NULL,
+  find INTEGER NOT NULL,
+  digest INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, bundle, list)
 );
 CREATE TABLE IF NOT EXISTS owner_tokens (
   token_hash TEXT PRIMARY KEY,

@@ -169,6 +169,9 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	}
 	// Saved. Report changed icons and values that will look different in the app along with ok
 	dataNotes := h.recheckData(agentID)
+	if err := h.seeRows(ownerID, agentID); err != nil {
+		return s.ID, "", err
+	}
 	dataNotes = slices.DeleteFunc(dataNotes, func(n string) bool { return !strings.HasPrefix(n, s.ID+" 탭: ") })
 	notes := append(append([]string{note, iconNote}, uicatalog.Warnings(exp)...), dataNotes...)
 	note = strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / ")
@@ -544,9 +547,6 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if err := json.Compact(&value, raw); err != nil {
 		return "", reject(http.StatusBadRequest, "invalid json")
 	}
-	if value.Len() > uicatalog.MaxDataBytes() {
-		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBytes())+"바이트까지")
-	}
 	have, err := h.store.DataRaw(agentID)
 	if err != nil {
 		return "", err
@@ -562,6 +562,10 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 	if err != nil {
 		return "", err
 	}
+	// Notes the server added to ui.list are out by now, so sending them back does not fill the bundle.
+	if len(own) > uicatalog.MaxDataBytes() {
+		return "", reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBytes())+"바이트까지")
+	}
 	next, kept, err := keepMoved(own, marks[name], have[name].Value)
 	if err != nil {
 		return "", err
@@ -571,6 +575,9 @@ func (h *hub) putData(ownerID, agentID, name string, raw json.RawMessage) (note 
 		return "", err
 	}
 	if err := h.store.PutData(agentID, name, next, warnings); err != nil {
+		return "", err
+	}
+	if err := h.seeRows(ownerID, agentID); err != nil {
 		return "", err
 	}
 	before := store.ApplyMarks(have[name].Value, marks[name])
@@ -759,12 +766,16 @@ func (h *hub) removePart(ownerID, agentID, partID string) error {
 func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	var state uiState
 	var err error
-	if !strings.HasPrefix(msg.Type, "data.") { // bundles don't depend on templates
+	if !strings.HasPrefix(msg.Type, "data.") && !strings.HasPrefix(msg.Type, "note.") { // bundles don't depend on templates
 		if state, err = h.ui(a.ID); err != nil {
 			return err
 		}
 	}
 	if msg.Type == "ui.list" {
+		if state.Data, err = h.store.DataForAgent(a.ID); err != nil {
+			return err
+		}
+		h.withSensors(a.ID, state.Data)
 		h.withOpenDrafts(a.OwnerID, a.ID, msg.Task, &state)
 		raw, err := json.Marshal(state)
 		if err != nil {
@@ -808,6 +819,10 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	case "data.put":
 		id = msg.Name
 		note, err = h.agentPutData(a.OwnerID, a.ID, msg.Task, msg.Name, msg.Data)
+	case "note.add":
+		id, note, err = h.agentAddNote(a, msg.Name, msg.Text)
+	case "note.find":
+		body, err = h.agentFindNotes(a.ID, msg.Text)
 	case "data.remove":
 		id = msg.Name
 		note, err = h.agentRemoveData(a.OwnerID, a.ID, msg.Task, msg.Name)

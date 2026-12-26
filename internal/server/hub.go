@@ -375,7 +375,7 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		return h.routineRun(a, msg)
 	case "room.create", "room.rename":
 		return h.agentRoom(a, msg)
-	case "ui.put", "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.revert", "ui.part.put", "ui.part.remove", "ui.template", "data.put", "data.remove":
+	case "ui.put", "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.revert", "ui.part.put", "ui.part.remove", "ui.template", "data.put", "data.remove", "note.add", "note.find":
 		if msg.Type == "ui.put" || msg.Type == "ui.template" || msg.Type == "ui.part.put" || msg.Type == "data.put" {
 			if err := h.learnFeatures(a, protocol.FeatureUI); err != nil {
 				return err
@@ -467,6 +467,9 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 	case "approval":
 		h.notify(a, task.ID, approvalPushBody(msg), approvalFallback, "approval", false)
 	case "task.end":
+		if err := h.digestEnded(a.OwnerID, a.ID, task.ID); err != nil {
+			return err
+		}
 		switch msg.Result {
 		case protocol.TaskDone:
 			h.notify(a, task.ID, asWritten(h.store.LastAgentText(task.ID)), answerFallback, "task.done", false)

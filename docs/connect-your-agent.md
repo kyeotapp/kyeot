@@ -83,6 +83,8 @@ Fields with no type noted are strings. Fields in parentheses are optional. `task
 | `ui.part.remove` | `id` | When deleting a composite part. Rejected if a screen uses it, with the screen ID in `reason` |
 | `data.put` | `name`, `data` object | When uploading or replacing a whole data bundle. Result is `ui.ack` |
 | `data.remove` | `name` | When deleting a data bundle. Result is `ui.ack` |
+| `note.add` | `text`, (`name`) | When the user asks you to note something down. It becomes a note of theirs in the `list` with `notes: true`. `name` is `bundle.list`, needed only when there are several. Result is `ui.ack` |
+| `note.find` | (`text`) | When the user asks about their notes. Refused until they turn it on in the notes settings. The `ui.ack` carries `ui: {notes: [{title, text, made, edited, digest}], total}` |
 
 If you attach a `req` string to `ui.*` and `data.*`, it comes back unchanged in `ui.ack`. Use it to tell apart answers to requests sent at the same time.
 
@@ -126,7 +128,7 @@ If the report has `routines`, the deck server marks the agent with the `routines
 | `routine.remove` | `routine` | When the user deletes a routine |
 | `routine.trigger` | `routine` | When the user asks, via a screen's refresh button, to run a routine once now. **Optional feature** — sent only to agents that put `routines.run` in `hello` `features`. Send the result as usual with `routine.run` |
 | `data.refresh` | `name` | When the user asks, via a screen's refresh button, to fetch that bundle again now. **Optional feature** — sent only to agents that put `data.refresh` in `hello` `features`. Used by the kyeot bridge's sensors. Send the refreshed bundle with `data.put` |
-| `ui.ack` | `id`, `ok` boolean, (`reason`, `req`) | Result of `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`. For `data.*`, `id` is the bundle name. On rejection, `reason` says what to fix. If `ok` and `reason` is present, the request was accepted but handled differently (placed off the tab bar because it was full, or saved in the draft of an edit the user has open; only a write naming that edit's `task`, or no `task`, goes to the draft, and one naming another task is saved live with a note), or something in it will stay empty in the app (a row value of the wrong type, a date that is not `YYYY-MM-DD`, a bundle that does not exist, an unknown `deck.` path). Read it and fix what it names. `req` is the value attached to the request, unchanged |
+| `ui.ack` | `id`, `ok` boolean, (`reason`, `req`) | Result of `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find`. For `data.*`, `id` is the bundle name. On rejection, `reason` says what to fix. If `ok` and `reason` is present, the request was accepted but handled differently (placed off the tab bar because it was full, or saved in the draft of an edit the user has open; only a write naming that edit's `task`, or no `task`, goes to the draft, and one naming another task is saved live with a note), or something in it will stay empty in the app (a row value of the wrong type, a date that is not `YYYY-MM-DD`, a bundle that does not exist, an unknown `deck.` path). Read it and fix what it names. `req` is the value attached to the request, unchanged |
 | `ui.state` | `ui` object `{screens, tabs, data, parts}` | Answer to `ui.list`. `screens` and `parts` are the uploaded originals as is (including `use`) |
 | `error` | `reason` | When a message is malformed, or points to someone else's conversation or a nonexistent room |
 
@@ -308,6 +310,8 @@ A bridge can also open screen features to an agent that cannot speak the deck pr
 | `POST /ui/part/remove` | Body `{"id"}` becomes `ui.part.remove` | Same shape |
 | `POST /data/put` | Body `{"name", "data"}` becomes `data.put` | Same shape |
 | `POST /data/remove` | Body `{"name"}` becomes `data.remove` | Same shape |
+| `POST /note/add` | Body `{"text", "to"}` becomes `note.add` | Same shape |
+| `GET /note/find?q=` | `note.find` | `{notes, total}` |
 
 If the deck rejects, the bridge returns HTTP 400 with `reason` as is, so the agent can read it and fix the request. If the bridge is not connected to the deck, it returns 503. If there is no answer within 5 seconds, 504. The bridge sends requests one at a time and sends the next only after receiving the answer (with `req` attached, concurrent requests can be told apart). The agent learns how to use this address from a skill (`integrations/hermes/deck-ui/SKILL.md`). When attaching another agent, open an address of the same shape that matches the tools that agent can call.
 

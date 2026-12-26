@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -21,23 +22,47 @@ func TestTypedRowOpensTheFirstAddress(t *testing.T) {
 	}
 }
 
+func TestTypedRowKeepsARichSheet(t *testing.T) {
+	const at = `https://e.example/a`
+	rich := decode(json.RawMessage(`{"title":"A","link":{"sheet":[{"type":"text","text":"summary"},{"type":"link","title":"x","url":"` + at + `"}]}}`)).(map[string]any)
+	plain := decode(json.RawMessage(`{"title":"A","link":{"sheet":[{"type":"link","title":"x","url":"` + at + `"}]}}`)).(map[string]any)
+	for name, c := range map[string]struct {
+		base       map[string]any
+		text       string
+		rich, link bool
+	}{
+		"same address":      {rich, "B\n" + at, true, true},
+		"no address":        {rich, "B", true, true},
+		"another address":   {rich, "B https://e.example/b", false, true},
+		"plain link erased": {plain, "B", false, false},
+	} {
+		got := string(TypedRow(c.text, c.base))
+		if strings.Contains(got, "summary") != c.rich || strings.Contains(got, `"link"`) != c.link {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
 func TestUserRowLimits(t *testing.T) {
 	s, _ := openFile(t)
 	agent := markAgent(t, s)
 	row := json.RawMessage(`{"title":"x"}`)
 	for i := range MaxTypedRows {
-		if err := s.SetUserRow(Owner, agent, "memo", "items", fmt.Sprintf("note:%08d", i), row); err != nil {
+		if err := s.SetUserRow(Owner, agent, "memo", "items", fmt.Sprintf("note:%08d", i), "x", row, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.SetUserRow(Owner, agent, "memo", "items", "note:one-more", row); !errors.Is(err, ErrTooManyRows) {
+	if err := s.SetUserRow(Owner, agent, "memo", "items", "note:one-more", "x", row, false); !errors.Is(err, ErrTooManyRows) {
 		t.Fatalf("over the limit: %v", err)
 	}
-	if err := s.SetUserRow(Owner, agent, "memo", "items", "note:00000000", row); err != nil {
+	if err := s.SetUserRow(Owner, agent, "memo", "items", "note:00000000", "x", row, false); err != nil {
 		t.Fatalf("an edit at the limit: %v", err)
 	}
+	if err := s.SetUserRow(Owner, agent, "memo", "big", "note:00000000", strings.Repeat("x", MaxTypedBytes+1), row, false); !errors.Is(err, ErrTooManyRows) {
+		t.Fatalf("too much text: %v", err)
+	}
 	for i := range MaxDeletedRows + 5 {
-		if err := s.SetUserRow(Owner, agent, "memo", "items", fmt.Sprintf("title:%d", i), nil); err != nil {
+		if err := s.SetUserRow(Owner, agent, "memo", "items", fmt.Sprintf("title:%d", i), "", nil, false); err != nil {
 			t.Fatal(err)
 		}
 	}

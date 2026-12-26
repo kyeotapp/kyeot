@@ -56,7 +56,7 @@ func RefreshWarnings(raw []byte, live func(bundle string) bool) []string {
 	}
 	if !hasRefresh {
 		typed := map[string]bool{}
-		for _, to := range Inputs(raw) {
+		for _, to := range NoteLists(raw) {
 			name, _, _ := strings.Cut(to, ".")
 			typed[name] = true
 		}

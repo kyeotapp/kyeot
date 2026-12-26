@@ -42,7 +42,7 @@ var schemaFingerprints = map[int]string{
 	20: "fe1aedb3b23d57d0", // push_mutes
 	21: "f8c7d13b590c86ca", // list_marks.seen
 	22: "7407be414cf4f180", // devices.lang, agent_routines.alerted_task, agent_routines.outcome_at
-	23: "e9cdf985ee6244b4", // user_rows
+	23: "347219d28bbe9346", // user_rows, note_lists
 }
 
 func schemaFingerprint() string {

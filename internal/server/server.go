@@ -74,6 +74,7 @@ type Options struct {
 	// Link preview image folder. If empty, link-previews/ next to the DB
 	LinkPreviewDir     string
 	LinkPreviewFetcher *linkpreview.Fetcher // for tests. nil means the real internet
+	RemindEvery        time.Duration        // how often note reminders are looked at. 0 means 20 seconds
 	// Access log destination (KYEOT_ACCESS_LOG). nil means off
 	AccessLog io.Writer
 	// Newest-release file checked once at start and every LatestEvery (KYEOT_UPDATE_CHECK). Empty means off. Must be https
@@ -192,6 +193,8 @@ func New(opts Options) (*Server, error) {
 	s.sweepUploads(time.Now().Add(-staleUpload))
 	s.bg.Add(2)
 	go s.sweepLoop()
+	s.bg.Add(1)
+	go s.remindLoop(cmp.Or(opts.RemindEvery, remindEvery))
 	go s.backupLoop()
 	if relay, ok := opts.Push.(*push.Relay); ok {
 		s.bg.Add(1)

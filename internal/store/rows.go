@@ -1,6 +1,9 @@
 package store
 
 import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -9,63 +12,127 @@ import (
 	"strings"
 )
 
-// A UserRow is what the owner did to one list of a bundle without the agent: a row they typed, an agent's row they edited, or one they deleted.
-// The stored bundle stays as the agent wrote it; Data lays these over it, so a later data.put cannot undo them. The owner always wins.
+// A UserRow is one row of a list the owner types into: a note they typed, an agent's row they edited or deleted, or an agent's row as it came,
+// kept only for when it was first seen. The stored bundle stays as the agent wrote it; Data lays these over it, so a later data.put cannot undo
+// what the owner did. The owner always wins.
 type UserRow struct {
-	List string          `json:"list"`
-	Key  string          `json:"key"` // OwnPrefix + id for a typed row, else RowID of the agent's row
-	Row  json.RawMessage `json:"row"` // as drawn; nil: deleted
-	At   int64           `json:"at"`  // when it was first typed, edited or deleted; typed rows are drawn newest first
+	bundle string
+	List   string
+	Key    string          // OwnPrefix + id for a typed row, else RowID of the agent's row
+	Row    json.RawMessage // as drawn, set when the owner typed or edited it
+	Text   string          // the whole note as the owner wrote it; Row has it cut up
+	Gone   bool            // deleted by the owner
+	Made   int64
+	Edited int64
+	Agent  bool // the agent wrote the text last, asked to in a conversation (note.add)
+
+	Remind       int64   // when to push it to the owner again, 0: never
+	Digest       *Digest // what the agent made of its link, kept apart from the text
+	Digesting    bool    // the agent is reading the link now
+	DigestFailed bool    // it ended without a summary
 }
+
+// Digest is an agent's summary of the web page a note links to.
+type Digest struct {
+	Lines []string `json:"lines"`
+	Tags  []string `json:"tags,omitempty"`
+	URL   string   `json:"url"`
+}
+
+// NoteList is how the owner keeps a notes list. By is edited, made or title.
+type NoteList struct {
+	By     string `json:"by"`
+	Up     bool   `json:"up"`
+	Find   bool   `json:"find"`   // the agent may read the notes when asked in a conversation
+	Digest bool   `json:"digest"` // summarize a link as soon as it is written down
+}
+
+// NewNoteList is a list the owner has set nothing for.
+var NewNoteList = NoteList{By: "edited"}
 
 // OwnPrefix starts the key of a row the owner typed. No agent row has it: RowID gives an id, an address or a title.
 const OwnPrefix = "note:"
 
-// OwnField names, in a row handed out, the UserRow it comes from. An agent's put may carry it back; it is never stored.
+// OwnField is an object the server adds to rows it hands out: made and edited (ms), and for a row the owner typed or edited also key and text.
+// An agent's put may carry it back; it is never stored.
 const OwnField = "own"
 
 const (
-	MaxTypedRows   = 300 // typed rows in one list
-	MaxDeletedRows = 500 // deletions remembered per bundle; the oldest go first
+	MaxTypedRows   = 300       // typed rows in one list
+	MaxTypedBytes  = 256 << 10 // text typed or edited in one list
+	MaxDeletedRows = 500       // deletions remembered per bundle; the oldest go first
 )
 
-// ErrTooManyRows: the list already holds MaxTypedRows typed rows.
+// ErrTooManyRows: the list already holds MaxTypedRows typed rows or MaxTypedBytes of text.
 var ErrTooManyRows = errors.New("too many rows")
 
-// SetUserRow saves what the owner did to one row. An edit keeps the row's place.
-func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key string, row json.RawMessage) error {
+// SetUserRow saves a typed or edited row, or its deletion (row nil). byAgent: the agent wrote it for the owner.
+func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key, text string, row json.RawMessage, byAgent bool) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	typed := strings.HasPrefix(key, OwnPrefix)
-	if typed && row == nil {
+	if row == nil && strings.HasPrefix(key, OwnPrefix) {
 		if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, agentID, bundle, list, key); err != nil {
 			return err
 		}
 		return tx.Commit()
 	}
-	var v any
-	if row != nil {
-		v = string(row)
-	}
-	if _, err := tx.Exec(`INSERT INTO user_rows (owner_id, agent_id, bundle, list, key, row, at) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(agent_id, bundle, list, key) DO UPDATE SET owner_id = excluded.owner_id, row = excluded.row`, ownerID, agentID, bundle, list, key, v, now()); err != nil {
+	at := now()
+	if _, err := tx.Exec(`INSERT INTO user_rows (owner_id, agent_id, bundle, list, key, row, text, gone, made, edited, by_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(agent_id, bundle, list, key) DO UPDATE SET owner_id = excluded.owner_id, row = excluded.row, text = excluded.text, gone = excluded.gone, edited = excluded.edited, by_agent = excluded.by_agent,
+			remind = CASE WHEN excluded.gone THEN 0 ELSE remind END`,
+		ownerID, agentID, bundle, list, key, string(row), text, row == nil, at, at, byAgent); err != nil {
 		return err
 	}
-	if typed {
-		var n int
-		if err := tx.QueryRow(`SELECT count(*) FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND substr(key, 1, ?) = ?`, agentID, bundle, list, len(OwnPrefix), OwnPrefix).Scan(&n); err != nil {
+	if row == nil {
+		if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND gone = 1 AND rowid NOT IN
+			(SELECT rowid FROM user_rows WHERE agent_id = ? AND bundle = ? AND gone = 1 ORDER BY edited DESC, rowid DESC LIMIT ?)`, agentID, bundle, agentID, bundle, MaxDeletedRows); err != nil {
 			return err
 		}
-		if n > MaxTypedRows {
-			return ErrTooManyRows
+		return tx.Commit()
+	}
+	var n, size int
+	if err := tx.QueryRow(`SELECT count(*) FILTER (WHERE substr(key, 1, ?) = ?), coalesce(sum(length(CAST(text AS BLOB))), 0) FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ?`,
+		len(OwnPrefix), OwnPrefix, agentID, bundle, list).Scan(&n, &size); err != nil {
+		return err
+	}
+	if n > MaxTypedRows || size > MaxTypedBytes {
+		return ErrTooManyRows
+	}
+	return tx.Commit()
+}
+
+// SeeRows records when each row of a list the agent put was first seen, and forgets the untouched ones it no longer has.
+func (s *Store) SeeRows(ownerID, agentID, bundle, list string, value json.RawMessage) error {
+	b, _ := decode(value).(map[string]any)
+	rows, _ := b[list].([]any)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	at, here := now(), map[string]bool{}
+	for _, r := range rows {
+		k := RowID(r)
+		if k == "" || len(k) > MaxMarkKey || here[k] {
+			continue
 		}
-	} else if row == nil {
-		if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND row IS NULL AND rowid NOT IN
-			(SELECT rowid FROM user_rows WHERE agent_id = ? AND bundle = ? AND row IS NULL ORDER BY at DESC, rowid DESC LIMIT ?)`, agentID, bundle, agentID, bundle, MaxDeletedRows); err != nil {
+		here[k] = true
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO user_rows (owner_id, agent_id, bundle, list, key, made, edited) VALUES (?, ?, ?, ?, ?, ?, ?)`, ownerID, agentID, bundle, list, k, at, at); err != nil {
 			return err
+		}
+	}
+	have, err := s.userRows(tx, agentID)
+	if err != nil {
+		return err
+	}
+	for _, u := range have[bundle] {
+		if u.List == list && u.Row == nil && !u.Gone && !here[u.Key] {
+			if _, err := tx.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ?`, agentID, bundle, list, u.Key); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -73,31 +140,144 @@ func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key string, row json.
 
 // DropUserRows forgets everything the owner did to a bundle's rows, when they delete the bundle themselves.
 func (s *Store) DropUserRows(agentID, bundle string) error {
-	_, err := s.db.Exec(`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ?`, agentID, bundle)
-	return err
+	for _, q := range []string{`DELETE FROM user_rows WHERE agent_id = ? AND bundle = ?`, `DELETE FROM note_lists WHERE agent_id = ? AND bundle = ?`} {
+		if _, err := s.db.Exec(q, agentID, bundle); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // UserRows returns the owner's rows by bundle, oldest first.
 func (s *Store) UserRows(agentID string) (map[string][]UserRow, error) {
-	rows, err := s.db.Query(`SELECT bundle, list, key, row, at FROM user_rows WHERE agent_id = ? ORDER BY at, rowid`, agentID)
+	return s.userRows(s.db, agentID)
+}
+
+func (s *Store) userRows(db interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, agentID string) (map[string][]UserRow, error) {
+	rows, err := db.Query(`SELECT bundle, list, key, row, text, gone, made, edited, by_agent, remind, digest, digest_task <> '',
+		EXISTS (SELECT 1 FROM tasks WHERE id = digest_task AND state IN ('running', 'waiting')) FROM user_rows WHERE agent_id = ? ORDER BY made, user_rows.rowid`, agentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := map[string][]UserRow{}
 	for rows.Next() {
-		var bundle string
-		var row *string
+		var bundle, row, digest string
+		var asked, open bool
 		var u UserRow
-		if err := rows.Scan(&bundle, &u.List, &u.Key, &row, &u.At); err != nil {
+		if err := rows.Scan(&bundle, &u.List, &u.Key, &row, &u.Text, &u.Gone, &u.Made, &u.Edited, &u.Agent, &u.Remind, &digest, &asked, &open); err != nil {
 			return nil, err
 		}
-		if row != nil {
-			u.Row = json.RawMessage(*row)
+		if row != "" {
+			u.Row = json.RawMessage(row)
 		}
+		if digest != "" {
+			json.Unmarshal([]byte(digest), &u.Digest)
+		}
+		u.Digesting, u.DigestFailed = open, asked && !open
+		u.bundle = bundle
 		out[bundle] = append(out[bundle], u)
 	}
 	return out, rows.Err()
+}
+
+// SetNoteList saves how the owner keeps a list.
+func (s *Store) SetNoteList(ownerID, agentID, bundle, list string, n NoteList) error {
+	_, err := s.db.Exec(`INSERT INTO note_lists (owner_id, agent_id, bundle, list, by, up, find, digest) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(agent_id, bundle, list) DO UPDATE SET owner_id = excluded.owner_id, by = excluded.by, up = excluded.up, find = excluded.find, digest = excluded.digest`,
+		ownerID, agentID, bundle, list, n.By, n.Up, n.Find, n.Digest)
+	return err
+}
+
+// NoteLists returns what the owner set, by bundle, then list.
+func (s *Store) NoteLists(agentID string) (map[string]map[string]NoteList, error) {
+	rows, err := s.db.Query(`SELECT bundle, list, by, up, find, digest FROM note_lists WHERE agent_id = ?`, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]NoteList{}
+	for rows.Next() {
+		var bundle, list string
+		var n NoteList
+		if err := rows.Scan(&bundle, &list, &n.By, &n.Up, &n.Find, &n.Digest); err != nil {
+			return nil, err
+		}
+		if out[bundle] == nil {
+			out[bundle] = map[string]NoteList{}
+		}
+		out[bundle][list] = n
+	}
+	return out, rows.Err()
+}
+
+// SetRemind sets when a row is pushed to the owner again (0: never). ErrNotFound if there is no such row.
+func (s *Store) SetRemind(agentID, bundle, list, key string, at int64) error {
+	return s.updateRow(`UPDATE user_rows SET remind = ? WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ? AND gone = 0`, at, agentID, bundle, list, key)
+}
+
+// AskDigest records the task that is to summarize a row's link.
+func (s *Store) AskDigest(agentID, bundle, list, key, task string) error {
+	return s.updateRow(`UPDATE user_rows SET digest_task = ? WHERE agent_id = ? AND bundle = ? AND list = ? AND key = ? AND gone = 0`, task, agentID, bundle, list, key)
+}
+
+func (s *Store) updateRow(q string, args ...any) error {
+	r, err := s.db.Exec(q, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DigestTask tells whether a task was started to summarize a row's link.
+func (s *Store) DigestTask(task string) bool {
+	var n int
+	return s.db.QueryRow(`SELECT 1 FROM user_rows WHERE digest_task = ?`, task).Scan(&n) == nil
+}
+
+// SetDigest stores what the task made of the link.
+func (s *Store) SetDigest(task string, d Digest) error {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	return s.updateRow(`UPDATE user_rows SET digest = ?, digest_task = '' WHERE digest_task = ?`, string(raw), task)
+}
+
+// A DueRow is a row whose reminder has come.
+type DueRow struct{ OwnerID, AgentID, Bundle, List, Key string }
+
+// TakeDue returns the rows to remind of by at, and forgets their reminders.
+func (s *Store) TakeDue(at int64) (due []DueRow, err error) {
+	rows, err := s.db.Query(`UPDATE user_rows SET remind = 0 WHERE remind > 0 AND remind <= ? RETURNING owner_id, agent_id, bundle, list, key`, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d DueRow
+		if err := rows.Scan(&d.OwnerID, &d.AgentID, &d.Bundle, &d.List, &d.Key); err != nil {
+			return due, err
+		}
+		due = append(due, d)
+	}
+	return due, rows.Err()
+}
+
+// RowRef names a row in a push without giving away its address or title.
+func RowRef(bundle, list, key string) string {
+	sum := sha256.Sum256([]byte(bundle + "." + list + "\n" + key))
+	return hex.EncodeToString(sum[:8])
+}
+
+// ForAgent leaves out what only the owner wrote: their notes reach the agent when they ask for something, never with its screens.
+func ForAgent(rows []UserRow) []UserRow {
+	return slices.DeleteFunc(slices.Clone(rows), func(u UserRow) bool { return u.Row != nil && !u.Agent })
 }
 
 // RowID names an agent's row: its id when it has one, else RowKey (the address it opens, else its title).
@@ -113,26 +293,64 @@ func RowID(row any) string {
 
 var webAddress = regexp.MustCompile(`https?://[^\s<>"「」]+`)
 
-// TypedRow is the row for text the owner typed: one that opens the first web address in it, or plain text.
-// base is the agent's row being edited, whose other fields stay; nil for a typed row.
+// maxPreview is the longest second line drawn under a note's title, in characters.
+const maxPreview = 200
+
+// TypedRow is the row for a note: its first line is the title, the rest the second line, and it opens the first web address in it.
+// base is the agent's row being edited, whose other fields stay; nil for a typed row. A sheet with more than a link in it stays while the note keeps its address or names none.
 func TypedRow(text string, base map[string]any) json.RawMessage {
 	r := map[string]any{}
 	for k, v := range base {
 		r[k] = v
 	}
 	delete(r, OwnField)
-	r["title"] = text
-	if raw := strings.TrimRight(webAddress.FindString(text), ".,)"); raw != "" {
-		if u, err := url.Parse(raw); err == nil && u.Host != "" {
-			host := []rune(strings.TrimPrefix(u.Host, "www."))
-			if len(host) > 40 {
-				host = host[:40]
-			}
-			r["subtitle"] = string(host)
-			r["link"] = map[string]any{"title": string(host), "sheet": []any{map[string]any{"type": "link", "title": string(host), "url": raw}}}
+	delete(r, "subtitle")
+	title, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	r["title"] = strings.TrimSpace(title)
+	if rest = strings.Join(strings.Fields(rest), " "); rest != "" {
+		r["subtitle"] = firstRunes(rest, maxPreview)
+	}
+	raw, host := FirstAddress(text)
+	if raw == "" {
+		if onlyLink(base) {
+			delete(r, "link")
 		}
+		return encode(r, nil)
+	}
+	if rest == "" {
+		r["subtitle"] = host
+	}
+	if base["link"] == nil || RowKey(base) != raw {
+		r["link"] = map[string]any{"title": host, "sheet": []any{map[string]any{"type": "link", "title": host, "url": raw}}}
 	}
 	return encode(r, nil)
+}
+
+// FirstAddress is the first web address in a note and its host, both empty when there is none.
+func FirstAddress(text string) (address, host string) {
+	raw := strings.TrimRight(webAddress.FindString(text), ".,)")
+	u, err := url.Parse(raw)
+	if raw == "" || err != nil || u.Host == "" {
+		return "", ""
+	}
+	return raw, firstRunes(strings.TrimPrefix(u.Host, "www."), 40)
+}
+
+func onlyLink(row map[string]any) bool {
+	l, _ := row["link"].(map[string]any)
+	sheet, _ := l["sheet"].([]any)
+	if len(sheet) != 1 {
+		return false
+	}
+	b, _ := sheet[0].(map[string]any)
+	return b["type"] == "link"
+}
+
+func firstRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // FindRow is the agent's row with this RowID in a list of the stored bundle, nil if there is none.
@@ -179,7 +397,13 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 			switch {
 			case !ok:
 				kept = append(kept, row)
-			case u.Row != nil && !drawn[u.Key]:
+			case u.Gone:
+			case u.Row == nil:
+				if r, ok := row.(map[string]any); ok {
+					r[OwnField] = u.own()
+				}
+				kept = append(kept, row)
+			case !drawn[u.Key]:
 				drawn[u.Key] = true
 				kept = append(kept, u.drawn())
 			}
@@ -195,12 +419,32 @@ func ApplyUserRows(value json.RawMessage, rows []UserRow) json.RawMessage {
 	return encode(b, value)
 }
 
+func (u UserRow) own() map[string]any {
+	o := map[string]any{"made": u.Made, "edited": u.Edited, "ref": RowRef(u.bundle, u.List, u.Key)}
+	if u.Row != nil {
+		o["key"], o["text"] = u.Key, u.Text
+	}
+	if u.Remind > 0 {
+		o["remind"] = u.Remind
+	}
+	if u.Digest != nil {
+		o["digest"] = u.Digest
+	}
+	if u.Digesting {
+		o["digesting"] = true
+	}
+	if u.DigestFailed {
+		o["digestFailed"] = true
+	}
+	return o
+}
+
 func (u UserRow) drawn() any {
 	r, _ := decode(u.Row).(map[string]any)
 	if r == nil {
 		r = map[string]any{}
 	}
-	r[OwnField] = u.Key
+	r[OwnField] = u.own()
 	return r
 }
 
@@ -241,7 +485,8 @@ func WithoutUserRows(stored, next json.RawMessage, rows []UserRow) (value json.R
 		out := make([]any, 0, len(list))
 		for _, row := range list {
 			r, _ := row.(map[string]any)
-			own, tagged := r[OwnField].(string)
+			mark, _ := r[OwnField].(map[string]any)
+			own, tagged := mark["key"].(string)
 			if _, ok := r[OwnField]; ok {
 				delete(r, OwnField)
 				changed = true
@@ -261,7 +506,7 @@ func WithoutUserRows(stored, next json.RawMessage, rows []UserRow) (value json.R
 				}
 				continue
 			}
-			if d, ok := byKey[RowID(row)]; ok && d.Row == nil {
+			if d, ok := byKey[RowID(row)]; ok && d.Gone {
 				t, _ := r["title"].(string)
 				again = append(again, t)
 			}

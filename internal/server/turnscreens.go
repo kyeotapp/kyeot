@@ -36,7 +36,7 @@ func touchedScreens(msg protocol.AgentMessage, id string, before []store.ScreenR
 		return []string{id}, how, true
 	case "ui.part.put":
 		return partUsers(before)[id], "changed", true
-	case "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.part.remove", "data.put", "data.remove": // no screen made or changed
+	case "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.part.remove", "data.put", "data.remove", "note.add", "note.find": // no screen made or changed
 		return nil, "", true
 	}
 	return nil, "", false

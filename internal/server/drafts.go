@@ -362,7 +362,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 			if removedValue(v) {
 				delete(state.Data, name)
 			} else {
-				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), users[name]), UpdatedAt: d.UpdatedAt}
+				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), store.ForAgent(users[name])), UpdatedAt: d.UpdatedAt}
 			}
 		}
 	}
@@ -494,6 +494,9 @@ func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 			return err
 		}
 		h.recheckData(agentID)
+		if err := h.seeRows(ownerID, agentID); err != nil {
+			return err
+		}
 		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 		return nil
 	})

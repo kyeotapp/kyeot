@@ -83,6 +83,8 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `ui.part.remove` | `id` | 조립 부품을 지울 때. 쓰는 화면이 있으면 거절하고 `reason` 에 화면 id 를 적는다 |
 | `data.put` | `name`, `data` 객체 | 데이터 묶음을 통째로 올리거나 바꿀 때. 결과는 `ui.ack` |
 | `data.remove` | `name` | 데이터 묶음을 지울 때. 결과는 `ui.ack` |
+| `note.add` | `text`, (`name`) | 사용자가 적어 달라고 할 때. `notes: true` 인 `list` 에 사용자의 메모로 들어간다. `name` 은 `묶음.목록` 이고 메모 목록이 여럿일 때만 필요하다. 결과는 `ui.ack` |
+| `note.find` | (`text`) | 사용자가 자기 메모를 물을 때. 메모 설정에서 켜기 전에는 거절된다. `ui.ack` 의 `ui` 에 `{notes: [{title, text, made, edited, digest}], total}` 이 온다 |
 
 `ui.*` 와 `data.*` 에 `req` 문자열을 붙이면 `ui.ack` 에 그대로 돌아온다. 동시에 보낸 요청의 답을 구별할 때 쓴다.
 
@@ -126,7 +128,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `routine.remove` | `routine` | 사용자가 루틴을 지웠을 때 |
 | `routine.trigger` | `routine` | 사용자가 화면의 갱신 버튼으로 루틴을 지금 한 번 돌리라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `routines.run` 을 넣은 에이전트에게만 온다. 돌린 결과는 평소처럼 `routine.run` 으로 보낸다 |
 | `data.refresh` | `name` | 사용자가 화면의 갱신 버튼으로 그 묶음을 지금 다시 구하라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `data.refresh` 를 넣은 에이전트에게만 온다. 곁 브리지의 센서가 쓴다. 다시 구한 묶음은 `data.put` 으로 보낸다 |
-| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
+| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
 | `ui.state` | `ui` 객체 `{screens, tabs, data, parts}` | `ui.list` 의 답. `screens` 와 `parts` 는 올린 원문 그대로(`use` 포함) |
 | `error` | `reason` | 형식이 틀렸거나 남의 대화, 없는 방을 가리켰을 때 |
 
@@ -308,6 +310,8 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `POST /ui/part/remove` | 본문 `{"id"}` 가 `ui.part.remove` | 같은 모양 |
 | `POST /data/put` | 본문 `{"name", "data"}` 가 `data.put` | 같은 모양 |
 | `POST /data/remove` | 본문 `{"name"}` 가 `data.remove` | 같은 모양 |
+| `POST /note/add` | 본문 `{"text", "to"}` 가 `note.add` | 같은 모양 |
+| `GET /note/find?q=` | `note.find` | `{notes, total}` |
 
 덱이 거절하면 HTTP 400 에 `reason` 을 그대로 실어서 에이전트가 읽고 고칠 수 있게 한다. 덱에 붙어 있지 않으면 503, 5초 안에 답이 없으면 504 다. 브리지는 요청을 하나씩 보내고 답을 받은 뒤에 다음 요청을 보낸다(`req` 를 붙이면 동시에 보내도 구별할 수 있다). 에이전트가 이 주소를 쓰는 법은 스킬(`integrations/hermes/deck-ui/SKILL.md`)로 알려 준다. 다른 에이전트를 붙일 때도 그 에이전트가 부를 수 있는 도구에 맞춰 같은 모양의 주소를 두면 된다.
 

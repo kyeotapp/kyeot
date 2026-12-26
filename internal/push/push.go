@@ -49,6 +49,7 @@ type Notice struct {
 	RoomID   string // room report notification; tapping opens that room's report inbox
 	Kind     string // "join": a join request; tapping opens where requests are answered
 	ScreenID string // conversation tied to a screen (ui.chat); tapping opens that screen's chat sheet
+	NoteRef  string // kind note.remind: which note on ScreenID (store.RowRef); tapping opens it
 	From     string // plan D: who it is from (agent or person name); only ever sent encrypted
 	Text     string // plan D: the content (reply, question, room name); only ever sent encrypted
 }
@@ -168,16 +169,17 @@ type payload struct {
 	Server string `json:"server,omitempty"`
 	Room   string `json:"room,omitempty"`
 	Screen string `json:"screen,omitempty"`
+	Note   string `json:"note,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 }
 
 // Send sends to one device. It returns ErrBadToken only when the device token is definitely invalid.
 func (a *APNs) Send(ctx context.Context, d Device, n Notice) error {
 	kind := ""
-	if n.Kind == "join" {
+	if n.Kind == "join" || n.Kind == "note.remind" {
 		kind = n.Kind
 	}
-	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID, Kind: kind})
+	body, _ := json.Marshal(payload{APS: aps{Alert: alert{n.Title, n.Body}, Sound: "default", ThreadID: n.TaskID}, Task: n.TaskID, Agent: n.AgentID, Server: n.ServerID, Room: n.RoomID, Screen: n.ScreenID, Note: n.NoteRef, Kind: kind})
 	collapse := collapseID(n.ServerID, n.TaskID)
 	status, reason, err := a.sendRetry(ctx, a.base(d.Env), d.Token, collapse, body)
 	if err == nil && reason == "BadDeviceToken" {

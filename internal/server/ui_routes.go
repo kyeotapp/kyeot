@@ -124,7 +124,7 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 			Key  string  `json:"key"`
 			Text *string `json:"text"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 32<<10)).Decode(&b) != nil {
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 128<<10)).Decode(&b) != nil {
 			return reject(http.StatusBadRequest, "invalid json")
 		}
 		row, err := s.hub.SetRow(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.Text)
@@ -132,6 +132,51 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 			return err
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"key": b.Key, "row": row})
+		return nil
+	}))
+
+	m.HandleFunc("PATCH /api/agents/{id}/ui/data/{name}/notes", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			List string `json:"list"`
+			NoteListPatch
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<10)).Decode(&b) != nil {
+			return reject(http.StatusBadRequest, "invalid json")
+		}
+		if err := s.hub.SetNoteList(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.NoteListPatch); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+	m.HandleFunc("PUT /api/agents/{id}/ui/data/{name}/remind", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			List string `json:"list"`
+			Key  string `json:"key"`
+			At   int64  `json:"at"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 16<<10)).Decode(&b) != nil {
+			return reject(http.StatusBadRequest, "invalid json")
+		}
+		if err := s.hub.SetRemind(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.At); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}))
+	m.HandleFunc("POST /api/agents/{id}/ui/data/{name}/digest", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
+		var b struct {
+			List string `json:"list"`
+			Key  string `json:"key"`
+			Lang string `json:"lang"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 16<<10)).Decode(&b) != nil {
+			return reject(http.StatusBadRequest, "invalid json")
+		}
+		if err := s.hub.AskDigest(owner, r.PathValue("id"), r.PathValue("name"), b.List, b.Key, b.Lang); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}))
 

@@ -100,6 +100,7 @@ func deleteOwnerTx(tx *sql.Tx, id string) (DeletedOwner, error) {
 		`DELETE FROM ui_data WHERE agent_id IN ` + myAgents,
 		`DELETE FROM list_marks WHERE owner_id = ?1 OR agent_id IN ` + myAgents,
 		`DELETE FROM user_rows WHERE owner_id = ?1 OR agent_id IN ` + myAgents,
+		`DELETE FROM note_lists WHERE owner_id = ?1 OR agent_id IN ` + myAgents,
 		`DELETE FROM ui_drafts WHERE owner_id = ?1 OR agent_id IN ` + myAgents,
 		`DELETE FROM agent_routines WHERE agent_id IN ` + myAgents,
 		`DELETE FROM routine_history WHERE agent_id IN ` + myAgents,

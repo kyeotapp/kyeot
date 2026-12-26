@@ -16,11 +16,11 @@ import (
 )
 
 // maxRowText is the longest text of a typed or edited row, in characters.
-const maxRowText = 2000
+const maxRowText = 10000
 
 var typedKey = regexp.MustCompile(`^` + store.OwnPrefix + `[A-Za-z0-9-]{8,64}$`)
 
-// SetRow types, edits or deletes (text nil) one row of a list for the owner, without the agent. The list must be one an input part on a saved screen writes to.
+// SetRow types, edits or deletes (text nil) one row of a list for the owner, without the agent. The list must be a notes list on a saved screen.
 // A typed row's key comes from the app, so sending it twice makes one row. It returns the row as drawn, nil when deleted.
 func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string) (row json.RawMessage, err error) {
 	typed := strings.HasPrefix(key, store.OwnPrefix)
@@ -36,7 +36,7 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string) (ro
 		if ok, err := h.takesRows(agentID, name+"."+list); err != nil {
 			return err
 		} else if !ok || h.sensorWrite(agentID, name) {
-			return reject(http.StatusNotFound, "적는 칸이 없는 목록 "+name+"."+list)
+			return reject(http.StatusNotFound, "메모장이 아닌 목록 "+name+"."+list)
 		}
 		var base map[string]any
 		if !typed {
@@ -53,14 +53,19 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string) (ro
 				if i < 0 {
 					return reject(http.StatusNotFound, "없는 줄")
 				}
+				if users[name][i].Row == nil {
+					return reject(http.StatusNotFound, "없는 줄")
+				}
 				json.Unmarshal(users[name][i].Row, &base)
 			}
 		}
+		note := ""
 		if text != nil {
-			row = store.TypedRow(strings.TrimSpace(*text), base)
+			note = strings.TrimSpace(*text)
+			row = store.TypedRow(note, base)
 		}
-		if err := h.store.SetUserRow(ownerID, agentID, name, list, key, row); errors.Is(err, store.ErrTooManyRows) {
-			return reject(http.StatusBadRequest, "한 목록에 적는 줄은 "+strconv.Itoa(store.MaxTypedRows)+"개까지")
+		if err := h.store.SetUserRow(ownerID, agentID, name, list, key, note, row, false); errors.Is(err, store.ErrTooManyRows) {
+			return reject(http.StatusBadRequest, "이 목록이 가득 찼다. 메모 "+strconv.Itoa(store.MaxTypedRows)+"개, 글 "+strconv.Itoa(store.MaxTypedBytes>>10)+"KB 까지")
 		} else if err != nil {
 			return err
 		}
@@ -73,7 +78,33 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string) (ro
 	return row, nil
 }
 
-// takesRows tells whether an input part on one of the agent's saved screens writes to this list.
+// seeRows records first-seen times for the rows of every list the owner keeps notes in. Call it after a screen or bundle is saved.
+func (h *hub) seeRows(ownerID, agentID string) error {
+	screens, err := h.store.Screens(agentID)
+	if err != nil {
+		return err
+	}
+	if screens, err = h.expanded(agentID, screens); err != nil {
+		return err
+	}
+	var raw map[string]store.DataRow
+	for _, s := range screens {
+		for _, to := range uicatalog.NoteLists(s.Spec) {
+			if raw == nil {
+				if raw, err = h.store.DataRaw(agentID); err != nil {
+					return err
+				}
+			}
+			name, list, _ := strings.Cut(to, ".")
+			if err := h.store.SeeRows(ownerID, agentID, name, list, raw[name].Value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// takesRows tells whether a saved screen keeps notes in this list.
 func (h *hub) takesRows(agentID, to string) (bool, error) {
 	screens, err := h.store.Screens(agentID)
 	if err != nil {
@@ -82,7 +113,7 @@ func (h *hub) takesRows(agentID, to string) (bool, error) {
 	if screens, err = h.expanded(agentID, screens); err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(screens, func(s store.ScreenRow) bool { return slices.Contains(uicatalog.Inputs(s.Spec), to) }), nil
+	return slices.ContainsFunc(screens, func(s store.ScreenRow) bool { return slices.Contains(uicatalog.NoteLists(s.Spec), to) }), nil
 }
 
 // agentsOwn takes the owner's rows back out of a bundle an agent puts, so what is stored stays the agent's, and says which deleted rows stay deleted.

@@ -247,6 +247,33 @@ func (b *Bridge) uiHandler() http.Handler {
 		}
 		b.uiAck(w, protocol.AgentMessage{Type: "data.put", Name: body.Name, Data: body.Data}, body.Name)
 	})
+	m.HandleFunc("GET /note/find", func(w http.ResponseWriter, r *http.Request) {
+		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "note.find", Text: r.URL.Query().Get("q")}, "ui.ack", "")
+		if status == http.StatusOK && (reply.OK == nil || !*reply.OK) {
+			status, reason = http.StatusBadRequest, reply.Reason
+		}
+		if status != http.StatusOK {
+			writeUI(w, status, uiResult{Reason: reason})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(reply.UI)
+	})
+	m.HandleFunc("POST /note/add", func(w http.ResponseWriter, r *http.Request) {
+		raw, ok := readBody(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			To   string `json:"to"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(raw, &body) != nil || strings.TrimSpace(body.Text) == "" {
+			writeUI(w, http.StatusBadRequest, uiResult{Reason: `본문은 {"text": "메모 글", "to": "묶음.목록"}. to 는 메모 탭이 여럿일 때만`})
+			return
+		}
+		b.uiAck(w, protocol.AgentMessage{Type: "note.add", Name: body.To, Text: body.Text}, "")
+	})
 	m.HandleFunc("POST /data/remove", func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := readBody(w, r)
 		if !ok {
