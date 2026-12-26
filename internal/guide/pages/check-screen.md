@@ -19,7 +19,7 @@ Reading this page checks nothing: make the call in step 1.
    - `ok`: nothing to do.
    - `fix`: wrong as it is. Read the page the Reference table names, then change the place in `at`.
    - `look`: may be meant. Keep it when the user asked for exactly that; otherwise fix it the same way, once.
-   - `unknown`: change nothing. Keep its name and `note` for step 6.
+   - `unknown`: change nothing, except when its `note` says to show fewer rows: do that once. Keep its name and `note` for step 6.
 4. **Upload all fixes in one upload, then do step 1 again.** Nothing to fix: go to step 6.
    ```call ui.put
    <the whole screen spec with the fixes, same id>
