@@ -26,11 +26,12 @@ import (
 type ActionError struct {
 	Status int
 	Msg    string
+	Guide  string // the guide page that explains it, for ui.ack; may be empty
 }
 
 func (e *ActionError) Error() string { return e.Msg }
 
-func reject(status int, msg string) error { return &ActionError{status, msg} }
+func reject(status int, msg string) error { return &ActionError{Status: status, Msg: msg} }
 
 // hub holds connected agents and screens and relays messages.
 // Storing and delivering share one lock (mu) so every screen sees events in the same order.
@@ -54,6 +55,8 @@ type hub struct {
 	dropFiles func(why string, ids []string)      // deletes attachment files. nil keeps them
 	pushCtx   context.Context
 	pushes    sync.WaitGroup
+
+	ackHint string // guide page for the notes of the ui.* or data.* message being handled (hint)
 
 	sensorData    map[string]store.DataRow // bundles the server measured on this computer. Not stored (re-measured at startup)
 	sensorRefresh map[string]func()        // nil if sensors are off
@@ -116,6 +119,9 @@ func (h *hub) toTask(ownerID, taskID string, msg protocol.ClientMessage) {
 	h.toClients(ownerID, msg)
 	if !h.othersOnline(ownerID) {
 		return // alone, so no need to look up members
+	}
+	if msg.Event != nil && msg.Event.Type == protocol.EventScreen {
+		return // a member cannot open the owner's screens
 	}
 	for _, m := range h.audience(ownerID, taskID) {
 		if m != ownerID {
@@ -242,6 +248,9 @@ func (h *hub) moveTask(ownerID, taskID, state string) error {
 		return err
 	}
 	h.publishTask(ownerID, t)
+	if protocol.TaskFinished(state) && h.store.DigestTask(taskID) { // cancelled: the note must stop saying it is being read
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: t.AgentID})
+	}
 	return nil
 }
 
@@ -372,7 +381,7 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		return h.routineRun(a, msg)
 	case "room.create", "room.rename":
 		return h.agentRoom(a, msg)
-	case "ui.put", "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.revert", "ui.part.put", "ui.part.remove", "ui.template", "data.put", "data.remove":
+	case "ui.put", "ui.remove", "ui.layout", "ui.list", "ui.versions", "ui.view", "ui.revert", "ui.part.put", "ui.part.remove", "ui.template", "data.put", "data.remove", "note.add", "note.find":
 		if msg.Type == "ui.put" || msg.Type == "ui.template" || msg.Type == "ui.part.put" || msg.Type == "data.put" {
 			if err := h.learnFeatures(a, protocol.FeatureUI); err != nil {
 				return err
@@ -464,8 +473,14 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 	case "approval":
 		h.notify(a, task.ID, approvalPushBody(msg), approvalFallback, "approval", false)
 	case "task.end":
-		if msg.Result == protocol.TaskDone || msg.Result == protocol.TaskFailed {
-			h.notify(a, task.ID, h.store.LastAgentText(task.ID), answerFallback, "task."+msg.Result, false)
+		if err := h.digestEnded(a.OwnerID, a.ID, task.ID); err != nil {
+			return err
+		}
+		switch msg.Result {
+		case protocol.TaskDone:
+			h.notify(a, task.ID, asWritten(h.store.LastAgentText(task.ID)), answerFallback, "task.done", false)
+		case protocol.TaskFailed: // the last message is often a raw error
+			h.notify(a, task.ID, taskFailedText, taskFailedText, "task.failed", false)
 		}
 	}
 	return nil
@@ -643,8 +658,8 @@ func titleOf(text string, atts []protocol.Attachment) string {
 
 // StartTaskIn puts a task in room roomID. With an empty string, no room. lang is the app language (ko, en); unknown values are dropped.
 // With by set, a room member called the owner's (ownerID) agent. The task is the owner's and records who called.
-func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string, idem *store.IdemClaim) (protocol.Task, error) {
-	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{roomID: roomID, by: by, idem: idem})
+func (h *hub) StartTaskIn(ownerID, agentID, roomID, text, lang string, atts []protocol.Attachment, by string, drafts bool, idem *store.IdemClaim) (protocol.Task, error) {
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{roomID: roomID, by: by, drafts: drafts && by == "", idem: idem})
 }
 
 // startOpts: roomID and by as in StartTaskIn; hidden keeps the task out of lists, quiet tells the agent nobody reads it;
@@ -654,19 +669,20 @@ type startOpts struct {
 	agentText          string // what the agent gets instead of text (the stored post stays text)
 	hidden, quiet      bool
 	via                *protocol.TaskVia // the screen entry that sent text (tasks.via)
+	drafts             bool              // tasks.draft
 	idem               *store.IdemClaim  // the request's key, settled with the task
 }
 
 // StartTaskVia starts a task from a screen entry. A malformed via is dropped and the task still starts;
 // a kept one gets the screen's title from the server, never the client's. quiet as in StartQuietTask.
-func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, idem *store.IdemClaim) (protocol.Task, error) {
+func (h *hub) StartTaskVia(ownerID, agentID, text, lang string, atts []protocol.Attachment, quiet bool, via *protocol.TaskVia, drafts bool, idem *store.IdemClaim) (protocol.Task, error) {
 	if via != nil && (!slices.Contains(protocol.TaskViaKinds, via.Kind) || !uicatalog.ValidBundleName(via.Screen)) {
 		via = nil
 	}
 	if via != nil {
 		via.Title = h.store.ScreenTitle(agentID, via.Screen) // outside the hub lock: one row read
 	}
-	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via, idem: idem})
+	return h.startTask(ownerID, agentID, text, lang, atts, startOpts{hidden: quiet, quiet: quiet, via: via, drafts: drafts && !quiet, idem: idem})
 }
 
 func (h *hub) startTask(ownerID, agentID, text, lang string, atts []protocol.Attachment, o startOpts) (protocol.Task, error) {
@@ -692,6 +708,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 		h.detach(taskID, atts)
 		return protocol.Task{}, err
 	}
+	if o.drafts {
+		if err := h.store.SetTaskDrafts(ownerID, t.ID, true); err != nil {
+			return h.failStart(ownerID, t.ID, lang, atts, err)
+		}
+	}
 	if lang != "ko" && lang != "en" {
 		lang = ""
 	}
@@ -712,7 +733,11 @@ func (h *hub) startTaskLocked(ownerID, agentID, text, lang string, atts []protoc
 	if roomID != "" {
 		context = h.roomContext(ownerID, roomID)
 	}
-	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: cmp.Or(o.agentText, text), Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet}, by))
+	var via string
+	if o.via != nil {
+		via = o.via.Kind // the words go as sent; where they came from is a field an agent may ignore
+	}
+	h.toAgent(agentID, h.askedBy(protocol.ServerMessage{Type: "task.start", Task: t.ID, Text: cmp.Or(o.agentText, text), Context: context, Lang: lang, Attachments: atts, Quiet: o.quiet, Via: via}, by))
 	return t.Task, nil
 }
 
@@ -846,12 +871,16 @@ func (h *hub) HideTask(ownerID, taskID string) error {
 	if !protocol.TaskFinished(t.State) {
 		return reject(http.StatusConflict, "진행 중인 대화는 멈춘 뒤에 지울 수 있어요")
 	}
+	if err := h.dropChatDrafts(t.AgentID, taskID); err != nil {
+		return err
+	}
 	audience := h.audience(ownerID, taskID) // after deletion it leaves the room posts and cannot be found
 	if err := h.store.HideTask(taskID); err != nil {
 		return err
 	}
 	msg := protocol.ClientMessage{Type: "task.removed", Task: &t.Task}
 	h.toClients(ownerID, msg)
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: t.AgentID}) // its previews went with it
 	for _, m := range audience {
 		h.toClients(m, msg)
 	}

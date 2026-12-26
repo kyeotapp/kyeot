@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// DefaultNotesURL is one release's public page in the GitHub API; %s is the version.
-const DefaultNotesURL = "https://api.github.com/repos/kyeotapp/kyeot/releases/tags/v%s"
+// DefaultNotesURL is the public release list in the GitHub API, newest first. One page: a server 100 releases behind misses the oldest.
+const DefaultNotesURL = "https://api.github.com/repos/kyeotapp/kyeot/releases?per_page=100"
 
 // DefaultLatestURL is the public release file holding the newest version number.
 const DefaultLatestURL = "https://github.com/kyeotapp/kyeot/releases/latest/download/VERSION"
@@ -69,7 +69,8 @@ func (s *Server) checkLatest(ctx context.Context) {
 	s.checkLatestWith(ctx, latestClient(s.opts.LatestClient))
 }
 
-// checkLatestWith stores the newest version and, when it changed, that version's release notes.
+// checkLatestWith stores the newest version and the notes of every release up to it.
+// Notes are read on every check, so ones fixed after publishing arrive; a failed read keeps the last ones of the same version.
 func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 	v, err := fetchLatest(ctx, client, s.opts.LatestURL, s.opts.Version)
 	if err != nil {
@@ -79,18 +80,14 @@ func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 		return
 	}
 	s.latestAt.Store(time.Now().UnixMilli())
-	if old := s.latest.Load(); old != nil && *old == v && (s.notes.Load() != nil || s.opts.NotesURL == "") {
-		return
-	}
 	if old := s.latest.Load(); old == nil || *old != v {
 		s.latest.Store(&v)
 		s.notes.Store(nil)
-		s.notesLang.Store(nil)
 	}
 	if s.opts.NotesURL == "" {
 		return
 	}
-	notes, byLang, err := fetchNotes(ctx, client, s.opts.NotesURL, v, s.opts.Version)
+	notes, err := fetchReleaseNotes(ctx, client, s.opts.NotesURL, v, s.opts.Version)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Printf("release notes: %v", err)
@@ -99,9 +96,6 @@ func (s *Server) checkLatestWith(ctx context.Context, client *http.Client) {
 	}
 	if p := s.latest.Load(); p != nil && *p == v { // a newer check may have won meanwhile
 		s.notes.Store(&notes)
-		if byLang != nil {
-			s.notesLang.Store(&byLang)
-		}
 	}
 }
 

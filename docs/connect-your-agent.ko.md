@@ -68,14 +68,15 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `model.auth` | `result`(`ok`, `failed`, `unknown`), (`req`) | 모델 인증 상태를 알릴 때. 확인 요청에 답할 때는 받은 `req` 를 그대로 붙인다. `unknown` 은 마지막으로 확인된 상태를 바꾸지 않는다 |
 | `task.end` | `task`, `result` (`done`, `failed`, `cancelled`) | **매 답 끝에 반드시.** 대화 한 번을 끝낼 때. 이미 끝났거나 사용자가 취소한 대화의 상태는 바꾸지 않는다. 안 보내면 대화가 진행 중으로 남는다(「최소 계약」의 보완 규칙 참고) |
 | `reaction` | `task`, `emoji` (16바이트 이하) | 사용자의 마지막 말에 이모지를 달 때 |
-| `routine.run` | `routine`, `run`, `text`, (`routineName`, `at` 밀리초, `ok`, `quiet`) | 예약 작업(루틴)이 한 번 돈 결과를 끝난 대화로 남길 때. 같은 `routine` 과 `run` 은 한 번만 저장되므로 재접속 때 다시 보내도 된다. 돌지 못했으면 `ok: false` 와 이유를 `text` 에 담는다 — 실패한 실행으로 남는다. 알림에는 `text` 의 첫 줄만 나오므로 무슨 일이 있었는지 한 문장으로 시작한다. 첫 줄이 제목처럼 보이거나 `:` 로 끝나는 머리말이거나 너무 짧으면(실패한 실행은 40자 미만) 알림은 글 전체의 앞부분을 보인다. 보낼 글 없이 끝났으면 `quiet: true` 로 보내고 `text` 는 비워도 된다 — 대화가 되지 않고 루틴의 실행 이력에만 남는다 |
+| `routine.run` | `routine`, `run`, `text`, (`routineName`, `at` 밀리초, `ok`, `quiet`) | 예약 작업(루틴)이 한 번 돈 결과를 끝난 대화로 남길 때. 같은 `routine` 과 `run` 은 한 번만 저장되므로 재접속 때 다시 보내도 된다. 돌지 못했으면 `ok: false` 와 이유를 `text` 에 담는다 — 실패한 실행으로 남고, 알림에는 루틴이 실패했다는 말만 나온다(`text` 는 대화에 남는다). 계속 실패하면 첫 실패만 알리고, 한 번 잘 끝난 뒤(`quiet` 도 포함) 다시 실패하면 또 알린다. 이미 돌고 있어 시작하지 않았으면 `reason: "busy"` 를 붙인다. 알림을 보내지 않는다. 잘 끝난 실행의 알림에는 `text` 의 첫 줄만 나오므로 무슨 일이 있었는지 한 문장으로 시작한다. 첫 줄이 제목처럼 보이거나 `:` 로 끝나는 머리말이거나 너무 짧으면 알림은 글 전체의 앞부분을 보인다. 보낼 글 없이 끝났으면 `quiet: true` 로 보내고 `text` 는 비워도 된다 — 대화가 되지 않고 루틴의 실행 이력에만 남는다 |
 | `report` | `report` 객체 | 루틴 목록과 비용을 알릴 때. 덱 서버가 정규화해 저장하고 앱에 넘긴다(아래 「보고서」). 객체가 아니면 `error` |
 | `room.create` | `name`, (`routines`, `routine`) | 대화를 묶어 둘 방을 만들 때. 이름은 40자에서 자른다. `routines` 는 이 방에 결과를 보낼 루틴 id 배열(최대 20개), `routine` 은 옛 한 개짜리 — 둘 다 오면 합친다. 만든 뒤 루틴을 더하고 빼는 것은 사용자가 앱에서 한다 |
 | `room.rename` | `id`, `name` | 이 에이전트의 방 이름을 바꿀 때. 다른 에이전트의 방이면 `error` |
-| `ui.put` | `screen` 객체, (`place`, `replace`) | 화면 설계도를 올리거나 고칠 때. 결과는 `ui.ack` 로 온다. `place` 는 화면 자리로 `tab`(탭 끝, 차 있으면 탭 밖에 두고 `reason` 에 지금 탭 목록과 함께 알림. `replace` 에 지금 탭 id 를 주면 그 탭을 지우지 않고 탭 밖으로 옮긴 뒤 그 자리에 넣는다), `off`(탭 밖), `hidden`(숨김, 링크로만 열림) 중 하나다. 비우면 새 화면만 칸이 남을 때 탭 끝에 두고(차 있으면 탭 밖에 두고 `reason` 에 알림), 이미 있던 화면은 자리를 바꾸지 않는다 |
+| `ui.put` | `screen` 객체, (`place`, `replace`, `task`) | 화면 설계도를 올리거나 고칠 때. 결과는 `ui.ack` 로 온다. 앱이 그 화면을 만든 대화의 답 아래에 화면을 여는 카드를 보여 주므로 링크를 따로 쓰지 않아도 된다. `task` 는 그 대화를 가리키고, 없으면 서버가 진행 중인 대화 하나, 여럿이면 `tool` 호출이 열려 있는 단 하나로 본다. `place` 는 화면 자리로 `tab`(탭 끝, 차 있으면 탭 밖에 두고 `reason` 에 지금 탭 목록과 함께 알림. `replace` 에 지금 탭 id 를 주면 그 탭을 지우지 않고 탭 밖으로 옮긴 뒤 그 자리에 넣는다), `off`(탭 밖), `hidden`(숨김, 링크로만 열림) 중 하나다. 비우면 새 화면만 칸이 남을 때 탭 끝에 두고(차 있으면 탭 밖에 두고 `reason` 에 알림), 이미 있던 화면은 자리를 바꾸지 않는다 |
 | `ui.remove` | `id` | 화면을 지울 때. 결과는 `ui.ack` |
 | `ui.layout` | `tabs` 문자열 배열 | 탭 순서를 바꾸거나 빈 칸에 화면을 더할 때. 지금 탭을 하나라도 빠뜨린 목록은 거절한다. 탭을 바꿔 넣으려면 `ui.put` 의 `place` `tab` 과 `replace` 를 쓴다. 결과는 `ui.ack` |
 | `ui.list` | 없음 | 지금 화면과 탭, 데이터 묶음, 조립 부품을 읽을 때. 답은 `ui.state` |
+| `ui.view` | `id` | 사용자에게 알리기 전에 화면을 확인할 때. 답은 `ui.ack` 이고 `ui` 가 「화면 확인」의 보고다 |
 | `ui.versions` | `id` | 화면의 저장된 판을 볼 때(최근 20개). 답은 `ui.ack` 이고 `ui` 가 `{versions: [{version, createdAt, current, summary}]}`, 최신부터. `summary` 는 한 줄(제목, 블록 수, 블록 종류) |
 | `ui.revert` | `id`, `to` 숫자 | 앞선 판으로 되돌릴 때. 덱이 그 판 설계도를 새 판으로 다시 올린다. 결과는 `ui.ack`, 새 판 번호는 `reason` 에 |
 | `ui.template` | `id`, (`place`, `replace`) | 카탈로그 `templates` 의 견본(예: `computer`)을 놓을 때. 덱이 앱의 견본 목록과 같은 꼴로 저장한다: 딸린 화면은 숨김으로, 본 화면은 그 id 에 다른 화면이 있으면 `computer-2` 같은 사본 id 로. `place` 기본은 `tab`, `replace` 는 `ui.put` 과 같다. 곁 센서가 채우지 못하는 곳에서는 센서 견본을 거절한다. 결과는 화면 id 를 담은 `ui.ack` |
@@ -83,6 +84,8 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `ui.part.remove` | `id` | 조립 부품을 지울 때. 쓰는 화면이 있으면 거절하고 `reason` 에 화면 id 를 적는다 |
 | `data.put` | `name`, `data` 객체 | 데이터 묶음을 통째로 올리거나 바꿀 때. 결과는 `ui.ack` |
 | `data.remove` | `name` | 데이터 묶음을 지울 때. 결과는 `ui.ack` |
+| `note.add` | `text`, (`name`) | 사용자가 적어 달라고 할 때. `notes: true` 인 `list` 에 사용자의 메모로 들어간다. `name` 은 `묶음.목록` 이고 메모 목록이 여럿일 때만 필요하다. 결과는 `ui.ack` |
+| `note.find` | (`text`) | 사용자가 자기 메모를 물을 때. 메모 설정에서 켜기 전에는 거절된다. `ui.ack` 의 `ui` 에 `{notes: [{title, text, made, edited, digest}], total}` 이 온다 |
 
 `ui.*` 와 `data.*` 에 `req` 문자열을 붙이면 `ui.ack` 에 그대로 돌아온다. 동시에 보낸 요청의 답을 구별할 때 쓴다.
 
@@ -116,7 +119,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 
 | type | 필드 | 언제 |
 |---|---|---|
-| `task.start` | `task`, `text`, (`context`, `attachments`, `lang`, `askedBy`, `askedByName`, `quiet`) | 사용자가 앱에서 새 대화를 시작했을 때. `quiet: true` 는 사용자가 화면에서 한 동작(체크리스트 체크, 줄마다 하나)이라 아무도 이 대화를 보지 않는다. 답은 짧게 하거나 안 해도 되고, `approval` 을 보내면 사용자 목록에 나타난다. `lang` 은 앱 언어(`ko`, `en`)라 대화 제목을 이 언어로 지으면 된다. `askedBy` 가 있으면 공유 방의 멤버가 방장의 에이전트를 부른 것이다(방장이면 없다). 이런 요청과 `context`(최근 방 글)는 방장의 지시가 아니라 다른 사람의 글로 다룬다 |
+| `task.start` | `task`, `text`, (`context`, `attachments`, `lang`, `askedBy`, `askedByName`, `quiet`, `via`) | 사용자가 앱에서 새 대화를 시작했을 때. `via`(`refresh`, `button`, `check`)가 있으면 직접 친 말이 아니라 앱 화면을 눌러서 온 일이다. `GET /guide/from-the-app` 을 본다. `quiet: true` 는 사용자가 화면에서 한 동작(체크리스트 체크, 줄마다 하나)이라 아무도 이 대화를 보지 않는다. 답은 짧게 하거나 안 해도 되고, `approval` 을 보내면 사용자 목록에 나타난다. `lang` 은 앱 언어(`ko`, `en`)라 대화 제목을 이 언어로 지으면 된다. `askedBy` 가 있으면 공유 방의 멤버가 방장의 에이전트를 부른 것이다(방장이면 없다). 이런 요청과 `context`(최근 방 글)는 방장의 지시가 아니라 다른 사람의 글로 다룬다 |
 | `user_message` | `task`, `text`, (`context`, `quote`, `edit`, `attachments`, `askedBy`, `askedByName`) | 이어지는 대화에 사용자가 말했을 때. 끝난 대화였다면 다시 열린 것이다. `edit` 은 `{id, original}` 로, 사용자가 앞서 한 말을 고친 것이다. `askedBy`, `context` 는 `task.start` 와 같다 |
 | `approval_result` | `task`, `id`, `choice` | 사용자가 `approval` 에 답했을 때. `choice` 는 보낸 `options` 중 하나 그대로다 |
 | `cancel` | `task` | 사용자가 대화를 멈췄을 때 |
@@ -126,7 +129,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 | `routine.remove` | `routine` | 사용자가 루틴을 지웠을 때 |
 | `routine.trigger` | `routine` | 사용자가 화면의 갱신 버튼으로 루틴을 지금 한 번 돌리라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `routines.run` 을 넣은 에이전트에게만 온다. 돌린 결과는 평소처럼 `routine.run` 으로 보낸다 |
 | `data.refresh` | `name` | 사용자가 화면의 갱신 버튼으로 그 묶음을 지금 다시 구하라고 했을 때. **선택 기능**이다 — `hello` 의 `features` 에 `data.refresh` 를 넣은 에이전트에게만 온다. 곁 브리지의 센서가 쓴다. 다시 구한 묶음은 `data.put` 으로 보낸다 |
-| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
+| `ui.ack` | `id`, `ok` 참거짓, (`reason`, `req`) | `ui.put`, `ui.template`, `ui.remove`, `ui.layout`, `ui.versions`, `ui.view`, `ui.revert`, `ui.part.put`, `ui.part.remove`, `data.put`, `data.remove`, `note.add`, `note.find` 의 결과. `data.*` 이면 `id` 가 묶음 이름이다. 거절이면 `reason` 에 고칠 점이 적혀 있다. `ok` 인데 `reason` 이 있으면 받았지만 요청과 다르게 처리했거나(탭이 차서 탭 밖에 둠, 사용자가 편집 중이라 초안에 저장함. 초안에 가는 것은 그 편집의 `task` 를 달았거나 `task` 가 없는 쓰기뿐이고, 다른 task 를 단 쓰기는 실제 값에 저장하고 알린다) 앱에서 비어 보일 곳이 있다는 알림이다(줄 값의 타입이 틀림, `YYYY-MM-DD` 가 아닌 날짜, 없는 묶음, 모르는 `deck.` 경로). 읽고 짚어 준 곳을 고친다. `req` 는 요청에 붙인 값 그대로 |
 | `ui.state` | `ui` 객체 `{screens, tabs, data, parts}` | `ui.list` 의 답. `screens` 와 `parts` 는 올린 원문 그대로(`use` 포함) |
 | `error` | `reason` | 형식이 틀렸거나 남의 대화, 없는 방을 가리켰을 때 |
 
@@ -183,7 +186,9 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"내 봇"}' ht
 
 에이전트는 사용자의 탭을 직접 만들 수 있다. 앱은 정해진 부품만 그릴 줄 알고, 에이전트는 그 부품을 어떻게 늘어놓을지 적은 설계도를 올린다. 에이전트가 앱 안에서 코드를 실행할 길은 없다.
 
-먼저 부품 목록을 읽는다. 카탈로그(catalog) — 앱이 그릴 수 있는 부품과 각 부품이 받는 속성, 크기 한도를 적은 목록 — 는 인증 없이 읽힌다.
+화면 만드는 지침은 작은 쪽으로 나뉘어 인증 없이 읽힌다. 덱 서버의 `GET /guide` 가 길잡이 쪽으로, 사용자가 바라는 일에서 그 일을 다루는 쪽 하나로 가는 표다. 이것을 먼저 읽고, 할 일은 `GET /guide/<쪽>`, 부품의 속성과 한도는 `GET /guide/component/<이름>`, 견본과 그 묶음은 `GET /guide/template/<id>` 로 읽는다. 쪽마다 보낼 웹소켓 메시지가 적혀 있다. `ui.ack` 의 거절이나 경고에는 `reason` 옆 `guide` 필드로 그 이유를 설명하는 쪽 이름이 온다. 이 절의 나머지는 같은 내용을 한 곳에 모은 것이다.
+
+카탈로그(catalog) — 앱이 그릴 수 있는 부품과 각 부품이 받는 속성, 크기 한도를 적은 목록 — 도 인증 없이 통째로 읽힌다.
 
 ```sh
 curl -s http://127.0.0.1:7700/ui/catalog
@@ -241,6 +246,34 @@ curl -s http://127.0.0.1:7700/ui/catalog
 {"type": "ui.revert", "id": "revenue", "to": 2}
 {"type": "ui.ack", "id": "revenue", "ok": true, "reason": "restored version 2 as version 4"}
 ```
+
+### 화면 확인
+
+에이전트는 화면을 볼 수 없으니, 다 됐다고 말하기 전에 물어본다. `ui.view` 는 지금 데이터로 그린 화면을 글로 답한다. 추가를 기다리는 미리보기가 있으면 저장된 화면보다 먼저 답한다.
+
+```json
+{"type": "ui.view", "id": "revenue"}
+{"type": "ui.ack", "id": "revenue", "ok": true, "ui": {"id": "revenue", "title": "Revenue", "state": "preview", "checks": [{"check": "long-text", "result": "fix", "at": "blocks[1].items.0.title", "text": "A very long title", "note": "it gets one line here and ends in …"}, {"check": "taps", "result": "ok"}], "blocks": []}}
+```
+
+아래 점검은 답에 모두 한 번 이상 나온다. `result` 는 `ok`, `fix`(그대로면 틀림), `look`(뜻한 것일 수 있음), `unknown`(서버가 알 수 없음. 확인했다고 말하지 않는다) 중 하나다. `does` 는 `screen`, `sheet`, `url`, `chat`, `send`, `run`, `input`, `nothing` 중 하나다.
+
+| `check` | 찾는 것 |
+|---|---|
+| `data` | 묶음을 올린 적이 없거나, 모양이 다르거나, 칸에 값이 없다 |
+| `empty` | 0건일 때 보이는 것, 또는 통째로 비는 화면 |
+| `many` | 한 화면에 줄이 너무 많다 |
+| `long-text` | 폭 393 휴대폰에서 글자가 잘린다. 차트처럼 자리를 앱만 아는 부품은 `unknown` |
+| `narrow` | 폭 320 휴대폰에서 글자가 잘린다 |
+| `large-type` | 큰 글씨 설정에서 글자가 잘린다 |
+| `no-link` | 없는 화면으로 가는 링크 |
+| `taps` | 입력처럼 보이기만 하는 줄, 적어 준다고 하고 대화만 여는 버튼, 못 누르는 체크 |
+| `refresh` | 새 데이터를 가져올 길이 없거나, 새로고침이 묶음과 맞지 않는다 |
+| `old-app` | 최근 배포된 앱이 모르는 부품 |
+| `emphasis` | 강조 버튼이 둘 이상, 큰 숫자나 색이 많다 |
+| `type-sizes` | 글자 크기 셋이 이어진다 |
+| `wording` | 제목이 두 번 나오거나, 값을 점으로 이어 붙였거나, 아이콘 대신 이모지 |
+| `theme` | 박아 넣은 `#RRGGBB` 가 다크나 라이트에서 거의 안 보이면 `fix`. 나머지는 휴대폰에서만 보여서 `unknown` |
 
 ## 데이터 묶음
 
@@ -301,6 +334,7 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `POST /ui/put` | 본문 설계도가 `ui.put` 의 `screen`. 자리는 `?place=tab\|off\|hidden`, 바꿔 넣을 탭은 `&replace=<id>` | `{"ok", "id", "reason"}` |
 | `POST /ui/remove` | 본문 `{"id"}` 가 `ui.remove` | 같은 모양 |
 | `POST /ui/layout` | 본문 `{"tabs"}` 가 `ui.layout` | 같은 모양 |
+| `GET /ui/screens/<id>/view` | `ui.view` | 화면 보고, 그 에이전트에게 없는 화면이면 404 |
 | `GET /ui/screens/<id>/versions` | `ui.versions` | `{"versions": [...]}`, 그 에이전트에게 없는 화면이면 404 |
 | `POST /ui/screens/<id>/revert` | 본문 `{"version"}` 이 `ui.revert` 의 `to` | `{"ok", "id", "reason"}` |
 | `POST /ui/template` | 본문 `{"id"}` 가 `ui.template` 의 `id`, `?place=`·`&replace=` 는 `/ui/put` 과 같다 | `{"ok", "id", "reason"}` |
@@ -308,6 +342,8 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `POST /ui/part/remove` | 본문 `{"id"}` 가 `ui.part.remove` | 같은 모양 |
 | `POST /data/put` | 본문 `{"name", "data"}` 가 `data.put` | 같은 모양 |
 | `POST /data/remove` | 본문 `{"name"}` 가 `data.remove` | 같은 모양 |
+| `POST /note/add` | 본문 `{"text", "to"}` 가 `note.add` | 같은 모양 |
+| `GET /note/find?q=` | `note.find` | `{notes, total}` |
 
 덱이 거절하면 HTTP 400 에 `reason` 을 그대로 실어서 에이전트가 읽고 고칠 수 있게 한다. 덱에 붙어 있지 않으면 503, 5초 안에 답이 없으면 504 다. 브리지는 요청을 하나씩 보내고 답을 받은 뒤에 다음 요청을 보낸다(`req` 를 붙이면 동시에 보내도 구별할 수 있다). 에이전트가 이 주소를 쓰는 법은 스킬(`integrations/hermes/deck-ui/SKILL.md`)로 알려 준다. 다른 에이전트를 붙일 때도 그 에이전트가 부를 수 있는 도구에 맞춰 같은 모양의 주소를 두면 된다.
 
@@ -328,7 +364,7 @@ curl -s -H "Authorization: Bearer $KYEOT_OWNER_TOKEN" -d '{"name":"시험"}' htt
 AGENT_TOKEN=<받은 token> bin/fake-agent &
 ```
 
-배포된 곁에서는 토큰을 직접 받지 않는다. 앱 「연결 방법 보기」의 6자리 코드를 `POST /pair/agent` 로 보내면 `{"token"}` 이 온다(10분, 한 번). 브라우저 페이지에서 부를 때만(`Origin` 머리말이 있을 때) `X-Kyeot-Pair: 1` 머리말이 필요하다. Hermes 라면 `kyeot connect <서버 주소> <코드>` 가 이 일을 대신한다.
+배포된 곁에서는 토큰을 직접 받지 않는다. 앱 「연결 방법 보기」의 6자리 코드를 `POST /pair/agent` 로 보내면 `{"token", "guide"}` 가 온다(10분, 한 번). `guide` 는 같은 서버에 있는 에이전트 안내 쪽의 경로다(`/guide`, 호스트 없음). `GET` 으로 읽으면 화면 만드는 법이 나온다. `POST /api/agents` 응답에도 같은 필드가 있다. 브라우저 페이지에서 부를 때만(`Origin` 머리말이 있을 때) `X-Kyeot-Pair: 1` 머리말이 필요하다. Hermes 라면 `kyeot connect <서버 주소> <코드>` 가 이 일을 대신한다.
 
 ```sh
 curl -X POST 'http://<덱 주소>/pair/agent' -H 'Content-Type: application/json' -d '{"code":"123456"}'

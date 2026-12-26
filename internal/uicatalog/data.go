@@ -24,6 +24,7 @@ func DataWarnings(screens []json.RawMessage, name string, raw []byte) []DataWarn
 
 type parsedScreen struct {
 	ID     string                       `json:"id"`
+	Title  string                       `json:"title"`
 	Blocks []map[string]json.RawMessage `json:"blocks"`
 }
 

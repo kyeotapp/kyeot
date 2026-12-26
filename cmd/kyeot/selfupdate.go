@@ -469,6 +469,7 @@ func rollBack(dataDir, dbPath, exe string, st *updateState) (startAction, error)
 		return startAction{}, err
 	}
 	log.Printf("update: %s did not start, rolled back to %s", st.To, st.From)
+	takeBackSkill()
 	return startAction{execOld: exe}, nil
 }
 

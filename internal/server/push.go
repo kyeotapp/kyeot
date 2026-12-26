@@ -26,41 +26,44 @@ const deviceHeader = "X-Kyeot-Device"
 // deviceID is the id this server issued to one phone at registration: 128 random bits, lowercase hex. Unique only within one account.
 var deviceID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-const (
-	answerFallback   = "답이 도착했어요"
-	approvalFallback = "확인이 필요해요"
-)
-
-const noEffect = "하는 일 설명이 없어요"
-
 // approvalPushBody is what the push says about an approval: the plain-words effect, never the raw command or the
 // English classification. An agent that sends neither effect nor any description gets its first question line.
-func approvalPushBody(msg protocol.AgentMessage) string {
+func approvalPushBody(msg protocol.AgentMessage) words {
 	switch {
 	case msg.Kind == "choice":
-		return msg.Question
+		return asWritten(msg.Question)
 	case msg.Effect != "":
-		return msg.Effect
+		return asWritten(msg.Effect)
 	case msg.Why != "" || msg.Context != "" || len(msg.Impact) > 0:
 		return noEffect
 	}
 	line, _, _ := strings.Cut(strings.TrimSpace(msg.Question), "\n")
-	return line
+	return asWritten(line)
 }
 
 // notify pushes only to people whose app is closed. With members, also to members of shared rooms holding that task as a post (routine results only). Called under the hub lock.
-func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, members bool) {
+// Each returned channel gives one person's pushTo result.
+func (h *hub) notify(a store.AgentAuth, taskID string, body, fallback words, kind string, members bool) (sent []<-chan bool) {
 	screen := h.store.ScreenOfTask(taskID)
 	if h.push == nil || (h.store.TaskHidden(taskID) && screen == "") {
-		return
+		return nil
 	}
 	var name string
 	if ag, err := h.store.Agent(a.ID); err == nil {
 		name = ag.Name
 	}
 	title := cmp.Or(name, a.ID)
-	body = pushText(body, pushBodyRunes)
-	n := push.Notice{Title: title, Body: cmp.Or(body, fallback), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: body}
+	notice := func(lang string) push.Notice {
+		text := pushText(body.in(lang), pushBodyRunes)
+		if rawError.MatchString(text) {
+			text = ""
+		}
+		n := push.Notice{Title: title, Body: cmp.Or(text, fallback.in(lang)), TaskID: taskID, AgentID: a.ID, ScreenID: screen, Kind: kind, From: name, Text: text}
+		if kind == "task.failed" { // the relay's own text already says it failed
+			n.From, n.Text = "", name
+		}
+		return n
+	}
 	to := []string{a.OwnerID}
 	if members {
 		to = append(to, h.audience(a.OwnerID, taskID)...)
@@ -70,34 +73,51 @@ func (h *hub) notify(a store.AgentAuth, taskID, body, fallback, kind string, mem
 		if mk != "" && h.store.PushMuted(owner, a.ID, mk) {
 			continue
 		}
-		h.pushTo(owner, n)
+		if ok := h.pushTo(owner, notice); ok != nil {
+			sent = append(sent, ok)
+		}
 	}
+	return sent
 }
 
-func (h *hub) pushTo(owner string, n push.Notice) {
-	n.ServerID = h.store.ServerID()
+// pushTo sends each phone the notice in its own language; notice runs outside the hub lock.
+// It returns nil when nothing is to be sent, else a channel that gives whether any phone's push was accepted.
+func (h *hub) pushTo(owner string, notice func(lang string) push.Notice) <-chan bool {
+	return h.pushPhones(owner, true, notice)
+}
+
+// pushPhones is pushTo. tabCounts false: an open web tab does not keep phones quiet, for what the owner asked to be told at a set time.
+func (h *hub) pushPhones(owner string, tabCounts bool, notice func(lang string) push.Notice) <-chan bool {
 	open := map[string]bool{} // phones whose app is open now
 	for p, o := range h.clients {
 		if o != owner {
 			continue
 		}
+		if p.device == "" && !tabCounts {
+			continue
+		}
 		if p.device == "" {
-			return // a web tab, a phone not registered here yet, or an older app can't say which phone it is: treat all of them as open
+			return nil // a web tab, a phone not registered here yet, or an older app can't say which phone it is: treat all of them as open
 		}
 		open[p.device] = true
 	}
 	devices, err := h.store.Devices(owner)
 	if err != nil || len(devices) == 0 {
-		return
+		return nil
 	}
+	result := make(chan bool, 1)
 	h.pushes.Add(1)
 	go func() {
 		defer h.pushes.Done()
+		accepted := false
+		defer func() { result <- accepted }()
 		for _, d := range devices {
 			_, relay := h.push.(*push.Relay)
 			if d.Platform != "ios" || open[d.DeviceID] || relay != (d.RelayGrant != "") {
 				continue
 			}
+			n := notice(d.Lang)
+			n.ServerID = h.store.ServerID()
 			to := push.Device{Token: d.Token, Env: d.Env, Grant: d.RelayGrant}
 			if key := push.ParseRelayKey(d.RelayKey); relay && key != nil && n.Text != "" {
 				if ctr, err := h.store.NextRelayCtr(owner, d.Token); err == nil {
@@ -107,6 +127,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			ctx, cancel := context.WithTimeout(h.pushCtx, 20*time.Second)
 			err := h.push.Send(ctx, to, n)
 			cancel()
+			accepted = accepted || err == nil || errors.Is(err, push.ErrWrongEnv) // a wrong env was still delivered
 			switch {
 			case err == nil:
 			case errors.Is(err, push.ErrBadToken):
@@ -127,6 +148,7 @@ func (h *hub) pushTo(owner string, n push.Notice) {
 			}
 		}
 	}()
+	return result
 }
 
 var deviceToken = regexp.MustCompile(`^[0-9a-fA-F]{32,200}$`)
@@ -137,9 +159,13 @@ func (s *Server) deviceRoutes() {
 			Token, Platform, Env, DeviceID string
 			RelayGrant                     string  `json:"relay_grant"`
 			RelayKey                       *string `json:"relay_key"` // plan D: the phone's key for this grant. Absent keeps the stored one, "" clears it
+			Lang                           string  // the app's language: ko or en
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4<<10)).Decode(&b); err != nil {
 			return reject(http.StatusBadRequest, "invalid json")
+		}
+		if b.Lang != "ko" && b.Lang != "en" {
+			b.Lang = ""
 		}
 		_, relay := s.opts.Push.(*push.Relay)
 		var d store.Device
@@ -170,6 +196,7 @@ func (s *Server) deviceRoutes() {
 			}
 			d = store.Device{Token: b.Token, Platform: b.Platform, Env: b.Env, DeviceID: b.DeviceID}
 		}
+		d.Lang = b.Lang
 		var err error
 		if deviceID.MatchString(b.DeviceID) {
 			err = s.store.SaveDevice(owner, d)

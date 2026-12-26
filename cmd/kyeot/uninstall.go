@@ -162,9 +162,9 @@ func runUninstall(p uninstallPlan, args []string, in io.Reader, out io.Writer) e
 		case res == deckui.Removed:
 			removed = append(removed, "화면 스킬 "+path)
 		case res == deckui.MovedOld:
-			removed = append(removed, "옛 판 화면 스킬 "+path+" (.bak-<시각> 으로 옮겼다)")
+			removed = append(removed, "화면 스킬 "+path+" (곁이 깐 내용과 달라 .bak-<시각> 으로 옮겼다)")
 		case res == deckui.Kept:
-			kept = append(kept, "화면 스킬 "+path+" — 손본 사본이거나 링크라 두었다")
+			kept = append(kept, "화면 스킬 "+path+" — 링크라 두었다")
 		}
 	}
 

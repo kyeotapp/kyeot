@@ -127,8 +127,9 @@ func TestUninstallRemovesOurSkillsOnly(t *testing.T) {
 			t.Errorf("our skill remained: %s", gone)
 		}
 	}
-	if !exists(deckui.Path(edited)) || !exists(bak) {
-		t.Error("deleted an edited copy or .bak")
+	moved, _ := filepath.Glob(deckui.Path(edited) + ".bak-*")
+	if exists(deckui.Path(edited)) || len(moved) != 1 || !exists(bak) {
+		t.Errorf("an edited copy is moved to .bak, and an earlier .bak stays: %v", moved)
 	}
-	mustContain(t, out.String(), "화면 스킬 "+deckui.Path(prof), "손본 사본이거나 링크라 두었다")
+	mustContain(t, out.String(), "화면 스킬 "+deckui.Path(prof), "곁이 깐 내용과 달라 .bak-<시각> 으로 옮겼다")
 }

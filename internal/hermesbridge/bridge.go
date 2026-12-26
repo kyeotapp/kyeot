@@ -42,6 +42,8 @@ type Config struct {
 	UIAddr            string                              // local address (loopback only); empty means not opened
 	UIRouter          *UIRouter                           // if set, attaches here under UIKey instead of UIAddr (several profiles on one computer)
 	UIKey             string                              // screen address key (/h/<key>) of a non-default profile
+	OnUIReady         func(addr string)                   // the local address is open at addr (host:port, the one really opened); called before the deck is dialed
+	OnUIFailed        func(err error)                     // the local address was wanted and could not be opened
 	UIProfile         bool                                // non-default profile; does not attach without a key
 	UITimeout         time.Duration                       // how long the local address waits for the deck reply (default 5s)
 	ApprovalWait      time.Duration                       // for tests; empty reads Hermes approvals.timeout (default 300s)
@@ -95,6 +97,7 @@ type Bridge struct {
 	uiMu        sync.Mutex                  // one local-address request at a time
 	uiWait      chan protocol.ServerMessage // the request awaiting a reply now; guarded by b.mu
 	uiListening bool
+	uiAddr      string // address ListenUI opened; the router knows its own
 
 	sensors       []sensor
 	sensorRunning bool
@@ -133,7 +136,7 @@ func New(cfg Config) *Bridge {
 		if cfg.DiskMeasure != nil {
 			dk.Measure = cfg.DiskMeasure
 		}
-		sy := system.New(b.pushSensor(system.BundleName))
+		sy := system.New(filepath.Join(cfg.SensorDir, system.BundleName), b.pushSensor(system.BundleName))
 		if cfg.SystemMeasure != nil {
 			sy.Measure = cfg.SystemMeasure
 		}
@@ -155,6 +158,18 @@ func (b *Bridge) pushSensor(name string) func(json.RawMessage) {
 
 func sessionID(task string) string { return "deck-" + task }
 
+func (b *Bridge) uiReady(addr string) {
+	if b.cfg.OnUIReady != nil {
+		b.cfg.OnUIReady(addr)
+	}
+}
+
+func (b *Bridge) uiFailed(err error) {
+	if b.cfg.OnUIFailed != nil {
+		b.cfg.OnUIFailed(err)
+	}
+}
+
 // Run stays attached to the deck until ctx ends, reconnecting if dropped.
 func (b *Bridge) Run(ctx context.Context) error {
 	b.mu.Lock()
@@ -163,16 +178,21 @@ func (b *Bridge) Run(ctx context.Context) error {
 	if b.cfg.UIRouter != nil {
 		if detach, err := b.cfg.UIRouter.attach(ctx, b.cfg.UIKey, b.cfg.UIProfile, b); err != nil {
 			log.Printf("cannot open local address, screen upload is off: %v", err)
+			b.uiFailed(err)
 		} else {
 			defer detach()
 			b.mu.Lock()
 			b.uiListening = true
 			b.mu.Unlock()
+			b.uiReady(b.cfg.UIRouter.Addr())
 		}
 	}
 	if listen {
-		if _, err := b.ListenUI(ctx); err != nil { // conversations continue even if the screen endpoint cannot open
+		if addr, err := b.ListenUI(ctx); err != nil { // conversations continue even if the screen endpoint cannot open
 			log.Printf("cannot open local address, screen upload is off: %v", err)
+			b.uiFailed(err)
+		} else {
+			b.uiReady(addr)
 		}
 	}
 	go b.cleanUploads(ctx)
@@ -462,6 +482,23 @@ func (b *Bridge) publishStatus() {
 	b.send(protocol.AgentMessage{Type: "status", State: state})
 }
 
+// viaGuideLine ends the words Hermes gets from a screen entry (task.start with via: a refresh button, a quiet button, a tick).
+// Those words are the entry's own text, so nothing else in them says they came from the app; the line names the page that handles them.
+const viaGuideLine = "(guide: from-the-app)"
+
+// withoutViaLine takes the marker off the end of words somebody wrote: a person, a room member or pasted material may
+// end with that very line, and Hermes must be able to trust that only the bridge puts it there.
+func withoutViaLine(text string) string {
+	for {
+		trimmed := strings.TrimRight(text, " \t\r\n")
+		rest, ok := strings.CutSuffix(trimmed, viaGuideLine)
+		if !ok || (rest != "" && !strings.HasSuffix(rest, "\n")) {
+			return text
+		}
+		text = strings.TrimRight(rest, " \t\r\n")
+	}
+}
+
 func (b *Bridge) handle(ctx context.Context, msg protocol.ServerMessage) {
 	switch msg.Type {
 	case "model.check":
@@ -470,7 +507,10 @@ func (b *Bridge) handle(ctx context.Context, msg protocol.ServerMessage) {
 		b.mu.Lock()
 		b.asks[msg.Task] = askOf(msg.Text)
 		b.mu.Unlock()
-		body := msg.Text
+		body := withoutViaLine(msg.Text)
+		if msg.Type == "task.start" && msg.Via != "" {
+			body += "\n" + viaGuideLine
+		}
 		if msg.Edit != nil { // edited message: quote the original to Hermes and add a note line
 			body = protocol.EditNote + body
 		}

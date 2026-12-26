@@ -41,6 +41,9 @@ var schemaFingerprints = map[int]string{
 	19: "4fc897e4f166190d", // devices.relay_key, devices.relay_ctr (plan D)
 	20: "fe1aedb3b23d57d0", // push_mutes
 	21: "f8c7d13b590c86ca", // list_marks.seen
+	22: "7407be414cf4f180", // devices.lang, agent_routines.alerted_task, agent_routines.outcome_at
+	23: "a92df801180ebff9", // user_rows, note_lists
+	24: "e13dae237e0d5e1e", // tasks.drafts, ui_drafts.chat, ui_drafts.place, ui_drafts.data_at, ui_data.born_in
 }
 
 func schemaFingerprint() string {
@@ -77,6 +80,9 @@ var dataFixFingerprints = map[int]string{
 	19: "ae6316d61e0454f2",
 	20: "ae6316d61e0454f2",
 	21: "ae6316d61e0454f2",
+	22: "ae6316d61e0454f2",
+	23: "ae6316d61e0454f2",
+	24: "ae6316d61e0454f2",
 }
 
 var dataFixFuncs = []string{"migrate", "migrateUploadsUsed", "uniqueRuns", "scanStrings", "DefaultAvatar"}

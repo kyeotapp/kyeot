@@ -254,23 +254,6 @@ func TestNoUpdaterNoRoutes(t *testing.T) {
 	}
 }
 
-func TestReleaseNotes(t *testing.T) {
-	body := "## What's Changed\n* feat: reading marks stay by @someone in https://github.com/kyeotapp/kyeot/pull/15\n* fix: **bold** `code` [link](https://x.test) ‮evil‬ by @a in https://x\n- third\n* 4\n* 5\n* 6\n\nplain line\n"
-	got := releaseNotes(body)
-	want := []string{"feat: reading marks stay", "fix: bold code link evil", "third", "4", "5"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %q", got)
-	}
-	sec := releaseNotes("intro\n* not this\n## 바뀐 점\n- 읽음 표시를 기억해요\n## What's Changed\n* pr list\n")
-	if !slices.Equal(sec, []string{"읽음 표시를 기억해요"}) {
-		t.Fatalf("section: %q", sec)
-	}
-	long := releaseNotes("* " + strings.Repeat("가", 300))
-	if len([]rune(long[0])) != noteRunes {
-		t.Fatalf("long line %d", len([]rune(long[0])))
-	}
-}
-
 func TestNotesFollowLatest(t *testing.T) {
 	seen := &latestSeen{}
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -278,14 +261,14 @@ func TestNotesFollowLatest(t *testing.T) {
 		switch r.URL.Path {
 		case "/VERSION":
 			w.Write([]byte("0.2.0\n"))
-		case "/releases/tags/v0.2.0":
-			json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.2.0", "body": "* feat: new thing by @x in https://y"})
+		case "/releases":
+			json.NewEncoder(w).Encode([]map[string]string{{"tag_name": "v0.2.0", "body": "* feat: new thing by @x in https://y"}})
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(ts.Close)
-	vs := versionServer(t, Options{Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/releases/tags/v%s", LatestClient: ts.Client()})
+	vs := versionServer(t, Options{Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/releases", LatestClient: ts.Client()})
 	waitLatest(t, vs.URL)
 	deadline := time.Now().Add(testlimit.Wait)
 	for {
@@ -304,13 +287,35 @@ func TestNotesFollowLatest(t *testing.T) {
 	}
 }
 
-func TestNotesWrongTagDropped(t *testing.T) {
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.3.0", "body": "* other release"})
-	}))
+// Every release a server skipped is told, newest first; ones it already has, newer than latest, unfinished or without notes are not mixed up.
+func TestFetchReleaseNotes(t *testing.T) {
+	type rel map[string]any
+	list := []rel{
+		{"tag_name": "v0.3.0", "body": "* not latest yet"},
+		{"tag_name": "v0.1.9", "body": "## Changes\n- nine\n## 바뀐 점\n- 아홉\n"}, // made after 0.1.10
+		{"tag_name": "v0.2.0", "body": "* newest"},
+		{"tag_name": "v0.1.11", "body": "* draft", "draft": true},
+		{"tag_name": "v0.1.12", "body": "* beta", "prerelease": true},
+		{"tag_name": "app-1.0", "body": "* other"},
+		{"tag_name": "v0.1.10", "body": ""},
+		{"tag_name": "v0.1.8", "body": "* running now"},
+		{"tag_name": "v0.1.7", "body": "* older"},
+	}
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(list) }))
 	t.Cleanup(ts.Close)
-	if _, _, err := fetchNotes(context.Background(), ts.Client(), ts.URL+"/%s", "0.2.0", "0.1.0"); err == nil {
-		t.Fatal("a different tag must give no notes")
+	got, err := fetchReleaseNotes(context.Background(), ts.Client(), ts.URL, "0.2.0", "0.1.8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(got)
+	if want := `[{"release":"0.2.0","notes":["newest"]},{"release":"0.1.10"},{"release":"0.1.9","notes":["nine"],"notesByLang":{"en":["nine"],"ko":["아홉"]}}]`; string(b) != want {
+		t.Fatalf("got %s", b)
+	}
+	if got, err := fetchReleaseNotes(context.Background(), ts.Client(), ts.URL, "0.2.0", "0.2.0"); err != nil || len(got) != 1 {
+		t.Fatalf("already on latest: %v %v", got, err)
+	}
+	if _, err := fetchReleaseNotes(context.Background(), ts.Client(), ts.URL, "0.2.1", "0.1.8"); err == nil {
+		t.Fatal("a list without latest must fail, not tell older notes as the newest")
 	}
 }
 
@@ -337,6 +342,8 @@ func TestSelfUpdateNoReasonWhileRunning(t *testing.T) {
 func TestNotesRetried(t *testing.T) {
 	var fails atomic.Int32
 	fails.Store(1)
+	var body atomic.Value
+	body.Store("* back")
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/VERSION" {
 			w.Write([]byte("0.2.0\n"))
@@ -346,10 +353,10 @@ func TestNotesRetried(t *testing.T) {
 			http.Error(w, "busy", http.StatusBadGateway)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.2.0", "body": "* back"})
+		json.NewEncoder(w).Encode([]map[string]string{{"tag_name": "v0.2.0", "body": body.Load().(string)}})
 	}))
 	t.Cleanup(ts.Close)
-	srv, err := New(Options{DBPath: ":memory:", OwnerToken: testOwner, UploadDir: t.TempDir(), Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/n/%s", LatestClient: ts.Client(), LatestEvery: time.Hour})
+	srv, err := New(Options{DBPath: ":memory:", OwnerToken: testOwner, UploadDir: t.TempDir(), Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/n", LatestClient: ts.Client(), LatestEvery: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,8 +369,25 @@ func TestNotesRetried(t *testing.T) {
 		t.Fatal("notes after a failed fetch")
 	}
 	srv.checkLatest(context.Background())
-	if n := srv.notes.Load(); n == nil || !slices.Equal(*n, []string{"back"}) {
+	if n := srv.notes.Load(); n == nil || !slices.Equal((*n)[0].Notes, []string{"back"}) {
 		t.Fatalf("notes not retried: %v", n)
+	}
+	body.Store("* fixed after publishing")
+	srv.checkLatest(context.Background())
+	if n := srv.notes.Load(); !slices.Equal((*n)[0].Notes, []string{"fixed after publishing"}) {
+		t.Fatalf("edited notes not read: %v", n)
+	}
+	fails.Store(1)
+	srv.checkLatest(context.Background())
+	if n := srv.notes.Load(); n == nil || !slices.Equal((*n)[0].Notes, []string{"fixed after publishing"}) {
+		t.Fatalf("a failed read must keep the notes: %v", n)
+	}
+	older := "0.1.9"
+	srv.latest.Store(&older)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/version", nil))
+	if strings.Contains(rec.Body.String(), "fixed after publishing") {
+		t.Fatalf("notes of another version: %s", rec.Body)
 	}
 }
 
@@ -408,33 +432,19 @@ func TestSelfUpdateInfo(t *testing.T) {
 	}
 }
 
-func TestNotesByLang(t *testing.T) {
-	body := "## Changes\n- Bars take pending cells\n## 바뀐 점\n- 아직 안 센 칸을 빗금으로 그려요\n## What's Changed\n* pr by @a in https://x\n"
-	got := notesByLang(body)
-	if !slices.Equal(got["en"], []string{"Bars take pending cells"}) || !slices.Equal(got["ko"], []string{"아직 안 센 칸을 빗금으로 그려요"}) || len(got) != 2 {
-		t.Fatalf("by lang: %q", got)
-	}
-	if !slices.Equal(releaseNotes(body), []string{"Bars take pending cells"}) {
-		t.Fatalf("latestNotes keeps the first section: %q", releaseNotes(body))
-	}
-	if notesByLang("* only a list\n") != nil {
-		t.Fatal("no headings, no languages")
-	}
-}
-
 func TestVersionNotesByLang(t *testing.T) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/VERSION":
 			w.Write([]byte("0.2.0\n"))
-		case "/releases/tags/v0.2.0":
-			json.NewEncoder(w).Encode(map[string]string{"tag_name": "v0.2.0", "body": "## Changes\n- New thing\n## 바뀐 점\n- 새 기능\n"})
+		case "/releases":
+			json.NewEncoder(w).Encode([]map[string]string{{"tag_name": "v0.2.0", "body": "## Changes\n- New thing\n## 바뀐 점\n- 새 기능\n"}, {"tag_name": "v0.1.7"}, {"tag_name": "v0.1.6", "body": "* running"}})
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(ts.Close)
-	vs := versionServer(t, Options{Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/releases/tags/v%s", LatestClient: ts.Client()})
+	vs := versionServer(t, Options{Version: "0.1.6", LatestURL: ts.URL + "/VERSION", NotesURL: ts.URL + "/releases", LatestClient: ts.Client()})
 	waitLatest(t, vs.URL)
 	deadline := time.Now().Add(testlimit.Wait)
 	for {
@@ -442,9 +452,13 @@ func TestVersionNotesByLang(t *testing.T) {
 		var got struct {
 			LatestNotes       []string            `json:"latestNotes"`
 			LatestNotesByLang map[string][]string `json:"latestNotesByLang"`
+			NewReleases       []releaseNote       `json:"newReleases"`
 		}
 		json.Unmarshal([]byte(body), &got)
 		if slices.Equal(got.LatestNotesByLang["ko"], []string{"새 기능"}) && slices.Equal(got.LatestNotes, []string{"New thing"}) {
+			if n := got.NewReleases; len(n) != 2 || n[0].Release != "0.2.0" || n[0].ByLang["ko"][0] != "새 기능" || n[1].Release != "0.1.7" || n[1].Notes != nil {
+				t.Fatalf("newReleases: %+v", n)
+			}
 			return
 		}
 		if time.Now().After(deadline) {

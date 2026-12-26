@@ -29,7 +29,7 @@ func (s *Server) taskRoutes() {
 		if b.AgentID == "" {
 			return reject(http.StatusBadRequest, "agentId is required")
 		}
-		task, err := s.hub.StartTaskVia(owner, b.AgentID, b.Text, b.Lang, atts, b.Quiet, b.Via, idemClaimOf(r))
+		task, err := s.hub.StartTaskVia(owner, b.AgentID, b.Text, b.Lang, atts, b.Quiet, b.Via, b.Draft, idemClaimOf(r))
 		if err == nil {
 			writeJSON(w, http.StatusCreated, task)
 		}
@@ -79,6 +79,9 @@ func (s *Server) taskRoutes() {
 		}
 		events, err := s.store.Events(t.ID)
 		if err == nil {
+			if t.OwnerID != owner {
+				events = withoutScreens(events)
+			}
 			writeJSON(w, http.StatusOK, s.signEvents(events))
 		}
 		return err
@@ -93,7 +96,16 @@ func (s *Server) taskRoutes() {
 		if t, err := s.store.Task(r.PathValue("id")); err == nil && t.OwnerID != owner && s.store.CanAskInTask(t.ID, owner) {
 			taskOwner, by = t.OwnerID, owner // an agent member of a shared room continues the owner's task
 		}
+		drafted := s.store.TaskDrafts(r.PathValue("id"))
+		if by == "" { // a member's app does not decide for the owner's. Set first: the agent may write as soon as it hears
+			if err := s.store.SetTaskDrafts(owner, r.PathValue("id"), b.Draft); err != nil {
+				return err
+			}
+		}
 		if err := s.hub.SendMessage(taskOwner, r.PathValue("id"), b.Text, b.QuoteID, b.EditID, atts, by); err != nil {
+			if by == "" {
+				s.store.SetTaskDrafts(owner, r.PathValue("id"), drafted)
+			}
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

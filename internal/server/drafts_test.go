@@ -87,8 +87,10 @@ type draftRig struct {
 	saved string
 }
 
-func newDraftRig(t *testing.T) draftRig {
-	h := decktest.New(t)
+func newDraftRig(t *testing.T) draftRig { return newDraftRigWith(t, decktest.New(t)) }
+
+func newDraftRigWith(t *testing.T, h *decktest.Harness) draftRig {
+	t.Helper()
 	c := h.ConnectClient()
 	a := h.CreateAgent("A")
 	conn, _ := dialAgent(t, h, a.Token)

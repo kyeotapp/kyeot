@@ -35,7 +35,7 @@ func TestComputerTemplateFitsBundles(t *testing.T) {
 	bundles := map[string][]any{
 		netwatch.BundleName: {netwatch.New(t.TempDir(), nil).Build()},
 		disk.BundleName:     {disk.Build(disk.Usage{Used: 1e9, Avail: 3e9}, nil, now), disk.Build(disk.Usage{}, errors.New("x"), now)},
-		BundleName:          {Build(full(), now), Build(Sample{CPUErr: ErrUnsupported, MemErr: ErrUnsupported}, now)},
+		BundleName:          {withCPU(full(), now), withCPU(Sample{CPUErr: ErrUnsupported, MemErr: ErrUnsupported}, now)},
 	}
 	seen := map[string]int{}
 	for _, m := range regexp.MustCompile(`"\$data": "([a-z]+)\.([a-z_.0-9]+)"`).FindAllStringSubmatch(string(spec), -1) {
@@ -65,7 +65,7 @@ func TestComputerTemplateFitsBundles(t *testing.T) {
 			t.Errorf("blueprint does not read bundle %s", name)
 		}
 	}
-	raw, _ := json.Marshal(Build(full(), now))
+	raw, _ := json.Marshal(withCPU(full(), now))
 	if w := uicatalog.DataWarnings([]json.RawMessage{spec}, BundleName, raw); len(w) != 0 {
 		t.Errorf("system bundle warnings: %v", w)
 	}

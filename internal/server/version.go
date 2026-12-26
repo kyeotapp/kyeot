@@ -25,12 +25,18 @@ func (s *Server) versionRoutes() {
 			body["pushRelay"] = relay.Address()
 		}
 		if v := s.latestVersion(); v != "" {
-			body["latest"] = v // newest public release, from the daily update check
-			if n := s.notes.Load(); n != nil && len(*n) > 0 {
-				body["latestNotes"] = *n
-			}
-			if n := s.notesLang.Load(); n != nil && len(*n) > 0 {
-				body["latestNotesByLang"] = *n // {"en": [...], "ko": [...]}, only languages the release wrote
+			body["latest"] = v                                         // newest public release, from the daily update check
+			if n := s.notes.Load(); n != nil && (*n)[0].Release == v { // two checks at once may leave notes of the version before
+				newest := (*n)[0]
+				if len(newest.Notes) > 0 {
+					body["latestNotes"] = newest.Notes
+				}
+				if len(newest.ByLang) > 0 {
+					body["latestNotesByLang"] = newest.ByLang // {"en": [...], "ko": [...]}, only languages the release wrote
+				}
+				if versionLess(s.opts.Version, v) {
+					body["newReleases"] = *n // newest first; a release without notes is still listed. Missing means the notes could not be read
+				}
 			}
 		}
 		json.NewEncoder(w).Encode(body)

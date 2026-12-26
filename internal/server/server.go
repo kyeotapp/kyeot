@@ -74,13 +74,14 @@ type Options struct {
 	// Link preview image folder. If empty, link-previews/ next to the DB
 	LinkPreviewDir     string
 	LinkPreviewFetcher *linkpreview.Fetcher // for tests. nil means the real internet
+	RemindEvery        time.Duration        // how often note reminders are looked at. 0 means 20 seconds
 	// Access log destination (KYEOT_ACCESS_LOG). nil means off
 	AccessLog io.Writer
 	// Newest-release file checked once at start and every LatestEvery (KYEOT_UPDATE_CHECK). Empty means off. Must be https
 	LatestURL    string
 	LatestEvery  time.Duration // 0 means 24 hours
 	LatestClient *http.Client  // for tests (transport only)
-	// Release notes of one version; %s is the version. Empty means no notes
+	// The release list notes are read from. Empty means no notes
 	NotesURL string
 	// Self-update from the app. nil means the app shows the command instead
 	Updater Updater
@@ -111,10 +112,9 @@ type Server struct {
 	closed       atomic.Bool  // the whole server was deleted and closed
 	leaveMu      sync.Mutex   // serializes ownership handover and server close, as one unit from token file swap to DB
 	previews     *linkPreviews
-	latest       atomic.Pointer[string]              // newest released version seen by latestLoop
-	notes        atomic.Pointer[[]string]            // release notes of latest, or nil
-	notesLang    atomic.Pointer[map[string][]string] // release notes of latest by language ("en", "ko"), or nil
-	latestAt     atomic.Int64                        // unix ms of the last successful release check
+	latest       atomic.Pointer[string]        // newest released version seen by latestLoop
+	notes        atomic.Pointer[[]releaseNote] // latest and the releases between it and this version, newest first, or nil
+	latestAt     atomic.Int64                  // unix ms of the last successful release check
 	upd          selfUpdate
 }
 
@@ -193,6 +193,8 @@ func New(opts Options) (*Server, error) {
 	s.sweepUploads(time.Now().Add(-staleUpload))
 	s.bg.Add(2)
 	go s.sweepLoop()
+	s.bg.Add(1)
+	go s.remindLoop(cmp.Or(opts.RemindEvery, remindEvery))
 	go s.backupLoop()
 	if relay, ok := opts.Push.(*push.Relay); ok {
 		s.bg.Add(1)
@@ -444,4 +446,5 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /agent", s.serveAgent)
 	m.HandleFunc("GET /client", s.serveClient)
 	s.uiRoutes(m)
+	s.guideRoutes(m)
 }

@@ -189,6 +189,7 @@ type DataRow struct {
 	Warnings  []protocol.DataWarning `json:"warnings,omitempty"`
 	Sensor    bool                   `json:"sensor,omitempty"` // measured by the server, not the agent's
 	Moved     map[string]string      `json:"moved,omitempty"`  // owner's view only: row key of a row the owner moved -> the list the agent's bundle still holds it in (MovedFrom)
+	Notes     map[string]NoteList    `json:"notes,omitempty"`  // what the owner set for the notes lists in it
 }
 
 // PutData replaces the whole bundle. Warnings are replaced too (cleared if none).
@@ -227,8 +228,18 @@ func (s *Store) RemoveData(agentID, name string) error {
 	return tx.Commit()
 }
 
-// Data returns all of the agent's bundles with the owner's list marks laid over; an empty map if none.
+// Data returns all of the agent's bundles with the owner's list marks and rows laid over; an empty map if none.
+// A bundle the agent has not put yet, or removed, is there when the owner has rows in it.
 func (s *Store) Data(agentID string) (map[string]DataRow, error) {
+	return s.dataWith(agentID, func(rows []UserRow) []UserRow { return rows })
+}
+
+// DataForAgent is Data without the owner's own writing (ForAgent).
+func (s *Store) DataForAgent(agentID string) (map[string]DataRow, error) {
+	return s.dataWith(agentID, ForAgent)
+}
+
+func (s *Store) dataWith(agentID string, pick func([]UserRow) []UserRow) (map[string]DataRow, error) {
 	marks, err := s.Marks(agentID)
 	if err != nil {
 		return nil, err
@@ -237,6 +248,32 @@ func (s *Store) Data(agentID string) (map[string]DataRow, error) {
 	for name, r := range out {
 		if len(marks[name]) > 0 {
 			r.Value = ApplyMarks(r.Value, marks[name])
+			out[name] = r
+		}
+	}
+	if err != nil {
+		return out, err
+	}
+	users, err := s.UserRows(agentID)
+	for name, rows := range users {
+		rows = pick(rows)
+		r, ok := out[name]
+		if !ok && !slices.ContainsFunc(rows, func(u UserRow) bool { return u.Row != nil }) {
+			continue
+		}
+		r.Value = ApplyUserRows(r.Value, rows)
+		for _, u := range rows {
+			r.UpdatedAt = max(r.UpdatedAt, u.Edited)
+		}
+		out[name] = r
+	}
+	if err != nil {
+		return out, err
+	}
+	lists, err := s.NoteLists(agentID)
+	for name, set := range lists {
+		if r, ok := out[name]; ok {
+			r.Notes = set
 			out[name] = r
 		}
 	}

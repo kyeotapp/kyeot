@@ -28,8 +28,8 @@ func TestDraftKeepsSpecAndBundles(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetDraftSpec(ag.ID, "habits", json.RawMessage(`{"id":"habits"}`))
-	s.SetDraftData(ag.ID, "habits", "habit", json.RawMessage(`{"v":1}`))
-	s.SetDraftData(ag.ID, "habits", "gone", nil)
+	s.SetDraftData(ag.ID, "habits", "habit", json.RawMessage(`{"v":1}`), 0)
+	s.SetDraftData(ag.ID, "habits", "gone", nil, 0)
 	if err := s.StartDraft(store.Owner, ag.ID, "habits"); err != nil {
 		t.Fatal(err)
 	}

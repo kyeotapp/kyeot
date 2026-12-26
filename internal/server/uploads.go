@@ -93,6 +93,7 @@ func (s *Server) uploadDir() string {
 
 // message is a request body carrying text and a list of attachment ids. At least one of the two is required.
 type message struct {
+	Draft       bool              `json:"draft"` // the app shows what the agent makes as a draft in this conversation (tasks.draft)
 	Text        string            `json:"text"`
 	AgentID     string            `json:"agentId"`
 	QuoteID     int64             `json:"quoteId,string"`

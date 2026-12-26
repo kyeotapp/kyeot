@@ -2,7 +2,9 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -33,6 +35,8 @@ type draftFence struct {
 type DraftView struct {
 	Spec      json.RawMessage           `json:"spec,omitempty"`
 	Data      map[string]*store.DataRow `json:"data"`
+	Chat      string                    `json:"chat,omitempty"`   // the conversation it was made in (tasks.draft)
+	Hidden    bool                      `json:"hidden,omitempty"` // a new screen reached only by a link of another
 	UpdatedAt int64                     `json:"updatedAt"`
 }
 
@@ -45,7 +49,12 @@ func (h *hub) openDraft(ownerID, agentID, screenID string) (store.Draft, bool) {
 	if err != nil || !ok || !d.Want {
 		return store.Draft{}, false
 	}
-	id := h.store.ScreenTaskOf(ownerID, agentID, screenID)
+	id := d.Chat
+	if id == "" {
+		id = h.store.ScreenTaskOf(ownerID, agentID, screenID)
+	} else if !h.store.TaskDrafts(id) {
+		return store.Draft{}, false
+	}
 	if id == "" {
 		return store.Draft{}, false
 	}
@@ -90,6 +99,10 @@ func (h *hub) draftReads(agentID string, d store.Draft) map[string]bool {
 // still goes to the draft.
 func (h *hub) draftFor(ownerID, agentID, screenID, task string) (d store.Draft, ok, skipped bool) {
 	d, ok = h.openDraft(ownerID, agentID, screenID)
+	if ok && d.Chat != "" { // a conversation's draft takes only what is known to come from it
+		ok = h.writeTask(agentID, task) == d.Chat
+		return d, ok, false // another writer goes live and need not hear of it
+	}
 	if !ok || task == "" || task == h.store.ScreenTaskOf(ownerID, agentID, screenID) {
 		return d, ok, false
 	}
@@ -128,7 +141,7 @@ func (h *hub) fenced(agentID, task, screenID, bundle string) error {
 	h.fences[agentID] = slices.DeleteFunc(h.fences[agentID], func(f draftFence) bool { return now.After(f.until) })
 	for _, f := range h.fences[agentID] {
 		if (task == "" || f.task == task) && ((screenID != "" && f.screen == screenID) || (bundle != "" && f.bundles[bundle])) {
-			return reject(http.StatusConflict, fencedReason(f, task, now))
+			return rejectTo(guideReplies, http.StatusConflict, fencedReason(f, task, now))
 		}
 	}
 	return nil
@@ -144,6 +157,12 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 		return head.ID, "", err
 	}
 	d, ok, skipped := h.draftFor(ownerID, agentID, head.ID, task)
+	if chat := h.draftChat(agentID, task); chat != "" && (!ok || d.Chat != "") {
+		if skipped {
+			return head.ID, "", reject(http.StatusConflict, "the person is editing the screen "+head.ID+" in another chat. Ask them to finish that edit first")
+		}
+		return h.chatPutScreen(ownerID, agentID, chat, head.ID, raw, place, replace)
+	}
 	if ok {
 		if err := checkReplaceCombo(place, replace); err != nil {
 			return head.ID, "", err
@@ -158,12 +177,63 @@ func (h *hub) agentPutScreen(ownerID, agentID, task string, raw []byte, place, r
 	if err == nil && skipped {
 		note = joinNotes([]string{liveNote(d.ScreenID, "", d.Spec != nil), note})
 	}
+	if err == nil {
+		err = h.dropOldPreview(agentID, head.ID)
+	}
 	return id, note, err
+}
+
+// dropOldPreview drops a conversation's preview of a screen that was just saved another way: adding it would bring the older one back.
+func (h *hub) dropOldPreview(agentID, screenID string) error {
+	if old, ok, err := h.store.DraftOf(agentID, screenID); err != nil || !ok || old.Chat == "" {
+		return err
+	}
+	return h.store.DropDraft(agentID, screenID)
+}
+
+// chatPutScreen keeps a screen written in a conversation as its draft. The spec is checked before the draft is opened.
+func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place, replace string) (string, string, error) {
+	if place != "" && !slices.Contains(protocol.Places, any(place)) {
+		return id, "", rejectTo(guidePlace, http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+	}
+	if err := checkReplaceCombo(place, replace); err != nil {
+		return id, "", err
+	}
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return id, "", err
+	}
+	if _, _, err := uicatalog.Expand(raw, parts); err != nil {
+		return id, "", rejectSpec(http.StatusBadRequest, err)
+	}
+	d, err := h.startChatDraft(ownerID, agentID, id, chat, place)
+	if err != nil {
+		return id, "", err
+	}
+	note, err := h.draftPutScreen(ownerID, agentID, d, raw, "")
+	if err != nil {
+		return id, "", err
+	}
+	if err := h.shareDraftData(agentID, id); err != nil {
+		return id, "", err
+	}
+	screens, err := h.store.Screens(agentID)
+	if err != nil {
+		return id, "", err
+	}
+	saved, ignored := hasScreen(screens, id), ""
+	if replace != "" {
+		ignored = "replace was not done: a preview takes no tab away, so tell the person which tab you would drop"
+	} else if saved && place != "" {
+		ignored = "place was not used: the screen stays where it is"
+	}
+	h.hint(guideCheckScreen) // the preview note; a warning about a component or the data outranks it
+	return id, joinNotes([]string{chatDraftNote(id, saved), ignored, note}), nil
 }
 
 func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte, place string) (string, error) {
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
-		return "", reject(http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
+		return "", rejectTo(guidePlace, http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
 	}
 	parts, err := h.parts(agentID)
 	if err != nil {
@@ -171,7 +241,7 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	}
 	exp, _, err := uicatalog.Expand(raw, parts)
 	if err != nil {
-		return "", reject(http.StatusBadRequest, err.Error())
+		return "", rejectSpec(http.StatusBadRequest, err)
 	}
 	prev := []byte(d.Spec)
 	if prev == nil {
@@ -191,6 +261,9 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	}
 	d.Spec = spec.Bytes()
 	notes := append([]string{iconNote}, uicatalog.Warnings(exp)...)
+	if c := uicatalog.WarnedComponent(exp); c != "" {
+		h.hint(uicatalog.ComponentTopic(c))
+	}
 	if place != "" {
 		notes = append(notes, "place is kept as it is while the person edits this screen")
 	}
@@ -198,7 +271,9 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	data, _ := h.draftData(agentID, d)
 	for _, name := range slices.Sorted(maps.Keys(data)) {
 		n, _ := splitWarnings(screens.DataWarnings(name, data[name].Value))
-		notes = append(notes, slices.DeleteFunc(n, func(s string) bool { return !strings.HasPrefix(s, d.ScreenID+" 탭: ") })...)
+		n = slices.DeleteFunc(n, func(s string) bool { return !strings.HasPrefix(s, d.ScreenID+" 탭: ") })
+		h.hintIf(guideData, n...)
+		notes = append(notes, n...)
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / "), nil
@@ -212,6 +287,9 @@ func (h *hub) draftScreens(agentID string, d store.Draft) uicatalog.Screens {
 	}
 	parts, _ := h.parts(agentID)
 	specs := make([]json.RawMessage, len(screens))
+	if d.Spec != nil && !hasScreen(screens, d.ScreenID) {
+		specs = append(specs, uicatalog.ExpandStored(d.Spec, parts))
+	}
 	for i, s := range screens {
 		if s.ID == d.ScreenID && d.Spec != nil {
 			s.Spec = d.Spec
@@ -221,9 +299,9 @@ func (h *hub) draftScreens(agentID string, d store.Draft) uicatalog.Screens {
 	return uicatalog.ParseScreens(specs)
 }
 
-// draftData is the saved bundles with the draft's on top; a bundle the draft removed is gone.
+// draftData is the saved bundles with the draft's on top, as the agent may see them; a bundle the draft removed is gone.
 func (h *hub) draftData(agentID string, d store.Draft) (map[string]store.DataRow, error) {
-	data, err := h.store.Data(agentID)
+	data, err := h.store.DataForAgent(agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -247,11 +325,24 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	}
 	d, ok, passed := h.draftForData(ownerID, agentID, task, name)
 	if !ok {
+		before, err := h.store.DataRaw(agentID)
+		if err != nil {
+			return "", err
+		}
+		chat := h.draftChat(agentID, task)
+		if _, had := before[name]; had && h.store.DataBorn(agentID, name) != chat {
+			chat = ""
+		}
 		note, err := h.putData(ownerID, agentID, name, raw)
 		if err != nil {
 			return "", err
 		}
-		return joinNotes([]string{passedNote(passed, name), note, h.bundleNameNote(agentID, name)}), nil
+		if err := h.store.SetDataBorn(agentID, name, chat); err != nil {
+			return "", err
+		}
+		named := h.bundleNameNote(agentID, name)
+		h.hintIf(guideData, named)
+		return joinNotes([]string{passedNote(passed, name), note, named}), nil
 	}
 	switch {
 	case name == "deck":
@@ -281,16 +372,26 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if err != nil {
 		return "", err
 	}
-	next, kept, err := keepMoved(value.Bytes(), marks[name], d.Data[name], saved[name].Value)
+	stored := d.Data[name]
+	if removedValue(stored) {
+		stored = saved[name].Value
+	}
+	own, ownNote, err := h.agentsOwn(agentID, name, stored, value.Bytes())
 	if err != nil {
 		return "", err
 	}
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, next); err != nil {
+	next, kept, err := keepMoved(own, marks[name], d.Data[name], saved[name].Value)
+	if err != nil {
+		return "", err
+	}
+	if err := h.setDraftData(agentID, d, name, next); err != nil {
 		return "", err
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return joinNotes(slices.Concat([]string{draftNote(d.ScreenID)}, kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), value.Bytes(), marks[name])}, notes)), nil
+	told := slices.Concat(kept, []string{overruledNote(store.ApplyMarks(have[name].Value, marks[name]), own, marks[name]), ownNote}, notes)
+	h.hintIf(guideData, told...)
+	return joinNotes(slices.Concat([]string{h.dataDraftNote(d)}, told)), nil
 }
 
 // agentRemoveData is an agent's data.remove, recorded in the open draft like a put.
@@ -312,11 +413,18 @@ func (h *hub) agentRemoveData(ownerID, agentID, task, name string) (string, erro
 	if _, ok := have[name]; !ok {
 		return "", reject(http.StatusNotFound, "없는 묶음 "+name)
 	}
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, nil); err != nil {
+	if err := h.setDraftData(agentID, d, name, nil); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-	return draftNote(d.ScreenID), nil
+	return h.dataDraftNote(d), nil
+}
+
+func (h *hub) dataDraftNote(d store.Draft) string {
+	if d.Chat != "" {
+		return "kept with the preview of the screen " + d.ScreenID + ": live once the person adds or saves it"
+	}
+	return draftNote(d.ScreenID)
 }
 
 // agentRemoveScreen refuses to remove a screen the person is editing; the person removes it from the tab menu.
@@ -326,6 +434,15 @@ func (h *hub) agentRemoveScreen(ownerID, agentID, task, screenID string) error {
 	}
 	if slices.Contains(h.store.Locked(agentID), screenID) {
 		return reject(http.StatusConflict, "the person locked the screen "+screenID+" against removal. Trying again does not help; only they can unlock it in the app")
+	}
+	if screens, err := h.store.Screens(agentID); err != nil {
+		return err
+	} else if d, ok, _ := h.store.DraftOf(agentID, screenID); ok && d.Chat != "" && !hasScreen(screens, screenID) { // its own preview, never added
+		if err := h.dropChatDraft(agentID, d); err != nil {
+			return err
+		}
+		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+		return nil
 	}
 	if _, ok := h.openDraft(ownerID, agentID, screenID); ok {
 		return reject(http.StatusConflict, "the person is editing the screen "+screenID+"; it cannot be removed now. Try again after they save or discard the edit")
@@ -340,10 +457,23 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 	if err != nil {
 		return
 	}
+	users, _ := h.store.UserRows(agentID)
 	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
+	chat, saved := h.draftChat(agentID, task), maps.Clone(state.Data)
 	for _, d := range drafts {
-		if _, ok, _ := h.draftFor(ownerID, agentID, d.ScreenID, task); !ok {
+		if d.Chat != "" { // any conversation that drafts may go on with what another left waiting
+			if chat == "" {
+				continue
+			}
+			h.freshen(agentID, &d)
+			if d.Chat != chat { // its bundle writes go live until it puts the screen: it must not write over saved values with unsaved ones
+				maps.DeleteFunc(d.Data, func(name string, _ json.RawMessage) bool { _, ok := saved[name]; return ok })
+			}
+		} else if _, ok, _ := h.draftFor(ownerID, agentID, d.ScreenID, task); !ok {
 			continue
+		}
+		if d.Spec != nil && !hasScreen(state.Screens, d.ScreenID) {
+			state.Screens = append(slices.Clone(state.Screens), store.ScreenRow{ID: d.ScreenID, Spec: d.Spec, UpdatedAt: d.UpdatedAt})
 		}
 		if i := slices.IndexFunc(state.Screens, func(r store.ScreenRow) bool { return r.ID == d.ScreenID }); i >= 0 && d.Spec != nil {
 			state.Screens = slices.Clone(state.Screens)
@@ -353,7 +483,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 			if removedValue(v) {
 				delete(state.Data, name)
 			} else {
-				state.Data[name] = store.DataRow{Value: store.ApplyMarks(v, marks[name]), UpdatedAt: d.UpdatedAt}
+				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), store.ForAgent(users[name])), UpdatedAt: d.At[name]}
 			}
 		}
 	}
@@ -373,9 +503,14 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 	if err != nil {
 		return nil, err
 	}
+	users, err := h.store.UserRows(agentID)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]DraftView, len(drafts))
 	for _, d := range drafts {
-		v := DraftView{Data: map[string]*store.DataRow{}, UpdatedAt: d.UpdatedAt}
+		h.freshen(agentID, &d)
+		v := DraftView{Data: map[string]*store.DataRow{}, UpdatedAt: d.UpdatedAt, Chat: d.Chat, Hidden: d.Place == "hidden"}
 		if d.Spec != nil {
 			v.Spec = uicatalog.ExpandStored(d.Spec, parts)
 		}
@@ -383,7 +518,7 @@ func (h *hub) draftViews(agentID string) (map[string]DraftView, error) {
 			if removedValue(raw) {
 				v.Data[name] = nil
 			} else {
-				v.Data[name] = &store.DataRow{Value: store.ApplyMarks(raw, marks[name]), UpdatedAt: d.UpdatedAt}
+				v.Data[name] = &store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(raw, marks[name]), users[name]), UpdatedAt: d.At[name]}
 			}
 		}
 		out[d.ScreenID] = v
@@ -423,14 +558,17 @@ func (h *hub) screenWorks(ownerID, agentID, screenID string) bool {
 // What the person saves wins: a bundle another writer changed since the edit began is replaced by the draft's.
 func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 	return h.ownedUI(ownerID, agentID, func() error {
+		d, ok, err := h.store.DraftOf(agentID, screenID)
+		if err != nil {
+			return err
+		}
+		if ok && d.Chat != "" {
+			return h.saveChatDraft(ownerID, agentID, d)
+		}
 		if stop || h.screenWorks(ownerID, agentID, screenID) { // the app may not know yet that the turn runs again
 			if err := h.stopDraft(ownerID, agentID, screenID); err != nil {
 				return err
 			}
-		}
-		d, ok, err := h.store.DraftOf(agentID, screenID)
-		if err != nil {
-			return err
 		}
 		if !ok {
 			return reject(http.StatusNotFound, "no draft for "+screenID)
@@ -439,57 +577,148 @@ func (h *hub) SaveDraft(ownerID, agentID, screenID string, stop bool) error {
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(screens, func(r store.ScreenRow) bool { return r.ID == screenID })
-		if i < 0 {
+		if !hasScreen(screens, screenID) {
 			h.store.DropDraft(agentID, screenID)
 			return reject(http.StatusNotFound, "없는 화면 "+screenID)
 		}
-		parts, err := h.parts(agentID)
-		if err != nil {
+		if err := h.applyDraft(agentID, d, screens); err != nil {
 			return err
 		}
-		if d.Spec != nil {
-			if _, _, err := uicatalog.Expand(d.Spec, parts); err != nil {
-				return reject(http.StatusConflict, "draft.stale: the draft no longer expands: "+err.Error())
-			}
-		}
-		after, err := h.draftData(agentID, d)
-		if err != nil {
-			return err
-		}
-		if len(after) > uicatalog.MaxDataBundles() {
-			return reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
-		}
-		spec := d.Spec
-		if bytes.Equal(spec, screens[i].Spec) {
-			spec = nil
-		}
-		marks, err := h.store.Marks(agentID)
-		if err != nil {
-			return err
-		}
-		saved, err := h.store.DataRaw(agentID)
-		if err != nil {
-			return err
-		}
-		for name, v := range d.Data { // rows moved since the draft was written
-			if !removedValue(v) {
-				d.Data[name], _ = store.KeepMoved(saved[name].Value, v, marks[name])
-			}
-		}
-		if err := h.store.ApplyDraft(agentID, screenID, spec, d.Data); err != nil {
-			return err
-		}
-		h.recheckData(agentID)
-		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
-		return nil
+		return h.draftsSaved(ownerID, agentID)
 	})
+}
+
+// saveChatDraft adds or updates the screen a conversation made, with the new screens it links to. The conversation goes on.
+func (h *hub) saveChatDraft(ownerID, agentID string, d store.Draft) error {
+	screens, err := h.store.Screens(agentID)
+	if err != nil {
+		return err
+	}
+	h.freshen(agentID, &d)
+	if d.Spec == nil {
+		return reject(http.StatusNotFound, "no draft for "+d.ScreenID)
+	}
+	all := h.newWith(agentID, d, screens)
+	have, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return err
+	}
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return err
+	}
+	fresh := 0
+	for i, x := range all { // everything that can refuse comes first, so a linked screen is not saved alone
+		h.freshen(agentID, &x)
+		all[i] = x
+		if _, _, err := uicatalog.Expand(x.Spec, parts); err != nil {
+			return reject(http.StatusConflict, "draft.stale: the draft no longer expands: "+err.Error())
+		}
+		for name, v := range x.Data {
+			if !removedValue(v) {
+				have[name] = store.DataRow{}
+			}
+		}
+		if !hasScreen(screens, x.ScreenID) {
+			fresh++
+		}
+	}
+	if len(screens)+fresh > uicatalog.MaxScreens() {
+		return reject(http.StatusBadRequest, "화면은 "+strconv.Itoa(uicatalog.MaxScreens())+"개까지")
+	}
+	if len(have) > uicatalog.MaxDataBundles() {
+		return reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
+	}
+	for _, x := range all {
+		if err := h.applyDraft(agentID, x, screens); err != nil {
+			return err
+		}
+		if !hasScreen(screens, x.ScreenID) {
+			place := cmp.Or(x.Place, "off")
+			if x.ScreenID == d.ScreenID {
+				place = "tab"
+			}
+			if _, err := h.placeScreen(agentID, x.ScreenID, place, "", false); err != nil {
+				return err
+			}
+		}
+	}
+	if err := h.draftsSaved(ownerID, agentID); err != nil {
+		return err
+	}
+	how := "changed"
+	if !hasScreen(screens, d.ScreenID) {
+		how = "made"
+	}
+	s := turnScreen{ID: d.ScreenID, How: how, Draft: "saved"}
+	json.Unmarshal(d.Spec, &s)
+	if err := h.record(ownerID, d.Chat, "server", protocol.EventScreen, s); err != nil {
+		log.Printf("task %s saved screen %s: %v", d.Chat, d.ScreenID, err)
+	}
+	return nil
+}
+
+func (h *hub) draftsSaved(ownerID, agentID string) error {
+	h.recheckData(agentID)
+	if err := h.seeRows(ownerID, agentID); err != nil {
+		return err
+	}
+	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+	return nil
+}
+
+// applyDraft checks one draft against what is saved now and saves it.
+func (h *hub) applyDraft(agentID string, d store.Draft, screens []store.ScreenRow) error {
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return err
+	}
+	if d.Spec != nil {
+		if _, _, err := uicatalog.Expand(d.Spec, parts); err != nil {
+			return reject(http.StatusConflict, "draft.stale: the draft no longer expands: "+err.Error())
+		}
+	}
+	after, err := h.draftData(agentID, d)
+	if err != nil {
+		return err
+	}
+	if len(after) > uicatalog.MaxDataBundles() {
+		return reject(http.StatusBadRequest, "묶음은 "+strconv.Itoa(uicatalog.MaxDataBundles())+"개까지")
+	}
+	spec := d.Spec
+	if bytes.Equal(spec, savedSpec(screens, d.ScreenID)) {
+		spec = nil
+	}
+	marks, err := h.store.Marks(agentID)
+	if err != nil {
+		return err
+	}
+	saved, err := h.store.DataRaw(agentID)
+	if err != nil {
+		return err
+	}
+	for name, v := range d.Data { // rows moved since the draft was written
+		if !removedValue(v) {
+			d.Data[name], _ = store.KeepMoved(saved[name].Value, v, marks[name])
+		}
+	}
+	return h.store.ApplyDraft(agentID, d.ScreenID, spec, d.Data)
 }
 
 // DiscardDraft drops the screen's draft. With stop, the chat is cancelled first. With ifEmpty, a draft holding a change stays.
 // Without a draft it does nothing.
 func (h *hub) DiscardDraft(ownerID, agentID, screenID string, stop, ifEmpty bool) error {
 	return h.ownedUI(ownerID, agentID, func() error {
+		if d, ok, err := h.store.DraftOf(agentID, screenID); err == nil && ok && d.Chat != "" {
+			if ifEmpty && (d.Spec != nil || len(d.Data) > 0) {
+				return nil
+			}
+			if err := h.dropChatDraft(agentID, d); err != nil {
+				return err
+			}
+			h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
+			return nil
+		}
 		if stop || h.screenWorks(ownerID, agentID, screenID) { // the app may not know yet that the turn runs again
 			if err := h.stopDraft(ownerID, agentID, screenID); err != nil {
 				return err

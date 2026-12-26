@@ -80,7 +80,7 @@ func (a *Agent) Run(ctx context.Context) error {
 				send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 				continue
 			}
-			if a.editScreen(send, msg) {
+			if a.editScreen(send, msg) || makeScreen(send, msg) {
 				continue
 			}
 			if a.Demo && strings.Contains(msg.Text, "골라") {
@@ -131,7 +131,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			case a.Quotes <- msg.Quote:
 			default:
 			}
-			if a.editScreen(send, msg) {
+			if a.editScreen(send, msg) || makeScreen(send, msg) {
 				continue
 			}
 			if a.Demo {
@@ -325,6 +325,44 @@ func (a *Agent) editScreen(send func(protocol.AgentMessage), msg protocol.Server
 	send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "「" + line + "」 줄을 넣었어요"})
 	send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
 	return true
+}
+
+// makeScreen answers "「title」 화면 만들어 줘" (or 고쳐 줘) as the Hermes bridge does: a tool call, puts that name no task
+// (a detail screen opened only by link, then the screen itself), and an answer that does not mention where the screen is.
+func makeScreen(send func(protocol.AgentMessage), msg protocol.ServerMessage) bool {
+	title, ok := quoted(msg.Text)
+	if !ok || !(strings.Contains(msg.Text, "화면 만들어 줘") || strings.Contains(msg.Text, "화면 고쳐 줘")) {
+		return false
+	}
+	done := true
+	send(protocol.AgentMessage{Type: "tool", Task: msg.Task, Call: "ui-1", Phase: "started", Name: "terminal", Summary: "curl ui/put"})
+	if strings.Contains(msg.Text, "메모 화면") {
+		putNotes(send, title+" 노트")
+	}
+	for _, s := range [][3]string{{"run-log-detail", title + " 자세히", "hidden"}, {"run-log", title, ""}} {
+		spec, _ := json.Marshal(map[string]any{"version": 1, "id": s[0], "title": s[1], "icon": "figure.run", "blocks": []map[string]string{{"type": "text", "text": title + " 내용"}}})
+		send(protocol.AgentMessage{Type: "ui.put", Screen: spec, Place: s[2]})
+	}
+	send(protocol.AgentMessage{Type: "tool", Task: msg.Task, Call: "ui-1", Phase: "completed", Name: "terminal", Summary: "ok", OK: &done})
+	send(protocol.AgentMessage{Type: "message", Task: msg.Task, Text: "요청한 대로 해 뒀어요"})
+	send(protocol.AgentMessage{Type: "task.end", Task: msg.Task, Result: protocol.TaskDone})
+	return true
+}
+
+// putNotes puts a screen whose rows and ticks a person can press: notes, a checklist, a list whose rows can be removed, and a button that asks.
+func putNotes(send func(protocol.AgentMessage), title string) {
+	data, _ := json.Marshal(map[string]any{
+		"items": []map[string]any{{"id": "a", "title": "신발 끈 묶기"}, {"id": "b", "title": "물 챙기기"}},
+		"old":   []map[string]any{{"title": "지난주 달리기"}, {"title": "지난달 달리기"}},
+	})
+	send(protocol.AgentMessage{Type: "data.put", Name: "runnotes", Data: data})
+	spec, _ := json.Marshal(map[string]any{"version": 1, "id": "run-notes", "title": title, "icon": "figure.run", "blocks": []map[string]any{
+		{"type": "checklist", "title": "오늘 할 일", "items": []map[string]any{{"title": "3km 뛰기", "say": "3km 뛰기 했어", "undo": "3km 뛰기 취소"}}},
+		{"type": "list", "title": "메모", "notes": true, "items": map[string]string{"$data": "runnotes.items"}},
+		{"type": "list", "title": "기록", "remove": "{title} 지워 줘", "items": map[string]string{"$data": "runnotes.old"}},
+		{"type": "button", "label": "달리기 돌아보기", "say": "이번 달 달리기 돌아봐 줘"},
+	}})
+	send(protocol.AgentMessage{Type: "ui.put", Screen: spec})
 }
 
 func quoted(s string) (string, bool) {

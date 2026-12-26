@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -95,6 +96,9 @@ type ServerMessage struct {
 	Lang string `json:"lang,omitempty"`
 	// task.start — the user acted on a screen (checklist tick); nobody sees this conversation, so a reply is optional
 	Quiet bool `json:"quiet,omitempty"`
+	// task.start — refresh, button or check: the words were sent by a tap on a screen in the app, not typed (GET /guide/from-the-app).
+	// Absent for typed words. An agent may ignore it
+	Via string `json:"via,omitempty"`
 	// task.start, user_message — the member, if a shared-room member called the owner's agent; empty for the owner
 	AskedBy     string `json:"askedBy,omitempty"`
 	AskedByName string `json:"askedByName,omitempty"`
@@ -112,7 +116,9 @@ type ServerMessage struct {
 	Attachments []Attachment `json:"attachments,omitempty"`
 	// whether ui.ack succeeded; the failure reason is Reason
 	OK *bool `json:"ok,omitempty"`
-	// ui.state — {screens, tabs, data}. ui.ack for ui.versions — {versions}
+	// ui.ack — the guide page that explains Reason (GET /guide/<value>). Only on a rejection or a note; an agent may ignore it
+	Guide string `json:"guide,omitempty"`
+	// ui.state — {screens, tabs, data}. ui.ack for ui.versions — {versions}, for ui.view — the report
 	UI json.RawMessage `json:"ui,omitempty"`
 }
 
@@ -158,6 +164,14 @@ type ClientMessage struct {
 	RoomReport *RoomReport `json:"roomReport,omitempty"`
 	// for server: the owner renamed the server (empty name: removed). Sent to every screen, never to agents
 	Server *ServerInfo `json:"server,omitempty"`
+	Note   *NoteRemind `json:"note,omitempty"` // note.remind: the time the owner set for a note has come
+}
+
+// NoteRemind names a note: the screen it is on, the ref its row carries in own, and its title.
+type NoteRemind struct {
+	Screen string `json:"screen"`
+	Ref    string `json:"ref"`
+	Title  string `json:"title"`
 }
 
 type ServerInfo struct {
@@ -335,11 +349,17 @@ const (
 
 	AgentOffline = "offline"
 	AgentIdle    = "idle"
+
+	// EventScreen is written by the server when the agent makes or changes a screen during a task (tasks.screens)
+	EventScreen = "screen"
 )
 
 func TaskFinished(state string) bool {
 	return state == TaskDone || state == TaskFailed || state == TaskCancelled
 }
+
+// AgentTypes are the message types an agent can send.
+func AgentTypes() []string { return slices.Sorted(maps.Keys(required)) }
 
 var required = map[string][]string{
 	"status":          {"state"},
@@ -366,10 +386,13 @@ var required = map[string][]string{
 	"ui.part.put":     {},
 	"ui.part.remove":  {"id"},
 	"ui.versions":     {"id"},
+	"ui.view":         {"id"},
 	"ui.revert":       {"id"},
 	"ui.template":     {"id"},
 	"data.put":        {"name"},
 	"data.remove":     {"name"},
+	"note.add":        {"text"},
+	"note.find":       {},
 }
 
 // Places are the place values of ui.put.

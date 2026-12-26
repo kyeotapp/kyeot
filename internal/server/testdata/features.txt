@@ -42,6 +42,7 @@ agent.rename
 tasks.quiet
 tasks.via
 data.marks
+data.notes
 tasks.get
 ui.chat
 people.avatar
@@ -58,6 +59,11 @@ uploads.delete
 ui.template
 requests.idempotency
 ui.chartFloor
+push.lang
 push.mute
 netwatch.ranges
 ui.toggle
+tasks.screens
+tasks.draft
+ui.view
+guide

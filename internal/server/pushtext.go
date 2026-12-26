@@ -30,15 +30,15 @@ var (
 )
 
 const (
-	minSummaryRunes = 8
-	titleRunes      = 20 // up to this long and not ending like a sentence, a line reads as a title
-	failedRunes     = 40 // a failed run's first line needs this much to hold a reason
+	minSummaryRunes  = 8
+	titleRunes       = 20 // up to this long and not ending like a sentence, a line reads as a title
+	routineNameRunes = 60 // keeps the sentence after the name inside pushBodyRunes
 )
 
 // routineText is the part of a routine result its notification shows: the first line, or all of it when that line
 // alone would hide the news (a title, a lead-in ending in ":", a bare status, too short). All of it starts with the
 // same line, so a doubtful line counts as a title.
-func routineText(s string, failed bool) string {
+func routineText(s string) string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(dropHidden(s)), "\n")
 	first = strings.TrimSpace(first)
 	second, _, _ := strings.Cut(rest, "\n")
@@ -50,13 +50,15 @@ func routineText(s string, failed bool) string {
 	switch {
 	case n < minSummaryRunes,
 		n <= titleRunes && !sentenceEnd.MatchString(plain),
-		failed && n < failedRunes,
 		strings.HasSuffix(plain, ":"), strings.HasSuffix(plain, "："),
 		dateEnd.MatchString(plain), bareStatus.MatchString(plain):
 		return s
 	}
 	return first
 }
+
+// rawError matches a body that is program output: a failure whose sender left ok out, such as an older bridge.
+var rawError = regexp.MustCompile(`Traceback \(most|^(script failed|monitor source failed|BLOCKED (\(configuration\)|The assembled prompt)|blocked \(unrunnable job\)|Script execution failed:|Script exited with code -?[1-9]|[\w.]*(Error|Exception): )`)
 
 // dropHidden removes zero-width characters, except a joiner inside an emoji such as 👩‍💻.
 func dropHidden(s string) string {

@@ -30,6 +30,7 @@ type uiResult struct {
 	OK     bool   `json:"ok"`
 	ID     string `json:"id,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	Guide  string `json:"guide,omitempty"` // the page that explains Reason: GET /guide/<value> here
 }
 
 // ListenUI opens the local address at cfg.UIAddr and serves until ctx ends. Loopback addresses only.
@@ -58,6 +59,7 @@ func (b *Bridge) ListenUI(ctx context.Context) (string, error) {
 	}()
 	b.mu.Lock()
 	b.uiListening = true
+	b.uiAddr = ln.Addr().String()
 	b.mu.Unlock()
 	log.Printf("local address http://%s", ln.Addr())
 	return ln.Addr().String(), nil
@@ -102,6 +104,7 @@ func localOnly(next http.Handler) http.Handler {
 func (b *Bridge) uiHandler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /ui/catalog", b.uiCatalog)
+	b.guideRoutes(m)
 	m.HandleFunc("GET /ui", func(w http.ResponseWriter, r *http.Request) {
 		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "ui.list"}, "ui.state", "")
 		if status != http.StatusOK {
@@ -153,28 +156,8 @@ func (b *Bridge) uiHandler() http.Handler {
 		}
 		b.uiAck(w, protocol.AgentMessage{Type: "ui.remove", ID: body.ID}, body.ID)
 	})
-	m.HandleFunc("GET /ui/screens/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "ui.versions", ID: id}, "ui.ack", id)
-		if status != http.StatusOK {
-			writeUI(w, status, uiResult{Reason: reason})
-			return
-		}
-		if reply.OK == nil || !*reply.OK {
-			status := http.StatusBadRequest
-			if strings.HasPrefix(reply.Reason, "no such screen") {
-				status = http.StatusNotFound
-			}
-			writeUI(w, status, uiResult{ID: id, Reason: reply.Reason})
-			return
-		}
-		if len(reply.UI) == 0 {
-			writeUI(w, http.StatusBadGateway, uiResult{ID: id, Reason: "the deck answered without a version list"})
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(reply.UI)
-	})
+	m.HandleFunc("GET /ui/screens/{id}/versions", b.uiAnswer("ui.versions"))
+	m.HandleFunc("GET /ui/screens/{id}/view", b.uiAnswer("ui.view"))
 	m.HandleFunc("POST /ui/screens/{id}/revert", func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := readBody(w, r)
 		if !ok {
@@ -247,6 +230,33 @@ func (b *Bridge) uiHandler() http.Handler {
 		}
 		b.uiAck(w, protocol.AgentMessage{Type: "data.put", Name: body.Name, Data: body.Data}, body.Name)
 	})
+	m.HandleFunc("GET /note/find", func(w http.ResponseWriter, r *http.Request) {
+		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: "note.find", Text: r.URL.Query().Get("q")}, "ui.ack", "")
+		if status == http.StatusOK && (reply.OK == nil || !*reply.OK) {
+			status, reason = http.StatusBadRequest, reply.Reason
+		}
+		if status != http.StatusOK {
+			writeUI(w, status, uiResult{Reason: reason})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(reply.UI)
+	})
+	m.HandleFunc("POST /note/add", func(w http.ResponseWriter, r *http.Request) {
+		raw, ok := readBody(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			To   string `json:"to"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(raw, &body) != nil || strings.TrimSpace(body.Text) == "" {
+			writeUI(w, http.StatusBadRequest, uiResult{Reason: `본문은 {"text": "메모 글", "to": "묶음.목록"}. to 는 메모 탭이 여럿일 때만`})
+			return
+		}
+		b.uiAck(w, protocol.AgentMessage{Type: "note.add", Name: body.To, Text: body.Text}, "")
+	})
 	m.HandleFunc("POST /data/remove", func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := readBody(w, r)
 		if !ok {
@@ -286,7 +296,7 @@ func (b *Bridge) uiAck(w http.ResponseWriter, msg protocol.AgentMessage, id stri
 		writeUI(w, status, uiResult{Reason: reason})
 		return
 	}
-	res := uiResult{OK: reply.OK != nil && *reply.OK, ID: reply.ID, Reason: reply.Reason}
+	res := uiResult{OK: reply.OK != nil && *reply.OK, ID: reply.ID, Reason: reply.Reason, Guide: guideName(reply.Guide)}
 	if !res.OK {
 		status = http.StatusBadRequest
 	}
@@ -357,16 +367,67 @@ func (b *Bridge) uiReply(msg protocol.ServerMessage) {
 
 // uiCatalog returns the deck catalog as is. It is static, so independent of the websocket connection.
 func (b *Bridge) uiCatalog(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), cmp.Or(b.cfg.UITimeout, 5*time.Second))
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(b.cfg.DeckURL, "/")+"/ui/catalog", nil)
-	res, err := http.DefaultClient.Do(req)
+	raw, status, err := b.deckCatalog(r.Context())
 	if err != nil {
 		writeUI(w, http.StatusBadGateway, uiResult{Reason: "덱 카탈로그를 못 받았다: " + err.Error()})
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	w.Write(raw)
+}
+
+// catalogLimit bounds what the bridge reads as a catalog; the real one is about 50 KB.
+const catalogLimit = 1 << 20
+
+// catalogClient never follows a redirect: the catalog comes from the deck the bridge is attached to or not at all.
+var catalogClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// deckCatalog fetches GET /ui/catalog from the deck. A body over catalogLimit is an error.
+func (b *Bridge) deckCatalog(ctx context.Context) ([]byte, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(b.cfg.UITimeout, 5*time.Second))
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(b.cfg.DeckURL, "/")+"/ui/catalog", nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	res, err := catalogClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
 	defer res.Body.Close()
-	w.Header().Set("Content-Type", cmp.Or(res.Header.Get("Content-Type"), "application/json"))
-	w.WriteHeader(res.StatusCode)
-	io.Copy(w, res.Body)
+	raw, err := io.ReadAll(io.LimitReader(res.Body, catalogLimit+1))
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(raw) > catalogLimit {
+		return nil, 0, fmt.Errorf("catalog is over %d bytes", catalogLimit)
+	}
+	return raw, res.StatusCode, nil
+}
+
+// uiAnswer asks the deck about one screen and passes its answer on.
+func (b *Bridge) uiAnswer(typ string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		reply, status, reason := b.uiRequest(protocol.AgentMessage{Type: typ, ID: id}, "ui.ack", id)
+		if status != http.StatusOK {
+			writeUI(w, status, uiResult{Reason: reason})
+			return
+		}
+		if reply.OK == nil || !*reply.OK {
+			status := http.StatusBadRequest
+			if strings.HasPrefix(reply.Reason, "no such screen") {
+				status = http.StatusNotFound
+			}
+			writeUI(w, status, uiResult{ID: id, Reason: reply.Reason, Guide: guideName(reply.Guide)})
+			return
+		}
+		if len(reply.UI) == 0 {
+			writeUI(w, http.StatusBadGateway, uiResult{ID: id, Reason: "the deck answered without a body"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(reply.UI)
+	}
 }

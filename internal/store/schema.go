@@ -107,6 +107,35 @@ CREATE TABLE IF NOT EXISTS list_marks (
   at INTEGER NOT NULL,
   PRIMARY KEY (agent_id, bundle, key)
 );
+CREATE TABLE IF NOT EXISTS user_rows (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  list TEXT NOT NULL,
+  key TEXT NOT NULL,
+  row TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  gone INTEGER NOT NULL DEFAULT 0,
+  made INTEGER NOT NULL,
+  edited INTEGER NOT NULL,
+  by_agent INTEGER NOT NULL DEFAULT 0,
+  look TEXT NOT NULL DEFAULT '',
+  remind INTEGER NOT NULL DEFAULT 0,
+  digest TEXT NOT NULL DEFAULT '',
+  digest_task TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (agent_id, bundle, list, key)
+);
+CREATE TABLE IF NOT EXISTS note_lists (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  bundle TEXT NOT NULL,
+  list TEXT NOT NULL,
+  by TEXT NOT NULL,
+  up INTEGER NOT NULL,
+  find INTEGER NOT NULL,
+  digest INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, bundle, list)
+);
 CREATE TABLE IF NOT EXISTS owner_tokens (
   token_hash TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES owners(id),
@@ -267,6 +296,14 @@ var addColumns = []struct{ table, column, def string }{
 	{"devices", "relay_key", "TEXT NOT NULL DEFAULT ''"},
 	{"devices", "relay_ctr", "INTEGER NOT NULL DEFAULT 0"},
 	{"list_marks", "seen", "INTEGER NOT NULL DEFAULT 1"},
+	{"devices", "lang", "TEXT NOT NULL DEFAULT ''"},
+	{"agent_routines", "alerted_task", "TEXT NOT NULL DEFAULT ''"},
+	{"agent_routines", "outcome_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"tasks", "drafts", "INTEGER NOT NULL DEFAULT 0"},
+	{"ui_drafts", "chat", "TEXT NOT NULL DEFAULT ''"},
+	{"ui_drafts", "place", "TEXT NOT NULL DEFAULT ''"},
+	{"ui_drafts", "data_at", "TEXT NOT NULL DEFAULT '{}'"},
+	{"ui_data", "born_in", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // Indexes: pending approvals, room feed, lookups per agent, room, and member

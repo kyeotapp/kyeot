@@ -19,3 +19,6 @@ const (
 	FeatureSensorDisk    = "sensor.disk"    // the disk sensor uploads the disk bundle
 	FeatureSensorSystem  = "sensor.system"  // the system sensor uploads the system bundle (CPU, memory, battery)
 )
+
+// RunBusy is the reason of a routine.run ok=false that did not start because the routine is already running. It sends no notification.
+const RunBusy = "busy"

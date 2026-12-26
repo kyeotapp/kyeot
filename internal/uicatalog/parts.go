@@ -167,7 +167,7 @@ func ValidatePart(raw []byte) (Part, error) {
 				continue
 			}
 			if err := p.checkValue(name, v.raw); err != nil {
-				return p, fmt.Errorf("params.%s.%s: %v", name, v.what, err)
+				return p, fmt.Errorf("params.%s.%s: %w", name, v.what, err)
 			}
 		}
 	}
@@ -178,7 +178,7 @@ func ValidatePart(raw []byte) (Part, error) {
 	}
 	for i, b := range blocks {
 		if err := validateBlock(b); err != nil {
-			return p, fmt.Errorf("blocks[%d](예시 값으로 펼침): %v", i, err)
+			return p, fmt.Errorf("blocks[%d](예시 값으로 펼침): %w", i, err)
 		}
 	}
 	return p, nil
@@ -199,7 +199,7 @@ func strictParamKeys(params json.RawMessage, name string) error {
 func (p Part) checkValue(name string, v json.RawMessage) error {
 	for _, s := range p.sites[name] {
 		if err := checkKind(s.prop, s.p, v); err != nil {
-			return fmt.Errorf("%s.%s 자리에 맞지 않는다: %v", s.typ, s.prop, err)
+			return fmt.Errorf("%s.%s 자리에 맞지 않는다: %w", s.typ, s.prop, err)
 		}
 	}
 	return nil
@@ -348,7 +348,7 @@ func Expand(raw []byte, parts map[string]Part) ([]byte, Screen, error) {
 		}
 		got, err := expandUse(b, parts)
 		if err != nil {
-			return raw, Screen{}, fmt.Errorf("blocks[%d]: %v", i, err)
+			return raw, Screen{}, fmt.Errorf("blocks[%d]: %w", i, err)
 		}
 		out = append(out, got...)
 	}
@@ -362,7 +362,7 @@ func Expand(raw []byte, parts map[string]Part) ([]byte, Screen, error) {
 	}
 	s, err := Validate(exp)
 	if err != nil {
-		return raw, s, fmt.Errorf("조립 부품을 펼친 설계도: %v", err)
+		return raw, s, fmt.Errorf("조립 부품을 펼친 설계도: %w", err)
 	}
 	return exp, s, nil
 }
@@ -429,7 +429,7 @@ func expandUse(b json.RawMessage, parts map[string]Part) ([]json.RawMessage, err
 			return nil, fmt.Errorf("use %s.with: 없는 매개변수 %q. %v 중에서 쓴다", id, name, sortedKeys(p.Params))
 		}
 		if err := p.checkValue(name, with[name]); err != nil {
-			return nil, fmt.Errorf("use %s.with.%s: %v", id, name, err)
+			return nil, fmt.Errorf("use %s.with.%s: %w", id, name, err)
 		}
 	}
 	for _, name := range sortedKeys(p.Params) {

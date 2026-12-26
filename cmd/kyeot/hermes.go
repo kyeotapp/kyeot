@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 
 	deckui "github.com/kyeotapp/kyeot/integrations/hermes/deck-ui"
 	"github.com/kyeotapp/kyeot/internal/hermesbridge"
@@ -127,23 +128,79 @@ func runHermes(ctx context.Context, addr, token string, cfg hermesbridge.Config)
 	cfg.DeckURL = localURL(addr)
 	cfg.AgentToken = token
 	log.Printf("Hermes adapter: %s → %s", redact(cfg.HermesURL), cfg.DeckURL)
-	installSkill(cfg)
-	if err := hermesbridge.New(cfg).Run(ctx); err != nil && ctx.Err() == nil {
+	if err := hermesbridge.New(skillWithAddress(cfg)).Run(ctx); err != nil && ctx.Err() == nil {
 		log.Printf("Hermes adapter stopped: %v", err)
 	}
 }
 
-// installSkill installs the deck-ui skill on Hermes that opens the screen address (7701), or replaces an outdated version. A failure does not stop the conversation.
-// A profile gets it in its own profile folder, with its own key address.
+// installSkill installs the deck-ui skill on Hermes that opens the screen address, written for that address (BRIDGE_UI_ADDR, default 7701). A copy whose content differs from
+// this binary's is replaced whatever version it claims, so an edit by the agent cannot stay. A failure does not stop the conversation.
+// A profile gets it in its own profile folder, with its own key address. The log never quotes the file.
+// skillWithAddress ties the skill to the local address: it is installed only once the address is really open, written
+// for the address that was opened, and when the address cannot be opened our copy is taken away, since it would send
+// the agent to a port this process does not hold. With the address turned off (empty) nothing is installed or removed.
+func skillWithAddress(cfg hermesbridge.Config) hermesbridge.Config {
+	if cfg.UIAddr == "" {
+		return cfg
+	}
+	home := cfg.HermesHome
+	cfg.OnUIReady = func(addr string) {
+		at := cfg
+		at.UIAddr, at.OnUIReady, at.OnUIFailed = addr, nil, nil
+		installSkill(at)
+	}
+	cfg.OnUIFailed = func(error) {
+		if res, err := deckui.RemoveOurs(home); err != nil {
+			log.Printf("could not remove the deck-ui skill: %v", err)
+		} else if res == deckui.Removed {
+			log.Printf("deck-ui skill removed: the local address could not be opened, and the skill would call it: %s", deckui.Path(home))
+		}
+	}
+	return cfg
+}
+
+// skillHomes lists the Hermes folders (default and profiles) the skill may sit in. Under `go test` it is empty unless a
+// test sets it: no test may reach the real Hermes folder.
+var skillHomes = func() []string {
+	if testing.Testing() {
+		return nil
+	}
+	var homes []string
+	for _, p := range hermesbridge.Profiles() {
+		homes = append(homes, p.Config.HermesHome)
+	}
+	return homes
+}
+
+// takeBackSkill removes the skill this binary installed, on the way back to the previous binary. That binary keeps any
+// installed skill with a version at or above its own, and ours may send the agent to routes it does not serve
+// (/guide/<page>); with the file gone it installs its own. A copy that is not ours stays.
+func takeBackSkill() {
+	for _, home := range skillHomes() {
+		if res, err := deckui.RemoveOurs(home); err != nil {
+			log.Printf("update: could not remove the deck-ui skill: %v", err)
+		} else if res == deckui.Removed {
+			log.Printf("update: deck-ui skill removed so the previous version installs its own: %s", deckui.Path(home))
+		}
+	}
+}
+
 func installSkill(cfg hermesbridge.Config) {
 	if cfg.UIAddr == "" {
 		return
 	}
-	switch res, err := deckui.InstallKey(cfg.HermesHome, cfg.UIKey); {
+	path := deckui.Path(cfg.HermesHome)
+	switch res, err := deckui.InstallAt(cfg.HermesHome, cfg.UIAddr, cfg.UIKey); {
 	case err != nil:
 		log.Printf("could not install the deck-ui skill: %v", err)
-	case res == deckui.Installed || res == deckui.Updated:
-		log.Printf("deck-ui skill %s version %s: %s", res, deckui.Version(deckui.Skill), deckui.Path(cfg.HermesHome))
+	case res == deckui.Installed:
+		log.Printf("deck-ui skill installed, version %s: %s", deckui.Version(deckui.Skill), path)
+	case res == deckui.Updated:
+		log.Printf("deck-ui skill replaced with version %s: the installed copy differed (an older version, or edited by hand or by the agent); what differed is kept beside it as .bak-<time>: %s", deckui.Version(deckui.Skill), path)
+	case res == deckui.Irregular:
+		log.Printf("deck-ui skill not installed: %s is not a regular file", path)
+	case res == deckui.LinkedDir:
+		log.Printf("deck-ui skill not installed: a folder on the way to %s is a link, and kyeot does not write through links", path)
 	}
 }
 

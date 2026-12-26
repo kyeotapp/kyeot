@@ -143,8 +143,9 @@ func TestConnectInstallsDeckUISkill(t *testing.T) {
 			t.Fatal("installed the skill although the screen address is off")
 		}
 		if ui != "" {
-			if b, _ := os.ReadFile(path); !bytes.Equal(b, deckui.Skill) {
-				t.Fatalf("the skill was not installed: %v", err)
+			// installed once the address is open, written for the port that was really opened
+			if b, _ := os.ReadFile(path); !bytes.Contains(b, []byte("name: deck-ui")) || !bytes.Contains(b, []byte("DECK=http://127.0.0.1:")) || bytes.Contains(b, []byte("DECK=http://127.0.0.1:0\n")) {
+				t.Fatalf("the skill was not installed for the opened address: %v\n%.300s", err, b)
 			}
 		}
 	}

@@ -50,12 +50,12 @@ step "build $OLD and $NEW (updatetest)"
 step "fake release signed with a key made for this run"
 ssh-keygen -q -t ed25519 -N '' -C updatetest -f "$ROOT/key"
 D="$ROOT/rel/rel/download/v$NEW"
-mkdir -p "$D" "$ROOT/rel/rel/latest/download" "$ROOT/rel/notes"
+mkdir -p "$D" "$ROOT/rel/rel/latest/download"
 cp "$ROOT/build/kyeot-$NEW" "$D/kyeot_${GOOS}_$GOARCH"
 (cd "$D" && { shasum -a 256 "kyeot_${GOOS}_$GOARCH" 2>/dev/null || sha256sum "kyeot_${GOOS}_$GOARCH"; } >checksums.txt)
 ssh-keygen -q -Y sign -f "$ROOT/key" -n kyeot-release "$D/checksums.txt"
 echo "$NEW" >"$ROOT/rel/rel/latest/download/VERSION"
-printf '{"tag_name":"v%s","body":"## Changes\\n- updatetest notes line\\n"}' "$NEW" >"$ROOT/rel/notes/v$NEW"
+printf '[{"tag_name":"v%s","body":"## Changes\\n- updatetest notes line\\n"}]' "$NEW" >"$ROOT/rel/releases.json"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=127.0.0.1 \
   -keyout "$ROOT/tls.key" -out "$ROOT/tls.crt" >"$ROOT/openssl.log" 2>&1
 python3 - "$ROOT/rel" "$RPORT" "$ROOT/tls.crt" "$ROOT/tls.key" >"$ROOT/release.log" 2>&1 <<'PY' &
@@ -82,7 +82,7 @@ done
 
 export KYEOT_UPDATETEST_BASE="$REL/rel/download"
 export KYEOT_UPDATETEST_LATEST="$REL/rel/latest/download/VERSION"
-export KYEOT_UPDATETEST_NOTES="$REL/notes/v%s"
+export KYEOT_UPDATETEST_NOTES="$REL/releases.json"
 KYEOT_UPDATETEST_PUBKEY=$(cut -d' ' -f1,2 "$ROOT/key.pub")
 export KYEOT_UPDATETEST_PUBKEY
 export KYEOT_UPDATETEST_INSECURE=1

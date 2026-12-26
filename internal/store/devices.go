@@ -20,6 +20,7 @@ type Device struct {
 	DeviceID   string
 	RelayGrant string
 	RelayKey   string // plan D: the phone's key for this grant (base64url, 32 bytes). Secret: never logged, never sent back
+	Lang       string // the app's language on that phone, ko or en; empty from an app that does not send it
 	KeepKey    bool   // plan D: the phone sent no key this time; keep the one stored for this grant (an explicit "" clears it)
 }
 
@@ -67,11 +68,11 @@ func (s *Store) saveDevice(ownerID string, d Device, keep bool) (string, error) 
 	}
 	// relay_ctr survives a new key for the same grant: the phone keeps the last counters per grant, not per key.
 	// A registration without a key (a keychain read that failed on the phone) keeps the stored one.
-	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id, relay_grant, relay_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at, device_id = excluded.device_id,
+	res, err := tx.Exec(`INSERT INTO devices (token, owner_id, platform, env, updated_at, device_id, relay_grant, relay_key, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(token) DO UPDATE SET platform = excluded.platform, env = excluded.env, updated_at = excluded.updated_at, device_id = excluded.device_id, lang = excluded.lang,
 		relay_key = CASE WHEN ? THEN devices.relay_key ELSE excluded.relay_key END
 		WHERE devices.owner_id = excluded.owner_id AND devices.relay_grant = excluded.relay_grant`,
-		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID, d.RelayGrant, d.RelayKey, d.KeepKey)
+		d.Token, ownerID, d.Platform, d.Env, now(), d.DeviceID, d.RelayGrant, d.RelayKey, d.Lang, d.KeepKey)
 	if err != nil {
 		return "", err
 	}
@@ -91,7 +92,7 @@ func (s *Store) DeleteDevice(ownerID, token string) error {
 }
 
 func (s *Store) Devices(ownerID string) ([]Device, error) {
-	rows, err := s.db.Query(`SELECT token, platform, env, device_id, relay_grant, relay_key FROM devices WHERE owner_id = ? ORDER BY updated_at DESC`, ownerID)
+	rows, err := s.db.Query(`SELECT token, platform, env, device_id, relay_grant, relay_key, lang FROM devices WHERE owner_id = ? ORDER BY updated_at DESC`, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +100,7 @@ func (s *Store) Devices(ownerID string) ([]Device, error) {
 	var out []Device
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.Token, &d.Platform, &d.Env, &d.DeviceID, &d.RelayGrant, &d.RelayKey); err != nil {
+		if err := rows.Scan(&d.Token, &d.Platform, &d.Env, &d.DeviceID, &d.RelayGrant, &d.RelayKey, &d.Lang); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
