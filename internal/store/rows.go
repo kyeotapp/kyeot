@@ -83,7 +83,11 @@ func (s *Store) SetUserRow(ownerID, agentID, bundle, list, key, text string, row
 		if look == "" {
 			return tx.Commit()
 		}
-		key = look // the agent may still have it in a copy of its own: remember it as deleted, like a row of the agent's
+		// The agent may still have it in a copy of its own: remember it as deleted, like a row of the agent's. A row it has now by that name is another one.
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO user_rows (owner_id, agent_id, bundle, list, key, gone, made, edited) VALUES (?, ?, ?, ?, ?, 1, ?, ?)`, ownerID, agentID, bundle, list, look, now(), now()); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	at, look := now(), ""
 	if byAgent {
@@ -259,18 +263,21 @@ func (s *Store) SetDigest(task string, d Digest) error {
 }
 
 // A DueRow is a row whose reminder has come.
-type DueRow struct{ OwnerID, AgentID, Bundle, List, Key string }
+type DueRow struct {
+	OwnerID, AgentID, Bundle, List, Key string
+	At                                  int64
+}
 
 // DueRows returns the rows whose reminder has come by at. SetRemind with 0 forgets one.
 func (s *Store) DueRows(at int64) (due []DueRow, err error) {
-	rows, err := s.db.Query(`SELECT owner_id, agent_id, bundle, list, key FROM user_rows WHERE remind > 0 AND remind <= ? AND gone = 0 ORDER BY remind`, at)
+	rows, err := s.db.Query(`SELECT owner_id, agent_id, bundle, list, key, remind FROM user_rows WHERE remind > 0 AND remind <= ? AND gone = 0 ORDER BY remind`, at)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var d DueRow
-		if err := rows.Scan(&d.OwnerID, &d.AgentID, &d.Bundle, &d.List, &d.Key); err != nil {
+		if err := rows.Scan(&d.OwnerID, &d.AgentID, &d.Bundle, &d.List, &d.Key, &d.At); err != nil {
 			return due, err
 		}
 		due = append(due, d)

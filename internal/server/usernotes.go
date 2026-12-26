@@ -21,6 +21,7 @@ import (
 
 const (
 	remindEvery   = 20 * time.Second
+	remindKept    = 30 * 24 * time.Hour // how long a reminder waits for a note that is not there
 	maxFoundNotes = 20
 	maxFoundText  = 600 // characters of one note handed to the agent
 	digestLines   = 3
@@ -370,11 +371,15 @@ func (h *hub) remind(now time.Time) {
 		}
 		ref := store.RowRef(d.Bundle, d.List, d.Key)
 		title, screen := noteTitle(data[d.Bundle].Value, d.List, ref), h.screenOfNotes(d.AgentID, d.Bundle+"."+d.List)
-		if title == "" || screen == "" {
+		gone := title == "" || screen == ""
+		if gone && now.Sub(time.UnixMilli(d.At)) < remindKept {
 			continue
 		}
 		if err := h.store.SetRemind(d.AgentID, d.Bundle, d.List, d.Key, 0); err != nil { // before sending: never twice
 			log.Printf("note reminders: %v", err)
+			continue
+		}
+		if gone {
 			continue
 		}
 		h.toClients(d.OwnerID, protocol.ClientMessage{Type: "ui", AgentID: d.AgentID})

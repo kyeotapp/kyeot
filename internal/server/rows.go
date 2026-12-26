@@ -22,7 +22,7 @@ var typedKey = regexp.MustCompile(`^` + store.OwnPrefix + `[A-Za-z0-9-]{8,64}$`)
 
 // SetRow types, edits or deletes (text nil) one row of a list for the owner, without the agent. The list must be a notes list on a saved screen.
 // A typed row's key comes from the app, so sending it twice makes one row. It returns the row as drawn, nil when deleted.
-// was holds the texts the app last knew the note to have: when another device has changed it since, nothing is saved (409). nil skips that check.
+// was holds the texts the app last knew the note to have: when another device has changed it since, or the agent took the row away, nothing is saved (409). nil skips that check.
 func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string, was []string) (row json.RawMessage, err error) {
 	typed := strings.HasPrefix(key, store.OwnPrefix)
 	switch {
@@ -51,10 +51,10 @@ func (h *hub) SetRow(ownerID, agentID, name, list, key string, text *string, was
 					return err
 				}
 				i := slices.IndexFunc(users[name], func(u store.UserRow) bool { return u.List == list && u.Key == key })
-				if i < 0 {
-					return reject(http.StatusNotFound, "없는 줄")
-				}
-				if users[name][i].Row == nil {
+				if i < 0 || users[name][i].Row == nil {
+					if text != nil && was != nil { // it went away while the owner was writing: the app keeps the text as a note of its own
+						return reject(http.StatusConflict, "그 사이 없어진 줄이다")
+					}
 					return reject(http.StatusNotFound, "없는 줄")
 				}
 				json.Unmarshal(users[name][i].Row, &base)

@@ -108,6 +108,22 @@ func TestNotesTheAgentWroteStayDeletedAndEdited(t *testing.T) {
 	}
 }
 
+func TestDeletingANoteLeavesTheAgentsRowOfThatName(t *testing.T) {
+	r := memoRig(t)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.add", Text: "Buy milk"}), true)
+	own, _ := ownOf(t, r, "Buy milk")
+	putMemo(t, r, `{"items":[{"id":"1","title":"other"}]}`)
+	putMemo(t, r, `{"items":[{"id":"1","title":"other"},{"title":"Pay"}]}`)
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.add", Text: "Pay"}), true)
+	setRow(r, "items", "title:Pay", "MY LONG EDIT")
+	pay, _ := ownOf(t, r, "Pay")
+	setRow(r, "items", pay.Key, nil)
+	setRow(r, "items", own.Key, nil)
+	if got := memoRows(t, r); !strings.Contains(got, "MY LONG EDIT") || strings.Contains(got, "Pay") || strings.Contains(got, "Buy milk") {
+		t.Fatal(got)
+	}
+}
+
 func TestEditingOneOfTwoSameRowsKeepsTheOther(t *testing.T) {
 	r := memoRig(t)
 	putMemo(t, r, `{"items":[{"title":"dup"},{"title":"dup"}]}`)
@@ -136,6 +152,17 @@ func TestAnOlderCopyDoesNotOverwrite(t *testing.T) {
 		if s := save(c.text, c.was...); s != c.want {
 			t.Fatalf("%+v: %d", c, s)
 		}
+	}
+}
+
+// The agent renames a row without an id while the owner is editing it.
+func TestEditOfARowThatWentAwayIsAConflict(t *testing.T) {
+	r := memoRig(t)
+	putMemo(t, r, `{"items":[{"title":"old name"}]}`)
+	putMemo(t, r, `{"items":[{"title":"new name"}]}`)
+	s := r.h.API("PUT", "/api/agents/"+r.id+"/ui/data/memo/rows", map[string]any{"list": "items", "key": "title:old name", "text": "mine", "was": []string{"old name"}}, nil)
+	if s != http.StatusConflict {
+		t.Fatal(s)
 	}
 }
 
