@@ -51,6 +51,55 @@ func chatDraftNote(screen string, saved bool) string {
 	return "kept as a preview, not on the tab bar and not saved yet: the person sees " + screen + " under your answer and adds it themselves. Do not say it was added; say it is ready to look at"
 }
 
+// setDraftData keeps a bundle with d and with every other preview of its conversation that reads it: each is looked at and added by itself.
+func (h *hub) setDraftData(agentID string, d store.Draft, name string, value json.RawMessage) error {
+	if err := h.store.SetDraftData(agentID, d.ScreenID, name, value); err != nil || d.Chat == "" {
+		return err
+	}
+	drafts, err := h.store.Drafts(agentID)
+	if err != nil {
+		return err
+	}
+	for _, x := range drafts {
+		if x.Chat == d.Chat && x.ScreenID != d.ScreenID && h.draftReads(agentID, x)[name] {
+			if err := h.store.SetDraftData(agentID, x.ScreenID, name, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// shareDraftData gives a screen just put the bundles it reads that the conversation's other previews already hold.
+func (h *hub) shareDraftData(agentID, screenID string) error {
+	drafts, err := h.store.Drafts(agentID)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(drafts, func(d store.Draft) bool { return d.ScreenID == screenID })
+	if i < 0 {
+		return nil
+	}
+	d := drafts[i]
+	reads := h.draftReads(agentID, d)
+	for _, x := range drafts {
+		if x.Chat != d.Chat || x.ScreenID == screenID {
+			continue
+		}
+		h.freshen(agentID, &x)
+		for name, v := range x.Data {
+			if _, has := d.Data[name]; has || !reads[name] {
+				continue
+			}
+			if err := h.store.SetDraftData(agentID, screenID, name, v); err != nil {
+				return err
+			}
+			d.Data[name] = v
+		}
+	}
+	return nil
+}
+
 // newWith is the draft's screen and the unsaved screens of the same conversation its links lead to, the linked ones first.
 func (h *hub) newWith(agentID string, d store.Draft, screens []store.ScreenRow) []store.Draft {
 	out, seen := []store.Draft{d}, map[string]bool{d.ScreenID: true}

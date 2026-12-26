@@ -158,6 +158,40 @@ func TestChatDraftBringsItsDetailScreens(t *testing.T) {
 	}
 }
 
+// A template puts linked screens first, then the main one, all reading one bundle: the preview the person opens must hold it, whichever draft took the write.
+func TestChatDraftsShareTheirBundle(t *testing.T) {
+	other := strings.NewReplacer(`"id":"gym"`, `"id":"gym-all"`, `"Gym"`, `"All"`).Replace(gymV1)
+	r := newChatRig(t)
+	r.ask(t, true)
+	r.put(t, other, "", "hidden")
+	r.data(t, "gym", `{"runs":1}`)
+	r.put(t, gymV1, "", "") // after the bundle: takes it over
+	if got := r.held(t, "gym"); got != `{"runs":1}` {
+		t.Fatalf("a screen put after its bundle has %q", got)
+	}
+	r.data(t, "gym", `{"runs":2}`)
+	for _, id := range []string{"gym", "gym-all"} {
+		if got := r.held(t, id); got != `{"runs":2}` {
+			t.Fatalf("%s has %q", id, got)
+		}
+	}
+	if s := r.act("gym", "save"); s != http.StatusNoContent {
+		t.Fatalf("add: %d", s)
+	}
+	if u := uiOf(t, r.h, r.id); string(u.Data["gym"].Value) != `{"runs":2}` {
+		t.Fatalf("added without its data: %+v", u.Data["gym"])
+	}
+}
+
+// held is the gym bundle a draft holds.
+func (r chatRig) held(t *testing.T, screen string) string {
+	t.Helper()
+	if row := uiOf(t, r.h, r.id).Drafts[screen].Data["gym"]; row != nil {
+		return string(row.Value)
+	}
+	return ""
+}
+
 // Dropping a new screen takes the bundle uploaded for it; deleting the conversation drops what it left.
 func TestChatDraftGoesWithItsBundleAndConversation(t *testing.T) {
 	r := newChatRig(t)

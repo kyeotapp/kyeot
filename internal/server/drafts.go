@@ -206,6 +206,9 @@ func (h *hub) chatPutScreen(ownerID, agentID, chat, id string, raw []byte, place
 	if err != nil {
 		return id, "", err
 	}
+	if err := h.shareDraftData(agentID, id); err != nil {
+		return id, "", err
+	}
 	screens, err := h.store.Screens(agentID)
 	if err != nil {
 		return id, "", err
@@ -348,7 +351,7 @@ func (h *hub) agentPutData(ownerID, agentID, task, name string, raw json.RawMess
 	if err != nil {
 		return "", err
 	}
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, next); err != nil {
+	if err := h.setDraftData(agentID, d, name, next); err != nil {
 		return "", err
 	}
 	notes, _ := splitWarnings(h.draftScreens(agentID, d).DataWarnings(name, next))
@@ -375,7 +378,7 @@ func (h *hub) agentRemoveData(ownerID, agentID, task, name string) (string, erro
 	if _, ok := have[name]; !ok {
 		return "", reject(http.StatusNotFound, "없는 묶음 "+name)
 	}
-	if err := h.store.SetDraftData(agentID, d.ScreenID, name, nil); err != nil {
+	if err := h.setDraftData(agentID, d, name, nil); err != nil {
 		return "", err
 	}
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})

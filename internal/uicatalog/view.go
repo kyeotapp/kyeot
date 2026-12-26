@@ -675,6 +675,7 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 }
 
 var writes = regexp.MustCompile(`(?i)(적기|쓰기|기록|입력|추가|체크|저장|완료|했어요|\b(add|write|log|save|check|record|enter|done)\b)`)
+var starts = regexp.MustCompile(`(?i)시작|\bstart`)
 
 func (w *viewer) button(b map[string]json.RawMessage, label, at string) Press {
 	on := strconv.Quote(label)
@@ -707,7 +708,11 @@ func (w *viewer) button(b map[string]json.RawMessage, label, at string) Press {
 		then = "opens this screen's own chat with " + say + " written in"
 	}
 	if writes.MatchString(label) {
-		w.check("taps", "fix", at, label, "the label promises to write something down here, but it only opens a chat. Use a part that takes it, or name the button after the chat")
+		result := "fix"
+		if starts.MatchString(label) { // starting to keep something is what a first conversation does
+			result = "look"
+		}
+		w.check("taps", result, at, label, "the label promises to write something down here, but it only opens a chat. Use a part that takes it, or name the button after the chat")
 	}
 	return Press{on, "chat", then}
 }
