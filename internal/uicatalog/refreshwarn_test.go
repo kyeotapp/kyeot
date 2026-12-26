@@ -20,6 +20,7 @@ func TestRefreshWarnings(t *testing.T) {
 		{"bundle without refresh", `{"type":"stat","label":"Open","value":{"$data":"status.open"}}`, []string{"묶음 status"}},
 		{"a list the user fills may stay without one", `{"type":"list","items":{"$data":"memo.items"}}`, []string{"사용자가 적는 목록"}},
 		{"refresh button turned chat", `{"type":"stat","value":{"$data":"deck.tasks.today"}},{"type":"button","label":"새로고침","say":"다시 계산해 줘"}`, []string{`button "새로고침"`}},
+		{"recalculate button turned chat", `{"type":"stat","value":{"$data":"deck.tasks.today"}},{"type":"button","label":"Recalculate now","say":"x"},{"type":"button","label":"다시 계산","say":"x"}`, []string{`button "Recalculate now"`, `button "다시 계산"`}},
 		{"both", `{"type":"stat","value":3},{"type":"list","items":{"$data":"prs.open"}}`, []string{"stat.value", "묶음 prs"}},
 		{"bundle with refresh", `{"type":"stat","value":{"$data":"status.open"}},{"type":"refresh","say":"Recount","data":"status"},{"type":"button","label":"Refresh","say":"x"}`, nil},
 		{"refresh inside a sheet counts", `{"type":"stat","value":{"$data":"status.open"}},{"type":"button","label":"More","sheet":[{"type":"refresh","say":"Recount"}]}`, nil},

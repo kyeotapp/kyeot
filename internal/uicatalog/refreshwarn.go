@@ -17,7 +17,7 @@ var measured = map[string][]string{
 	"table": {"rows"}, "heatmap": {"rows"},
 }
 
-var refreshWords = regexp.MustCompile(`(?i)새로\s*고침|갱신|다시\s*(받|불러|확인|가져)|refresh|reload|update now`)
+var refreshWords = regexp.MustCompile(`(?i)새로\s*고침|갱신|다시\s*(받|불러|확인|가져|계산)|refresh|reload|recalculate|recompute|update now`)
 
 // RefreshWarnings reports a screen whose numbers will not change: values written into the spec, bundles read with no refresh,
 // and a refresh-like button that opens a chat. live names bundles that refresh on their own (sensors). Warnings only, never a rejection.
