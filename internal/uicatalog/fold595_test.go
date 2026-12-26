@@ -39,4 +39,9 @@ func TestViewTellsFoldButton(t *testing.T) {
 	if !strings.Contains(string(b), "the fold button on the title row") {
 		t.Fatalf("no fold button in the report: %s", b)
 	}
+	raw = json.RawMessage(`{"version":1,"id":"a","title":"a","icon":"star","blocks":[{"type":"list","title":"추천 글","fold":"open","items":[],"emptyTitleOnly":true}]}`)
+	b, _ = json.Marshal(Look(raw, nil, nil))
+	if strings.Contains(string(b), "the fold button on the title row") {
+		t.Fatalf("an empty list has no fold button: %s", b)
+	}
 }

@@ -749,6 +749,11 @@ func (w *viewer) sheet(list []any, at string) string {
 	return clip(strings.Join(said, "; "), 240)
 }
 
+func noRows(v any) bool {
+	rows, _ := v.([]any)
+	return len(rows) == 0
+}
+
 func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Press) {
 	if v, ok := b["link"]; ok {
 		var l any
@@ -770,7 +775,7 @@ func (w *viewer) press(b map[string]json.RawMessage, typ, at string) (out []Pres
 			}
 		}
 	}
-	if typ == "list" && b["fold"] != nil {
+	if rows, _, known := w.value(b["items"]); typ == "list" && b["fold"] != nil && known && !noRows(rows) {
 		then := "the rows fold away and the title and row count stay; the phone remembers it"
 		if w.text(b["fold"]) == "closed" {
 			then = "the rows unfold; until the first press only the title and row count show; the phone remembers it"
