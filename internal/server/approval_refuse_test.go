@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket/wsjson"
 
@@ -23,7 +22,7 @@ func (r *lifecycleRig) say(t *testing.T, text string) {
 // heard reads what the agent gets until the message text, then every answer up to the marker message.
 func (r *lifecycleRig) heard(t *testing.T, until string) []string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), decktest.WaitLimit)
 	defer cancel()
 	var out []string
 	for {
