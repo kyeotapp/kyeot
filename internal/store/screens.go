@@ -15,6 +15,7 @@ type ScreenRow struct {
 	Version   int             `json:"version"`
 	Spec      json.RawMessage `json:"spec"`
 	UpdatedAt int64           `json:"updatedAt"`
+	CreatedAt int64           `json:"createdAt,omitempty"` // screens only: when it was made, or put again after a deletion; 0 when unknown
 }
 
 // PutScreen stacks a new version and returns its number. A previously deleted screen comes back.
@@ -33,9 +34,13 @@ func (s *Store) RemoveScreen(agentID, screenID string) error {
 	return err
 }
 
-// Screens returns the latest version of each non-deleted screen.
+// Screens returns the latest version of each non-deleted screen. CreatedAt is the time of its first version since the last deletion,
+// and stays 0 when earlier versions are missing.
 func (s *Store) Screens(agentID string) ([]ScreenRow, error) {
-	return scanScreens(s.db.Query(`SELECT screen_id, version, spec, created_at FROM ui_screens u
+	return scanScreens(s.db.Query(`SELECT screen_id, version, spec, created_at,
+		(SELECT CASE WHEN COUNT(*) = u.version THEN MIN(CASE WHEN removed = 0 THEN created_at END) ELSE 0 END
+			FROM ui_screens WHERE agent_id = u.agent_id AND screen_id = u.screen_id)
+		FROM ui_screens u
 		WHERE agent_id = ? AND removed = 0 AND version = (SELECT MAX(version) FROM ui_screens WHERE agent_id = u.agent_id AND screen_id = u.screen_id)
 		ORDER BY created_at`, agentID))
 }
@@ -48,7 +53,7 @@ func (s *Store) ScreenTitle(agentID, screenID string) string {
 }
 
 func (s *Store) ScreenVersions(agentID, screenID string) ([]ScreenRow, error) {
-	return scanScreens(s.db.Query(`SELECT screen_id, version, spec, created_at FROM ui_screens WHERE agent_id = ? AND screen_id = ? ORDER BY version DESC LIMIT 20`, agentID, screenID))
+	return scanScreens(s.db.Query(`SELECT screen_id, version, spec, created_at, 0 FROM ui_screens WHERE agent_id = ? AND screen_id = ? ORDER BY version DESC LIMIT 20`, agentID, screenID))
 }
 
 func scanScreens(rows *sql.Rows, err error) ([]ScreenRow, error) {
@@ -60,7 +65,7 @@ func scanScreens(rows *sql.Rows, err error) ([]ScreenRow, error) {
 	for rows.Next() {
 		var r ScreenRow
 		var spec string
-		if err := rows.Scan(&r.ID, &r.Version, &spec, &r.UpdatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.Version, &spec, &r.UpdatedAt, &r.CreatedAt); err != nil {
 			return nil, err
 		}
 		r.Spec = json.RawMessage(spec)
@@ -372,11 +377,11 @@ func (s *Store) RemovePart(agentID, partID string) error {
 
 // Parts returns the latest version of each non-deleted part.
 func (s *Store) Parts(agentID string) ([]ScreenRow, error) {
-	return scanScreens(s.db.Query(`SELECT part_id, version, spec, created_at FROM ui_parts u
+	return scanScreens(s.db.Query(`SELECT part_id, version, spec, created_at, 0 FROM ui_parts u
 		WHERE agent_id = ? AND removed = 0 AND version = (SELECT MAX(version) FROM ui_parts WHERE agent_id = u.agent_id AND part_id = u.part_id)
 		ORDER BY created_at`, agentID))
 }
 
 func (s *Store) PartVersions(agentID, partID string) ([]ScreenRow, error) {
-	return scanScreens(s.db.Query(`SELECT part_id, version, spec, created_at FROM ui_parts WHERE agent_id = ? AND part_id = ? ORDER BY version DESC LIMIT 20`, agentID, partID))
+	return scanScreens(s.db.Query(`SELECT part_id, version, spec, created_at, 0 FROM ui_parts WHERE agent_id = ? AND part_id = ? ORDER BY version DESC LIMIT 20`, agentID, partID))
 }

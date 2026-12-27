@@ -229,11 +229,11 @@ Uploading again with the same `id` creates a new revision of that screen. Earlie
 {"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
 ```
 
-To see the current state before changing it, send `ui.list`. In the `ui.state` answer, `screens` holds the latest revision of each screen in the shape `{id, version, spec, updatedAt}`, and `spec` is the original spec. `tabs` is the order of screen IDs shown in the tab bar. A new agent starts with Home only: `screens` and `tabs` are both empty until the agent uploads a screen or the user adds a template. The IDs in `ui.layout` are your own screen IDs, such as `revenue` above; template IDs like `rooms` exist only if the user added that template.
+To see the current state before changing it, send `ui.list`. In the `ui.state` answer, `screens` holds the latest revision of each screen in the shape `{id, version, spec, updatedAt, createdAt}`, and `spec` is the original spec. `createdAt` is when the screen was made, or put again after it was deleted; it is left out when the server does not know. `tabs` is the order of screen IDs shown in the tab bar. A new agent starts with Home only: `screens` and `tabs` are both empty until the agent uploads a screen or the user adds a template. The IDs in `ui.layout` are your own screen IDs, such as `revenue` above; template IDs like `rooms` exist only if the user added that template.
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "Revenue", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "This month", "value": {"$data": "revenue.ranges.1.head.value"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "Revenue", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "This month", "value": {"$data": "revenue.ranges.1.head.value"}}]}, "updatedAt": 1762851600000, "createdAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` holds the bundles from the "Data bundles" section below. If there are no bundles, it is an empty object.

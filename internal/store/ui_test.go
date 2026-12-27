@@ -119,7 +119,10 @@ func TestPartsStackVersionsAndRemove(t *testing.T) {
 	if err != nil || len(parts) != 1 || parts[0].Version != 2 || string(parts[0].Spec) != `{"v":2}` {
 		t.Fatalf("parts %+v %v", parts, err)
 	}
-	if vs, _ := s.PartVersions(a.ID, "card"); len(vs) != 2 || vs[0].Version != 2 {
+	if parts[0].CreatedAt != 0 {
+		t.Fatalf("createdAt is for screens only: %+v", parts[0])
+	}
+	if vs, _ := s.PartVersions(a.ID, "card"); len(vs) != 2 || vs[0].Version != 2 || vs[0].CreatedAt != 0 {
 		t.Fatalf("versions %+v", vs)
 	}
 	if err := s.RemovePart(a.ID, "card"); err != nil {
