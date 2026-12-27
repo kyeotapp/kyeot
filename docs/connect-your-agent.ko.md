@@ -229,11 +229,11 @@ curl -s http://127.0.0.1:7700/ui/catalog
 {"type": "ui.layout", "tabs": ["revenue", "workout", "habits"]}
 ```
 
-고치기 전에 지금 상태를 보려면 `ui.list` 를 보낸다. 답으로 오는 `ui.state` 의 `screens` 는 화면마다 최신 판 하나씩이며 `{id, version, spec, updatedAt}` 모양이고 `spec` 이 설계도 원문이다. `tabs` 는 탭 막대에 보이는 화면 id 순서다. 새 에이전트는 홈만 가지고 시작한다. 에이전트가 화면을 올리거나 사용자가 견본을 더하기 전까지 `screens` 와 `tabs` 는 둘 다 비어 있다. `ui.layout` 에 넣는 id 는 위의 `revenue` 처럼 에이전트가 만든 화면 id 다. `rooms` 같은 견본 id 는 사용자가 그 견본을 더했을 때만 있다.
+고치기 전에 지금 상태를 보려면 `ui.list` 를 보낸다. 답으로 오는 `ui.state` 의 `screens` 는 화면마다 최신 판 하나씩이며 `{id, version, spec, updatedAt, createdAt}` 모양이고 `spec` 이 설계도 원문이다. `createdAt` 은 화면을 만든 시각이고, 지웠다가 다시 올렸으면 다시 올린 시각이다. 서버가 모르면 빠진다. `tabs` 는 탭 막대에 보이는 화면 id 순서다. 새 에이전트는 홈만 가지고 시작한다. 에이전트가 화면을 올리거나 사용자가 견본을 더하기 전까지 `screens` 와 `tabs` 는 둘 다 비어 있다. `ui.layout` 에 넣는 id 는 위의 `revenue` 처럼 에이전트가 만든 화면 id 다. `rooms` 같은 견본 id 는 사용자가 그 견본을 더했을 때만 있다.
 
 ```json
 {"type": "ui.list"}
-{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "수익", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.ranges.1.head.value"}}]}, "updatedAt": 1762851600000}], "tabs": ["revenue"]}}
+{"type": "ui.state", "ui": {"screens": [{"id": "revenue", "version": 1, "spec": {"version": 1, "id": "revenue", "title": "수익", "icon": "chart.bar", "blocks": [{"type": "stat", "label": "이번 달", "value": {"$data": "revenue.ranges.1.head.value"}}]}, "updatedAt": 1762851600000, "createdAt": 1762851600000}], "tabs": ["revenue"]}}
 ```
 
 `data` 는 아래 「데이터 묶음」 절의 묶음들이다. 묶음이 하나도 없으면 빈 객체다.
