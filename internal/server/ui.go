@@ -487,7 +487,7 @@ func checkHome(l *store.HomeLayout) error {
 			return bad("a section is rooms or latest, without cards")
 		}
 		if !homeSize(e.Size) {
-			return bad("size is half or wide")
+			return bad("a section's size is half or wide")
 		}
 		if e.Screen != "" && e.Size != "" {
 			return bad("a screen has the size on its cards")
