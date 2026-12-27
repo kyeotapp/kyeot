@@ -170,6 +170,7 @@ type HomeEntry struct {
 	Screen  string     `json:"screen,omitempty"`
 	Section string     `json:"section,omitempty"` // rooms, latest
 	Cards   []HomeCard `json:"cards,omitempty"`
+	Size    string     `json:"size,omitempty"` // of a section, as in HomeCard; a screen has it on its cards
 }
 
 // HomeLayout is the home from top to bottom. A screen in neither list came later: the app puts it up by itself.

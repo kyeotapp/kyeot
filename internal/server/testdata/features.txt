@@ -72,3 +72,4 @@ approvals.refuse
 notes.digests
 notes.ask
 ui.home
+ui.homeSectionSize
