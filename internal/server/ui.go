@@ -97,7 +97,7 @@ func (h *hub) parts(agentID string) (map[string]uicatalog.Part, error) {
 	return out, nil
 }
 
-// expanded is the screen to give the app, with use expanded into assembly parts.
+// expanded is the screen to give the app, with use expanded into assembly parts and costs left as stored.
 func (h *hub) expanded(agentID string, screens []store.ScreenRow) ([]store.ScreenRow, error) {
 	parts, err := h.parts(agentID)
 	if err != nil || len(parts) == 0 {
@@ -154,6 +154,7 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	if err != nil {
 		return s.ID, "", err
 	}
+	exp = uicatalog.ExpandCosts(exp, parts) // the notes number blocks as the agent reads them
 	raw, iconNote := uicatalog.FitIcon(uicatalog.KeepTemplate(raw, savedSpec(screens, s.ID)))
 	var spec bytes.Buffer
 	if err := json.Compact(&spec, raw); err != nil {
@@ -896,6 +897,13 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		}
 		h.withSensors(a.ID, state.Data)
 		h.withOpenDrafts(a.OwnerID, a.ID, msg.Task, &state)
+		parts, err := h.parts(a.ID)
+		if err != nil {
+			return err
+		}
+		for i := range state.Screens {
+			state.Screens[i].Spec = uicatalog.ExpandCosts(state.Screens[i].Spec, parts)
+		}
 		raw, err := json.Marshal(state)
 		if err != nil {
 			return err
@@ -1264,9 +1272,13 @@ func (h *hub) versionSummaries(agentID, screenID string) (json.RawMessage, error
 	if len(rows) == 0 {
 		return nil, reject(http.StatusNotFound, "no such screen "+screenID)
 	}
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]versionSummary, len(rows))
 	for i, r := range rows {
-		out[i] = versionSummary{r.Version, r.UpdatedAt, i == 0, specSummary(r.Spec)}
+		out[i] = versionSummary{r.Version, r.UpdatedAt, i == 0, specSummary(uicatalog.ExpandCosts(r.Spec, parts))}
 	}
 	return json.Marshal(map[string]any{"versions": out})
 }

@@ -139,7 +139,7 @@ func (h *hub) refreshNotes(agentID string, raw []byte) []string {
 	if err != nil {
 		return nil
 	}
-	return uicatalog.RefreshWarnings(exp, func(name string) bool { _, ok := sensorFeature[name]; return ok })
+	return uicatalog.RefreshWarnings(uicatalog.ExpandCosts(exp, parts), func(name string) bool { _, ok := sensorFeature[name]; return ok })
 }
 
 func joinNotes(notes []string) string {

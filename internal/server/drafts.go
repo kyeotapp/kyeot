@@ -251,6 +251,7 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 		}
 		prev = savedSpec(saved, d.ScreenID)
 	}
+	exp = uicatalog.ExpandCosts(exp, parts) // the notes number blocks as the agent reads them
 	raw, iconNote := uicatalog.FitIcon(uicatalog.KeepTemplate(raw, prev))
 	var spec bytes.Buffer
 	if err := json.Compact(&spec, raw); err != nil {

@@ -367,41 +367,120 @@ func Expand(raw []byte, parts map[string]Part) ([]byte, Screen, error) {
 	return exp, s, nil
 }
 
-// StoredIndex maps a block index of the expanded screen back to the stored spec: its index there, and the part id when the block comes from a use.
-func StoredIndex(raw []byte, parts map[string]Part, drawn int) (int, string) {
-	var top struct {
+// AgentBlock maps a block picked on the app's screen to the blocks the agent reads: uses kept, costs expanded (ExpandCosts).
+// drawn counts the blocks with uses expanded, and with costs expanded too when costsDrawn; an app that draws costs whole
+// says in label which part of it. typ is set for a block of costs, part for one a use draws.
+func AgentBlock(raw []byte, parts map[string]Part, drawn int, costsDrawn bool, label string) (at int, typ, part string) {
+	blocks := blocksOf(raw)
+	opened := len(blocksOf(ExpandCosts(raw, parts))) > len(blocks) // the agent reads costs as its table
+	costsDrawn = costsDrawn && drawnBlocks(raw, parts) <= cat.Limits.MaxBlocks
+	_, _, broken := Expand(raw, parts)
+	next, seen := 0, 0 // the first block of b as the agent reads it, and as the app drew it
+	for _, b := range blocks {
+		head := headOf(b)
+		shown := []json.RawMessage{b}
+		if head.Type == "use" && broken == nil {
+			shown, _ = expandUse(b, parts)
+			part = head.Part
+		}
+		size, table := len(shown), cat.Expands[head.Type]
+		if costsDrawn {
+			size = expandedLen(shown)
+		}
+		if drawn >= seen+size {
+			seen, part = seen+size, ""
+			if next++; opened && table != nil {
+				next += len(table) - 1
+			}
+			continue
+		}
+		if table == nil {
+			return next, "", part
+		}
+		i := oldCostsPart(label)
+		if costsDrawn {
+			i = drawn - seen
+		}
+		if !opened {
+			return next, head.Type, ""
+		}
+		return next + i, headOf(table[i]).Type, ""
+	}
+	return drawn, "", ""
+}
+
+// oldCostsPart is the block of the costs table that an app drawing costs whole calls label. Spent when it names none.
+func oldCostsPart(label string) int {
+	switch label {
+	case "기간 고르기", "Choose period":
+		return 0
+	case "기간 막대", "Over time":
+		return 3
+	case "어디서 썼나", "By source":
+		return 4
+	case "예상 비용", "Forecast":
+		return 5
+	case "한 달 예산", "Monthly budget":
+		return 6
+	}
+	return 1
+}
+
+// ExpandCosts is a stored spec as an agent reads it: the old costs block (catalog expands) opened into the blocks it stands for, uses kept.
+// The app gets costs as stored, since older apps know nothing else. Returns raw without one, or when the screen would be too big to put back.
+func ExpandCosts(raw []byte, parts map[string]Part) []byte {
+	blocks := blocksOf(raw)
+	if expandedLen(blocks) == len(blocks) || drawnBlocks(raw, parts) > cat.Limits.MaxBlocks {
+		return raw
+	}
+	var out []json.RawMessage
+	for _, b := range blocks {
+		if table := cat.Expands[headOf(b).Type]; table != nil {
+			out = append(out, table...)
+		} else {
+			out = append(out, b)
+		}
+	}
+	var top map[string]json.RawMessage
+	json.Unmarshal(raw, &top)
+	top["blocks"], _ = json.Marshal(out)
+	exp, err := json.Marshal(top)
+	if err != nil || len(exp) > cat.Limits.MaxSpecBytes {
+		return raw
+	}
+	return exp
+}
+
+func blocksOf(raw []byte) []json.RawMessage {
+	var s struct {
 		Blocks []json.RawMessage `json:"blocks"`
 	}
-	if json.Unmarshal(raw, &top) != nil || len(Uses(raw)) == 0 {
-		return drawn, ""
-	}
-	if _, _, err := Expand(raw, parts); err != nil {
-		return drawn, "" // the app got the stored spec as is
-	}
+	json.Unmarshal(raw, &s)
+	return s.Blocks
+}
+
+type blockHead struct {
+	Type string `json:"type"`
+	Part string `json:"part"`
+}
+
+func headOf(b json.RawMessage) (h blockHead) {
+	json.Unmarshal(b, &h)
+	return h
+}
+
+// expandedLen counts blocks with costs opened.
+func expandedLen(blocks []json.RawMessage) int {
 	n := 0
-	for i, b := range top.Blocks {
-		var x struct {
-			Type string `json:"type"`
-			Part string `json:"part"`
-		}
-		json.Unmarshal(b, &x)
-		size := 1
-		if x.Type == "use" {
-			got, err := expandUse(b, parts)
-			if err != nil {
-				return drawn, ""
-			}
-			size = len(got)
-		}
-		if drawn < n+size {
-			if x.Type == "use" {
-				return i, x.Part
-			}
-			return i, ""
-		}
-		n += size
+	for _, b := range blocks {
+		n += max(1, len(cat.Expands[headOf(b).Type]))
 	}
-	return drawn, ""
+	return n
+}
+
+// drawnBlocks counts the blocks of a stored spec with uses and costs opened, those inside a part too.
+func drawnBlocks(raw []byte, parts map[string]Part) int {
+	return expandedLen(blocksOf(ExpandStored(raw, parts)))
 }
 
 func expandUse(b json.RawMessage, parts map[string]Part) ([]json.RawMessage, error) {
