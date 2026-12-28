@@ -91,6 +91,7 @@ func TestAgentBlockOfACostsScreen(t *testing.T) {
 	use := `{"type":"use","part":"money-card","with":{"label":"a","value":1,"daily":[]}}`
 	first, middle := `{"type":"costs"},{"type":"stat","label":"a","value":1}`, `{"type":"divider"},{"type":"costs"},{"type":"divider"}`
 	mixed := use + `,{"type":"costs"},` + use + `,{"type":"divider"}`
+	big := strings.Repeat(`{"type":"divider"},`, 54) + `{"type":"costs"},{"type":"divider"}` // over 60 opened: the app still draws costs opened
 	for _, c := range []struct {
 		name, blocks string
 		drawn        int
@@ -119,6 +120,8 @@ func TestAgentBlockOfACostsScreen(t *testing.T) {
 		{"old app, costs behind a use", mixed, 3, false, "Monthly budget", 7, "budget", ""},
 		{"old app, the second use", mixed, 6, false, "", 8, "", "money-card"},
 		{"old app, behind both", mixed, 7, false, "", 9, "", ""},
+		{"new app, a part of costs the agent reads whole", big, 57, true, "", 54, "costs", ""},
+		{"new app, behind costs the agent reads whole", big, 61, true, "", 55, "", ""},
 		{"two costs", `{"type":"costs"},{"type":"costs"}`, 8, true, "", 8, "stat", ""},
 	} {
 		at, typ, part := AgentBlock(costsSpec(c.blocks), parts, c.drawn, c.costsDrawn, c.label)
@@ -127,11 +130,8 @@ func TestAgentBlockOfACostsScreen(t *testing.T) {
 		}
 	}
 	over := costsSpec(`{"type":"costs"},` + strings.TrimSuffix(strings.Repeat(`{"type":"divider"},`, 54), ","))
-	if at, typ, _ := AgentBlock(over, nil, 1, true, ""); at != 1 || typ != "" {
-		t.Errorf("costs too long to open is one block for both: %d %q", at, typ)
-	}
 	if at, typ, _ := AgentBlock(over, nil, 0, false, "Forecast"); at != 0 || typ != "costs" {
-		t.Errorf("costs too long to open is one block for both: %d %q", at, typ)
+		t.Errorf("an older app and the agent both have costs whole: %d %q", at, typ)
 	}
 }
 

@@ -373,7 +373,6 @@ func Expand(raw []byte, parts map[string]Part) ([]byte, Screen, error) {
 func AgentBlock(raw []byte, parts map[string]Part, drawn int, costsDrawn bool, label string) (at int, typ, part string) {
 	blocks := blocksOf(raw)
 	opened := len(blocksOf(ExpandCosts(raw, parts))) > len(blocks) // the agent reads costs as its table
-	costsDrawn = costsDrawn && drawnBlocks(raw, parts) <= cat.Limits.MaxBlocks
 	_, _, broken := Expand(raw, parts)
 	next, seen := 0, 0 // the first block of b as the agent reads it, and as the app drew it
 	for _, b := range blocks {
