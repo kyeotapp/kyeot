@@ -115,6 +115,18 @@ func TestCostsInADraftAndARevert(t *testing.T) {
 	}
 }
 
+// What a put says about a block carries the number the agent reads it by, in a draft and on the saved screen.
+func TestCostsPutNotesNumberOpenedBlocks(t *testing.T) {
+	spec := strings.Replace(costsStored, `{"type":"stat","label":"Mine","value":1}`, `{"type":"countdown","label":"Mine","to":"soon"}`, 1)
+	for _, draft := range []bool{true, false} {
+		r := newChatRig(t)
+		r.ask(t, draft)
+		if m := r.put(t, spec, "", ""); !strings.Contains(m.Reason, "blocks[8]: countdown.to") {
+			t.Errorf("draft %v: %s", draft, m.Reason)
+		}
+	}
+}
+
 // The person picks a block by the number the app draws; the agent hears the number it reads.
 func TestChatBlockOnACostsScreen(t *testing.T) {
 	r := newDraftRig(t)
