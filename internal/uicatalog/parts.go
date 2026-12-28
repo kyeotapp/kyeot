@@ -435,7 +435,9 @@ func ExpandCosts(raw []byte, parts map[string]Part) []byte {
 	var out []json.RawMessage
 	for _, b := range blocks {
 		if table := cat.Expands[headOf(b).Type]; table != nil {
-			out = append(out, table...)
+			for _, t := range table {
+				out = append(out, withHideConditions(t, b))
+			}
 		} else {
 			out = append(out, b)
 		}
@@ -448,6 +450,21 @@ func ExpandCosts(raw []byte, parts map[string]Part) []byte {
 		return raw
 	}
 	return exp
+}
+
+// withHideConditions is block with the common props of the costs block it stands for; its own win.
+func withHideConditions(block, costs json.RawMessage) json.RawMessage {
+	var props map[string]json.RawMessage
+	json.Unmarshal(costs, &props)
+	if len(props) < 2 {
+		return block
+	}
+	json.Unmarshal(block, &props)
+	out, err := json.Marshal(props)
+	if err != nil {
+		return block
+	}
+	return out
 }
 
 func blocksOf(raw []byte) []json.RawMessage {

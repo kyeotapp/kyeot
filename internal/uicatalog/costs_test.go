@@ -146,3 +146,21 @@ func TestOldCostsPartNames(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandCostsKeepsHideConditions(t *testing.T) {
+	raw := []byte(`{"version": 1, "id": "c", "title": "c", "icon": "chart.bar", "blocks": [{"type": "costs", "hideWhenData": "off"}]}`)
+	got := blocksOf(ExpandCosts(raw, nil))
+	if len(got) != len(cat.Expands["costs"]) {
+		t.Fatalf("%d blocks", len(got))
+	}
+	for i, b := range got {
+		var x struct {
+			Type         string `json:"type"`
+			HideWhenData string `json:"hideWhenData"`
+		}
+		json.Unmarshal(b, &x)
+		if x.Type != headOf(cat.Expands["costs"][i]).Type || x.HideWhenData != "off" {
+			t.Errorf("blocks[%d] = %s", i, b)
+		}
+	}
+}
