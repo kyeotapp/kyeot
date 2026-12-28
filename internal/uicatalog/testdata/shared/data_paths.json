@@ -22,6 +22,6 @@
   {"name": "a Korean key with a space", "bundle": {"이번 달": 3}, "path": "b.이번 달", "found": true, "value": 3},
   {"name": "an empty part is an empty key", "bundle": {"a": {"": 4}}, "path": "b.a.", "found": true, "value": 4},
   {"name": "an empty part without an empty key", "bundle": {"a": {"c": 4}}, "path": "b.a..c", "found": false},
-  {"name": "an index with a plus sign", "bundle": ["x", "y"], "path": "b.+1", "found": true, "value": "y", "app": {"found": false}},
-  {"name": "minus zero as an index", "bundle": ["x", "y"], "path": "b.-0", "found": true, "value": "x", "app": {"found": false}}
+  {"name": "an index with a plus sign", "bundle": ["x", "y"], "path": "b.+1", "found": false},
+  {"name": "minus zero as an index", "bundle": ["x", "y"], "path": "b.-0", "found": false}
 ]

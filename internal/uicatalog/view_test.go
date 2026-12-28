@@ -273,7 +273,7 @@ func TestColorsThatAreFine(t *testing.T) {
 func TestNoRoomLeftEnds(t *testing.T) {
 	long := strings.Repeat("긴 제목 ", 40)
 	for _, blocks := range []string{
-		`[{"type":"rank","items":[{"label":"이름","value":"` + long + `"}]}]`,
+		`[{"type":"rank","unit":"` + long + `","items":[{"label":"이름","value":1}]}]`,
 		`[{"type":"status","items":[{"label":"이름","state":"ok","tags":["` + long + `"]}]}]`,
 		`[{"type":"list","items":[{"title":"이름","value":"1","tags":["` + long + `"]}]}]`,
 	} {
@@ -306,5 +306,76 @@ func TestPartsTheAppLeavesOut(t *testing.T) {
 		{"type":"divider","color":"#E5E5EA"},{"type":"divider","color":"#E5E5EA"}]`, nil)
 	if got := found(v); len(got) != 0 {
 		t.Errorf("%+v", v.Checks)
+	}
+}
+
+func TestNumbersAreToldAsTheAppWritesThem(t *testing.T) {
+	data := map[string]string{"gym": `{"cost":1234.5,"rows":[{"label":"a","value":0.5}],"refs":[{"label":"a","value":{"$data":"gym.cost"}}]}`}
+	for blocks, want := range map[string]string{
+		`{"type":"stat","label":"a","value":{"$data":"gym.cost"},"unit":"USD"}`:                                                                "a | $1,235",
+		`{"type":"stat","label":"a","value":{"$data":"gym.gone"},"unit":"USD"}`:                                                                "a | —",
+		`{"type":"stat","label":"a","value":{"$data":"deck.costs.today"},"unit":"USD"}`:                                                        "a | (a value of the app)",
+		`{"type":"progress","label":"a","value":3,"goal":5,"unit":"회","decimals":1}`:                                                           "a | 3 회 | 5 회",
+		`{"type":"compare","aLabel":"a","aValue":1.5,"bLabel":"b","bValue":2,"unit":"kg"}`:                                                     "a | 1.50 kg | b | 2 kg",
+		`{"type":"spark","label":"a","value":{"$data":"gym.gone"},"values":{"$data":"gym.none"},"emptyText":"later"}`:                          "a",
+		`{"type":"rank","unit":"USD","items":{"$data":"gym.rows"}}`:                                                                            "a | $0.500",
+		`{"type":"hbars","unit":"개","items":[{"label":"a","value":null}]}`:                                                                     "a | 0 개",
+		`{"type":"bars","unit":"개","items":[{"label":"a","value":null}]}`:                                                                      "a | —",
+		`{"type":"stats","decimals":1,"items":[{"label":"a","value":2.25,"unit":"kg"},{"label":"b","value":2.25,"decimals":0},{"label":"c"}]}`: "a | 2.3 kg; b | 2; c | —",
+		`{"type":"keyvalue","decimals":1,"items":[{"label":2024,"value":2.25},{"label":"b","value":"2.25"}]}`:                                  "2,024 | 2.3; b | 2.25",
+		`{"type":"list","items":[{"title":2024,"value":1234.5}]}`:                                                                              "2024 | 1,235",
+		`{"type":"table","columns":["a"],"decimals":1,"rows":[[1234.5],["x"]]}`:                                                                "a; 1,234.5; x",
+		`{"type":"table","columns":[2026],"decimals":1,"rows":[["x"]]}`:                                                                        "2,026.0; x",
+		`{"type":"hbars","unit":"USD","items":{"$data":"gym.refs"}}`:                                                                           "a | $1,235",
+		`{"type":"hbars","unit":"USD","items":[{"label":"a","value":{"$data":"deck.costs.today"}}]}`:                                           "a | (a value of the app)",
+		`{"type":"bars","items":[{"label":"a","value":{"$data":"deck.costs.today"}}]}`:                                                         "a | (a value of the app)",
+		`{"type":"stats","items":[{"label":"a","unit":"USD","value":{"$data":"deck.costs.today"}}]}`:                                           "a | (a value of the app)",
+		`{"type":"line","title":"t","unit":"kg","labels":["a"],"series":[{"name":"x","values":[1]}]}`:                                          "t; kg",
+	} {
+		v := look(t, "["+blocks+"]", data)
+		if s := strings.Join(v.Blocks[0].Shows, "; "); s != want && strings.ReplaceAll(s, "; ", " | ") != want {
+			t.Errorf("%s shows %q, want %q", blocks, s, want)
+		}
+	}
+}
+
+// A block that stays although it is empty says what stands there, and a screen of such blocks is not blank.
+func TestKeptWhenEmpty(t *testing.T) {
+	v := look(t, `[{"type":"list","hideWhenEmpty":true,"items":{"$data":"reading.saved"},"emptyText":"later"},{"type":"list","hideWhenEmpty":true,"items":{"$data":"reading.read"}}]`, map[string]string{"reading": `{"saved":[],"read":[]}`})
+	for i, want := range []string{"later", "「읽었어요」를 누른 글이 여기 모여요"} {
+		if b := v.Blocks[i]; b.Hidden != "" || b.Empty != want || !slices.Contains(b.Shows, want) {
+			t.Errorf("%+v", b)
+		}
+	}
+	if got := found(v); len(got) != 0 {
+		t.Errorf("%+v", v.Checks)
+	}
+}
+
+func TestPicksTheAppDoesNotDraw(t *testing.T) {
+	two := `"topics":[{"key":"d","label":"D"},{"key":"e","label":"E"}]`
+	for data, want := range map[string]bool{
+		`{` + two + `}`: false,
+		`{"categoriesEnabled":false,` + two + `}`:  true,
+		`{"topics":[{"key":"d","label":"D"}]}`:     false, // with all topics, two
+		`{"topics":[{"key":"all","label":"All"}]}`: true,
+		`{"topics":[]}`: true,
+	} {
+		v := look(t, `[{"type":"text","text":"x"},{"type":"pick","items":{"$data":"reading.topics"}}]`, map[string]string{"reading": data})
+		if got := v.Blocks[1].Hidden != ""; got != want {
+			t.Errorf("%s: hidden %v", data, got)
+		}
+	}
+	v := look(t, `[{"type":"text","text":"x"},{"type":"pick","items":{"$data":"b.p"}}]`, map[string]string{"b": `{"p":[{"key":"a","label":"A"}]}`})
+	if v.Blocks[1].Hidden == "" {
+		t.Error("one choice is drawn")
+	}
+}
+
+func TestSheetUnderAPickReadsTheBundle(t *testing.T) {
+	v := look(t, `[{"type":"pick","items":{"$data":"b.p"}},{"type":"button","label":"Go","sheet":[{"type":"list","items":{"$data":"b.r"}}]}]`,
+		map[string]string{"b": `{"r":[{"title":"BASE"}],"p":[{"key":"a","label":"A","r":[{"title":"PICKED"}]},{"key":"c","label":"C"}]}`})
+	if then := v.Blocks[1].Press[0].Then; !strings.Contains(then, "BASE") {
+		t.Error(then)
 	}
 }
