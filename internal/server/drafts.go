@@ -235,35 +235,23 @@ func (h *hub) draftPutScreen(ownerID, agentID string, d store.Draft, raw []byte,
 	if place != "" && !slices.Contains(protocol.Places, any(place)) {
 		return "", rejectTo(guidePlace, http.StatusBadRequest, "place 는 tab, off, hidden 중 하나")
 	}
-	parts, err := h.parts(agentID)
-	if err != nil {
-		return "", err
-	}
-	exp, _, err := uicatalog.Expand(raw, parts)
-	if err != nil {
-		return "", rejectSpec(http.StatusBadRequest, err)
-	}
-	prev := []byte(d.Spec)
-	if prev == nil {
-		saved, err := h.store.Screens(agentID)
-		if err != nil {
-			return "", err
+	s, err := h.prepareScreen(agentID, raw, func(string) ([]byte, error) {
+		if d.Spec != nil {
+			return d.Spec, nil
 		}
-		prev = savedSpec(saved, d.ScreenID)
-	}
-	exp = uicatalog.ExpandCosts(exp, parts) // the notes number blocks as the agent reads them
-	raw, iconNote := uicatalog.FitIcon(uicatalog.FoldCosts(uicatalog.KeepTemplate(raw, prev)))
-	var spec bytes.Buffer
-	if err := json.Compact(&spec, raw); err != nil {
-		return "", reject(http.StatusBadRequest, "invalid json")
-	}
-	if err := h.store.SetDraftSpec(agentID, d.ScreenID, spec.Bytes()); err != nil {
+		saved, err := h.store.Screens(agentID)
+		return savedSpec(saved, d.ScreenID), err
+	})
+	if err != nil {
 		return "", err
 	}
-	d.Spec = spec.Bytes()
-	notes := append([]string{iconNote}, uicatalog.Warnings(exp)...)
-	if c := uicatalog.WarnedComponent(exp); c != "" {
-		h.hint(uicatalog.ComponentTopic(c))
+	if err := h.store.SetDraftSpec(agentID, d.ScreenID, s.Spec); err != nil {
+		return "", err
+	}
+	d.Spec = s.Spec
+	notes := s.Notes
+	if s.Warned != "" {
+		h.hint(uicatalog.ComponentTopic(s.Warned))
 	}
 	if place != "" {
 		notes = append(notes, "place is kept as it is while the person edits this screen")

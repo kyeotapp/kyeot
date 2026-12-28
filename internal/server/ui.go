@@ -133,6 +133,43 @@ func hasScreen(rows []store.ScreenRow, id string) bool {
 	return slices.ContainsFunc(rows, func(r store.ScreenRow) bool { return r.ID == id })
 }
 
+// preparedScreen is a spec ready to store, with what to tell the agent about it.
+type preparedScreen struct {
+	ID     string // also set when the spec was refused, if it could be read
+	Spec   []byte
+	Notes  []string // a changed icon, then warnings; an empty one says nothing
+	Warned string   // the component a warning is about
+}
+
+// prepareScreen is the one way from what an agent wrote to what is stored, for a saved screen and a draft alike: check, keep the template mark
+// of the spec before it (prev gives that by id, nil for none), fold the cost blocks, fit the icon, compact.
+func (h *hub) prepareScreen(agentID string, raw []byte, prev func(id string) ([]byte, error)) (preparedScreen, error) {
+	var out preparedScreen
+	parts, err := h.parts(agentID)
+	if err != nil {
+		return out, err
+	}
+	exp, s, err := uicatalog.Expand(raw, parts)
+	out.ID = s.ID
+	if err != nil {
+		return out, rejectSpec(http.StatusBadRequest, err)
+	}
+	before, err := prev(s.ID)
+	if err != nil {
+		return out, err
+	}
+	raw, iconNote := uicatalog.FitIcon(uicatalog.FoldCosts(uicatalog.KeepTemplate(raw, before)))
+	var spec bytes.Buffer
+	if err := json.Compact(&spec, raw); err != nil {
+		return out, reject(http.StatusBadRequest, "invalid json")
+	}
+	exp = uicatalog.ExpandCosts(exp, parts) // the notes number blocks as the agent reads them
+	out.Spec = spec.Bytes()
+	out.Notes = append([]string{iconNote}, uicatalog.Warnings(exp)...)
+	out.Warned = uicatalog.WarnedComponent(exp)
+	return out, nil
+}
+
 // putScreen validates and stacks a new revision. A newly created screen goes at the end of the layout if a tab slot is free.
 // putScreen stores the spec and positions it by place. note is not a rejection but something to report (tabs full, placed off-tab).
 func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace string) (id, note string, err error) {
@@ -142,23 +179,13 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	if err := checkReplaceCombo(place, replace); err != nil {
 		return "", "", err
 	}
-	parts, err := h.parts(agentID)
-	if err != nil {
-		return "", "", err
-	}
-	exp, s, err := uicatalog.Expand(raw, parts)
-	if err != nil {
-		return s.ID, "", rejectSpec(http.StatusBadRequest, err)
-	}
-	screens, err := h.store.Screens(agentID)
+	var screens []store.ScreenRow
+	s, err := h.prepareScreen(agentID, raw, func(id string) ([]byte, error) {
+		screens, err = h.store.Screens(agentID)
+		return savedSpec(screens, id), err
+	})
 	if err != nil {
 		return s.ID, "", err
-	}
-	exp = uicatalog.ExpandCosts(exp, parts) // the notes number blocks as the agent reads them
-	raw, iconNote := uicatalog.FitIcon(uicatalog.FoldCosts(uicatalog.KeepTemplate(raw, savedSpec(screens, s.ID))))
-	var spec bytes.Buffer
-	if err := json.Compact(&spec, raw); err != nil {
-		return s.ID, "", reject(http.StatusBadRequest, "invalid json")
 	}
 	existed := hasScreen(screens, s.ID)
 	if !existed && len(screens) >= uicatalog.MaxScreens() {
@@ -167,7 +194,7 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	if err := h.checkReplace(agentID, s.ID, replace); err != nil {
 		return s.ID, "", err
 	}
-	if _, err := h.store.PutScreen(agentID, s.ID, spec.Bytes()); err != nil {
+	if _, err := h.store.PutScreen(agentID, s.ID, s.Spec); err != nil {
 		return s.ID, "", err
 	}
 	if note, err = h.placeScreen(agentID, s.ID, place, replace, existed); err != nil {
@@ -180,10 +207,10 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 	}
 	dataNotes = slices.DeleteFunc(dataNotes, func(n string) bool { return !strings.HasPrefix(n, s.ID+" 탭: ") })
 	h.hintIf(guideData, dataNotes...)
-	if c := uicatalog.WarnedComponent(exp); c != "" {
-		h.hint(uicatalog.ComponentTopic(c))
+	if s.Warned != "" {
+		h.hint(uicatalog.ComponentTopic(s.Warned))
 	}
-	notes := append(append([]string{note, iconNote}, uicatalog.Warnings(exp)...), dataNotes...)
+	notes := slices.Concat([]string{note}, s.Notes, dataNotes)
 	note = strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " / ")
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: agentID})
 	return s.ID, note, nil

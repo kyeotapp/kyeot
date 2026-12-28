@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -91,6 +92,7 @@ var charts = []string{"bars", "hbars", "line", "area", "stackbars", "groupbars",
 type viewer struct {
 	v       *View
 	data    map[string]json.RawMessage
+	base    map[string]json.RawMessage // data without the choice of a pick: what a sheet reads
 	screens map[string]bool
 	at      string // the block being told
 	inSheet bool
@@ -105,7 +107,7 @@ func Look(raw []byte, data map[string]json.RawMessage, screens []string) View {
 	var s parsedScreen
 	json.Unmarshal(raw, &s)
 	v := View{ID: s.ID, Title: s.Title, Blocks: []BlockView{}}
-	w := &viewer{v: &v, data: data, screens: map[string]bool{}, told: map[Check]bool{}, work: new(int), parsed: map[string]any{}, texts: map[string]textKind{}}
+	w := &viewer{v: &v, data: data, base: data, screens: map[string]bool{}, told: map[Check]bool{}, work: new(int), parsed: map[string]any{}, texts: map[string]textKind{}}
 	*w.work = maxWork
 	for _, id := range append(slices.Clone(cat.Links.Targets), screens...) {
 		w.screens[id] = true
@@ -148,14 +150,7 @@ func vanishes(b map[string]json.RawMessage) bool {
 	case "divider", "pick", "search":
 		return true
 	}
-	var hide bool
-	json.Unmarshal(b["hideWhenEmpty"], &hide)
-	return hide && slices.ContainsFunc([]string{"items", "rows", "value"}, func(key string) bool {
-		var ref struct {
-			Data string `json:"$data"`
-		}
-		return json.Unmarshal(b[key], &ref) == nil && ref.Data != ""
-	})
+	return hidesEmpty(b) && slices.ContainsFunc(emptyKeys(typeOf(b)), func(key string) bool { return dataPath(b[key]) != "" })
 }
 
 // nowOnly are the checks another row or a longer text can turn from ok.
@@ -258,7 +253,7 @@ func (w *viewer) fill(v any) any {
 			raw, _ := json.Marshal(t)
 			got, _, known := w.value(raw)
 			if !known {
-				return "(a value of the app)"
+				return appValue
 			}
 			return got
 		}
@@ -275,10 +270,34 @@ func (w *viewer) fill(v any) any {
 	return v
 }
 
+// bindRow reads the {"$data"} cells of a row that came from a bundle: one level, as the app does. One that leads nowhere stays.
+func (w *viewer) bindRow(o map[string]any) map[string]any {
+	out, cloned := o, false
+	for k, x := range o {
+		ref, _ := x.(map[string]any)
+		if _, ok := ref["$data"].(string); !ok || len(ref) != 1 {
+			continue
+		}
+		raw, _ := json.Marshal(ref)
+		got, _, known := w.value(raw)
+		if !known {
+			got = appValue
+		}
+		if got == nil {
+			continue
+		}
+		if !cloned {
+			out, cloned = maps.Clone(o), true
+		}
+		out[k] = got
+	}
+	return out
+}
+
 func (w *viewer) text(raw json.RawMessage) string {
 	v, _, known := w.value(raw)
 	if !known {
-		return "(a value of the app)"
+		return appValue
 	}
 	return plain(v)
 }
@@ -288,39 +307,28 @@ func plain(v any) string {
 	case string:
 		return t
 	case float64:
-		return comma(t)
+		return formatValue(t, "", nil)
 	case bool:
 		return strconv.FormatBool(t)
 	}
 	return ""
 }
 
-// comma writes a number as the app does: thousands separated, two decimals at most.
-func comma(f float64) string {
-	s := strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64)
-	neg := strings.HasPrefix(s, "-")
-	whole, frac, dot := strings.Cut(strings.TrimPrefix(s, "-"), ".")
-	for i := len(whole) - 3; i > 0; i -= 3 {
-		whole = whole[:i] + "," + whole[i:]
-	}
-	if dot {
-		whole += "." + frac
-	}
-	if neg {
-		return "-" + whole
-	}
-	return whole
-}
-
 func (w *viewer) blocks(blocks []map[string]json.RawMessage, path string) {
 	outer := w.data
 	defer func() { w.data = outer }()
+	entries := map[string]bool{}
+	for _, b := range blocks {
+		if p := stringOf(b["hideWhenFilled"]); p != "" {
+			entries[p] = true
+		}
+	}
 	for i, b := range blocks {
 		if !w.spend(blockWork) {
 			return
 		}
 		at := fmt.Sprintf("%s[%d]", path, i)
-		w.block(b, at)
+		w.block(b, at, entries)
 		if typeOf(b) == "pick" {
 			w.pick(b["items"])
 		}
@@ -335,13 +343,11 @@ func typeOf(b map[string]json.RawMessage) string {
 
 // pick lays the first choice's keys over its bundle, which is what the blocks below read until the person picks another.
 func (w *viewer) pick(items json.RawMessage) {
-	var ref struct {
-		Data string `json:"$data"`
-	}
-	if json.Unmarshal(items, &ref) != nil || ref.Data == "" {
+	path := dataPath(items)
+	if path == "" || path == "reading.topics" { // the app puts a choice for all topics first, and that one reads the bundle's own lists
 		return
 	}
-	name, _, _ := strings.Cut(ref.Data, ".")
+	name, _, _ := strings.Cut(path, ".")
 	val, _, _ := w.value(items)
 	list, _ := val.([]any)
 	var bundle map[string]any
@@ -362,7 +368,7 @@ func (w *viewer) pick(items json.RawMessage) {
 	w.data = next
 }
 
-func (w *viewer) block(b map[string]json.RawMessage, at string) {
+func (w *viewer) block(b map[string]json.RawMessage, at string, entries map[string]bool) {
 	typ := typeOf(b)
 	w.at = at
 	bv := BlockView{At: at, Type: typ}
@@ -371,18 +377,34 @@ func (w *viewer) block(b map[string]json.RawMessage, at string) {
 			w.check("old-app", "look", at+"."+key, "", say)
 		}
 	}
-	bv.Hidden = w.hidden(b)
+	bv.Hidden = w.hidden(b, entries)
 	w.hexes(b, at)
 	add := func(parts ...string) {
 		if s := strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " | "); s != "" {
 			bv.Shows = append(bv.Shows, s)
 		}
 	}
+	decimals, _, _ := w.value(b["decimals"])
 	for _, key := range []string{"title", "text", "label", "value", "goal", "unit", "caption", "placeholder", "aLabel", "aValue", "bLabel", "bValue", "note"} {
-		if _, ok := b[key]; ok {
-			if _, known := propOf(typ, key); known {
-				add(w.text(b[key]))
-			}
+		p, known := propOf(typ, key)
+		if _, ok := b[key]; !ok || !known {
+			continue
+		}
+		if key == "unit" && (b["value"] != nil || b["aValue"] != nil || slices.Contains(chartRows, typ)) {
+			continue // written with each number
+		}
+		if p.Kind != "number" {
+			add(w.text(b[key]))
+			continue
+		}
+		v, _, known := w.value(b[key])
+		if _, isNumber := v.(float64); known && !isNumber && typ == "spark" && b["emptyText"] != nil {
+			continue // the app may say emptyText in its place
+		}
+		if known {
+			add(formatValue(v, w.text(b["unit"]), decimals))
+		} else {
+			add(w.text(b[key]))
 		}
 	}
 	var notes bool
@@ -437,63 +459,138 @@ func (w *viewer) block(b map[string]json.RawMessage, at string) {
 	w.v.Blocks = append(w.v.Blocks, bv)
 }
 
-func (w *viewer) hidden(b map[string]json.RawMessage) string {
-	var path string
-	if json.Unmarshal(b["hideWhenData"], &path) == nil && path != "" {
-		if _, ok := w.data[path]; ok {
-			return "hideWhenData: the bundle " + path + " is there"
+// hidden says why the app leaves the block out now, "" when it draws it (leftOut in the app's ui/tabNow.ts, testdata/shared/hidden_blocks.json).
+// entries are the hideWhenFilled paths of the blocks beside it. A deck value is only in the app, so a block that reads one counts as drawn.
+func (w *viewer) hidden(b map[string]json.RawMessage, entries map[string]bool) string {
+	if name := stringOf(b["hideWhenData"]); name != "" {
+		if _, ok := w.data[name]; ok {
+			return "hideWhenData: the bundle " + name + " is there"
 		}
 	}
-	filled := func(key string) (string, bool) {
-		var p string
-		if json.Unmarshal(b[key], &p) != nil || p == "" {
-			return "", false
-		}
-		ref, _ := json.Marshal(map[string]string{"$data": p})
-		v, _, _ := w.value(ref)
-		switch t := v.(type) {
-		case nil:
-			return p, false
-		case []any:
-			return p, len(t) > 0
-		case string:
-			return p, t != ""
-		case bool:
-			return p, t
-		case map[string]any:
-			return p, len(t) > 0
-		}
-		return p, true
-	}
-	if p, on := filled("hideWhenFilled"); on {
+	if p := stringOf(b["hideWhenFilled"]); w.filled(p) {
 		return "hideWhenFilled: " + p + " has something"
 	}
-	var hide bool
-	json.Unmarshal(b["hideWhenEmpty"], &hide)
-	if hide {
-		if p, on := filled("showWhenFilled"); p != "" && on {
-			return ""
+	if p := stringOf(b["showWhenFilled"]); entries[p] && !w.filled(p) {
+		return "showWhenFilled: " + p + " has nothing, and the block with hideWhenFilled stands in its place"
+	}
+	if typeOf(b) == "pick" && w.noChoice(b["items"]) {
+		return "pick: there are not two choices to pick from"
+	}
+	if !w.goesWhenEmpty(b) {
+		return ""
+	}
+	for _, key := range emptyKeys(typeOf(b)) {
+		v, _, known := w.value(b[key])
+		list, _ := v.([]any)
+		_, has := v.(float64)
+		if p, _ := propOf(typeOf(b), key); p.Kind == "items" {
+			has = len(list) > 0
 		}
-		for _, key := range []string{"items", "rows", "value", "text"} {
-			if raw, ok := b[key]; ok {
-				v, bound, known := w.value(raw)
-				if list, isList := v.([]any); bound && known && (v == nil || isList && len(list) == 0) {
-					return "hideWhenEmpty: nothing in it now"
-				}
-			}
+		if known && !has {
+			return "hideWhenEmpty: nothing in it now"
 		}
 	}
 	return ""
 }
 
-func (w *viewer) empty(b map[string]json.RawMessage, typ string) string {
+// noChoice: the app draws no pick with fewer than two choices, nor the reading topics once they are turned off.
+func (w *viewer) noChoice(items json.RawMessage) bool {
+	v, _, known := w.value(items)
+	list, _ := v.([]any)
+	n := len(list)
+	if dataPath(items) == "reading.topics" {
+		on, _, _ := w.value(json.RawMessage(`{"$data":"reading.categoriesEnabled"}`))
+		if on == false {
+			return true
+		}
+		if n > 0 && !slices.ContainsFunc(list, isAllTopics) {
+			n++ // the app adds one for all topics
+		}
+	}
+	return known && n < 2
+}
+
+func isAllTopics(x any) bool {
+	o, _ := x.(map[string]any)
+	return slices.ContainsFunc([]string{"key", "label"}, func(k string) bool {
+		s, _ := o[k].(string)
+		s = strings.ToLower(strings.TrimSpace(s))
+		return s == "all" || s == "전체"
+	})
+}
+
+// filled reports whether the bundle path holds something: a list or object with items, a text, a number or true.
+func (w *viewer) filled(path string) bool {
+	if !strings.Contains(path, ".") {
+		return false
+	}
+	ref, _ := json.Marshal(map[string]string{"$data": path})
+	v, _, _ := w.value(ref)
+	switch t := v.(type) {
+	case []any:
+		return len(t) > 0
+	case map[string]any:
+		return len(t) > 0
+	case string:
+		return strings.TrimSpace(t) != ""
+	case bool:
+		return t
+	case float64:
+		return true
+	}
+	return false
+}
+
+// goesWhenEmpty: hideWhenEmpty counts for the block now.
+func (w *viewer) goesWhenEmpty(b map[string]json.RawMessage) bool {
+	return hidesEmpty(b) && !w.filled(stringOf(b["showWhenFilled"]))
+}
+
+// hidesEmpty: the block has hideWhenEmpty, and is no list rows are moved into by the person's marks: the app keeps that one.
+func hidesEmpty(b map[string]json.RawMessage) bool {
 	var hide bool
 	json.Unmarshal(b["hideWhenEmpty"], &hide)
-	if hide {
+	return hide && !slices.Contains([]string{"reading.saved", "reading.read", "reading.archive"}, dataPath(b["items"]))
+}
+
+// emptyKeys are the props hideWhenEmpty looks at: the lists the part needs, or its numbers when it needs no list.
+func emptyKeys(typ string) (keys []string) {
+	for _, kind := range []string{"items", "number"} {
+		for key, p := range cat.Components[typ].Props {
+			if p.Required && p.Kind == kind {
+				keys = append(keys, key)
+			}
+		}
+		if keys != nil {
+			break
+		}
+	}
+	return keys
+}
+
+func stringOf(raw json.RawMessage) (s string) {
+	json.Unmarshal(raw, &s)
+	return s
+}
+
+// dataPath is the path of a {"$data"} prop, "" for any other.
+func dataPath(raw json.RawMessage) string {
+	var ref struct {
+		Data string `json:"$data"`
+	}
+	json.Unmarshal(raw, &ref)
+	return ref.Data
+}
+
+func (w *viewer) empty(b map[string]json.RawMessage, typ string) string {
+	if w.goesWhenEmpty(b) {
 		return "the block goes away"
 	}
 	if t := w.text(b["emptyText"]); t != "" {
 		return t
+	}
+	if p := dataPath(b["items"]); p == "reading.read" || p == "reading.archive" {
+		return "「읽었어요」를 누른 글이 여기 모여요" // the app's own words
 	}
 	if _, takes := propOf(typ, "emptyText"); takes {
 		w.check("empty", "look", w.at, "", `with no rows it says only "No data yet". Say in emptyText what will come here or what to do`)
@@ -535,9 +632,9 @@ func fixed(f float64) func(float64, float64) float64 {
 func tagTexts(v any) (out []string) {
 	list, _ := v.([]any)
 	for _, g := range list[:min(len(list), 6)] {
-		s := plain(g)
+		s := written(g)
 		if o, ok := g.(map[string]any); ok {
-			s = cmp.Or(plain(o["label"]), plain(o["text"]))
+			s = cmp.Or(written(o["label"]), written(o["text"]))
 		}
 		out = append(out, s)
 	}
@@ -557,12 +654,21 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 	var big string
 	json.Unmarshal(b["valueSize"], &big)
 	var cols []any
+	unit := w.text(b["unit"])
+	decimals, _, _ := w.value(b["decimals"])
+	number := func(v any) string {
+		if _, ok := v.(float64); ok {
+			return formatValue(v, "", decimals)
+		}
+		return plain(v)
+	}
+	bound := dataPath(b["items"]) != ""
 	if typ == "table" {
 		v, _, _ := w.value(b["columns"])
 		cols, _ = v.([]any)
 		names := make([]string, len(cols))
 		for i, c := range cols {
-			names[i] = plain(c)
+			names[i] = number(c)
 			w.cut(fmt.Sprintf("%s.columns.%d", at, i), names[i], captionText, 1, oneLine, tableCell(len(cols), b["rowLinks"] != nil))
 		}
 		add(names...)
@@ -577,7 +683,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			cells, _ := r.([]any)
 			said := make([]string, len(cells))
 			for j, c := range cells {
-				said[j] = plain(c)
+				said[j] = number(c)
 				w.wording(fmt.Sprintf("%s.rows.%d.%d", at, i, j), said[j])
 				w.cut(fmt.Sprintf("%s.rows.%d.%d", at, i, j), said[j], subText, 2, twoLines, tableCell(len(cols), b["rowLinks"] != nil))
 			}
@@ -590,22 +696,23 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 		if !ok {
 			continue
 		}
-		name := cmp.Or(plain(o["title"]), plain(o["label"]), plain(o["name"]))
-		sub := cmp.Or(plain(o["reason"]), plain(o["subtitle"]), plain(o["note"]))
+		if bound {
+			o = w.bindRow(o)
+		}
+		word := written
+		if slices.Contains([]string{"badges", "checklist", "timeline", "keyvalue", "status"}, typ) {
+			word = plain // these write any number with commas
+		}
+		name := cmp.Or(word(o["title"]), word(o["label"]), word(o["name"]))
+		sub := cmp.Or(word(o["reason"]), word(o["subtitle"]), word(o["note"]))
+		value := rowValue(typ, o, unit, decimals)
 		linked := o["link"] != nil
 		if i < viewRows {
-			val := plain(o["value"])
-			if u := plain(o["unit"]); u != "" && val != "" {
-				val += " " + u
-			}
-			if typ == "stats" {
-				val = cmp.Or(plain(o["text"]), val)
-			}
-			add(plain(o["date"]), plain(o["time"]), name, sub, val, plain(o["state"]))
+			add(plain(o["date"]), plain(o["time"]), name, sub, value, plain(o["state"]))
 		}
 		w.hex(here, plain(o["color"]))
 		alert, _ := o["alert"].(map[string]any)
-		w.wording(here, append(tagTexts(o["tags"]), name, sub, plain(o["value"]), plain(o["state"]), plain(alert["text"]))...)
+		w.wording(here, append(tagTexts(o["tags"]), name, sub, value, plain(o["state"]), plain(alert["text"]))...)
 		switch typ {
 		case "list":
 			style := labelText
@@ -615,8 +722,8 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			width := func(phone, scale float64) float64 {
 				x := room(phone)
 				right := tagsWidth(o["tags"], scale)
-				if v := plain(o["value"]); v != "" {
-					right += textWidth(v, style, scale)
+				if value != "" {
+					right += textWidth(value, style, scale)
 				}
 				if right > 0 {
 					x -= right + 12 // the value keeps its width and the title gives way
@@ -629,7 +736,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			w.cut(here+".title", name, bodyText, 1, oneLine, width)
 			w.cut(here+".subtitle", sub, subText, 2, twoLines, width)
 			w.cut(here+".alert", plain(alert["text"]), subText, 2, twoLines, func(phone, scale float64) float64 { return width(phone, scale) - 6 - 6 })
-			w.cut(here+".value", plain(o["value"]), style, 1, oneLine, func(phone, scale float64) float64 {
+			w.cut(here+".value", value, style, 1, oneLine, func(phone, scale float64) float64 {
 				x := room(phone) - 12 - tagsWidth(o["tags"], scale)
 				if linked {
 					x -= 20 + 12
@@ -658,7 +765,7 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			})
 		case "rank":
 			w.cut(here+".label", name, labelText, 1, oneLine, func(phone, scale float64) float64 {
-				return room(phone) - 28 - 12 - 12 - textWidth(plain(o["value"]), labelText, scale) - tagsWidth(o["tags"], scale)
+				return room(phone) - 28 - 12 - 12 - textWidth(value, labelText, scale) - tagsWidth(o["tags"], scale)
 			})
 			w.cut(here+".subtitle", sub, captionText, 1, oneLine, fixed(40))
 		case "stats":
@@ -737,7 +844,7 @@ func (w *viewer) sheet(list []any, at string) string {
 	json.Unmarshal(raw, &blocks)
 	in := *w
 	inner := View{}
-	in.v, in.inSheet, in.told = &inner, true, map[Check]bool{}
+	in.v, in.data, in.inSheet, in.told = &inner, w.base, true, map[Check]bool{}
 	in.blocks(blocks, at+".sheet")
 	for _, c := range inner.Checks {
 		w.check(c.Check, c.Result, c.At, c.Text, c.Note)

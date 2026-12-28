@@ -34,10 +34,6 @@ func TestSharedDataPaths(t *testing.T) {
 		Bundle     any
 		Found      bool
 		Value      any
-		App        *struct {
-			Found bool
-			Value any
-		}
 	}](t, "data_paths.json") {
 		got, msg := resolve(c.Bundle, c.Path)
 		if found := msg == ""; found != c.Found || !reflect.DeepEqual(got, c.Value) {
@@ -93,6 +89,40 @@ func TestSharedCostsBlocks(t *testing.T) {
 			if at, _, _ := AgentBlock(spec, nil, p.Stored, false, p.Label); at != want {
 				t.Errorf("%s: stored block %d %q is %d for the agent, want %d", c.Name, p.Stored, p.Label, at, want)
 			}
+		}
+	}
+}
+
+func TestSharedNumbers(t *testing.T) {
+	for _, c := range sharedCases[struct {
+		Name, Unit, Text string
+		Value, Decimals  any
+	}](t, "numbers.json") {
+		if got := formatValue(c.Value, c.Unit, c.Decimals); got != c.Text {
+			t.Errorf("%s: %v is written %q, want %q", c.Name, c.Value, got, c.Text)
+		}
+	}
+}
+
+func TestSharedHiddenBlocks(t *testing.T) {
+	for _, c := range sharedCases[struct {
+		Name   string
+		Blocks []json.RawMessage
+		Data   map[string]json.RawMessage
+		Hidden []int
+	}](t, "hidden_blocks.json") {
+		spec, _ := json.Marshal(map[string]any{"version": 1, "id": "gym", "title": "Gym", "icon": "star", "blocks": c.Blocks})
+		if _, err := Validate(spec); err != nil {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+		got := []int{}
+		for i, b := range Look(spec, c.Data, nil).Blocks {
+			if b.Hidden != "" {
+				got = append(got, i)
+			}
+		}
+		if !slices.Equal(got, c.Hidden) {
+			t.Errorf("%s: hides %v, want %v", c.Name, got, c.Hidden)
 		}
 	}
 }

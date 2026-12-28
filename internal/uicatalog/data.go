@@ -407,7 +407,7 @@ func resolve(value any, path string) (any, string) {
 			cur = next
 		case []any:
 			n, err := strconv.Atoi(seg[i])
-			if err != nil || n < 0 || n >= len(x) {
+			if err != nil || strings.Trim(seg[i], "0123456789") != "" || n >= len(x) { // Atoi takes +1 and -0, the app does not
 				return nil, fmt.Sprintf("`%s` 가 묶음에 없다. `%s` 는 %d개짜리 배열이다", path, at, len(x))
 			}
 			cur = x[n]
