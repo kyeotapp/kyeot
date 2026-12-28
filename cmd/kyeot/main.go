@@ -143,6 +143,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "check-db" {
+		if err := runCheckDB(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "check-db:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "uninstall" {
 		if err := runUninstall(realUninstallPlan(), os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "uninstall:", err)
