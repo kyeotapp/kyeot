@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 )
@@ -450,6 +451,31 @@ func ExpandCosts(raw []byte, parts map[string]Part) []byte {
 		return raw
 	}
 	return exp
+}
+
+// FoldCosts is ExpandCosts undone for an untouched run of the blocks costs stands for: apps older than those blocks draw only costs.
+func FoldCosts(raw []byte) []byte {
+	var top map[string]json.RawMessage
+	blocks, table := blocksOf(raw), cat.Expands["costs"]
+	if json.Unmarshal(raw, &top) != nil {
+		return raw
+	}
+	for i := 0; i+len(table) <= len(blocks); i++ {
+		if !slices.EqualFunc(blocks[i:i+len(table)], table, sameJSON) {
+			continue
+		}
+		out := append(slices.Clone(blocks[:i]), json.RawMessage(`{"type":"costs"}`))
+		top["blocks"], _ = json.Marshal(append(out, blocks[i+len(table):]...))
+		if folded, err := json.Marshal(top); err == nil {
+			return folded
+		}
+	}
+	return raw
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 // withHideConditions is block with the common props of the costs block it stands for; its own win.

@@ -74,6 +74,20 @@ func TestCostsStayForTheAppAndOpenForTheAgent(t *testing.T) {
 	}
 }
 
+// A template the agent places is stored with costs too, or an app older than the blocks shows none of it.
+func TestCostsTemplateFromTheAgentIsStoredAsCosts(t *testing.T) {
+	for _, lang := range []string{"ko", "en"} {
+		r := newChatRig(t)
+		acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.template", ID: "costs", Place: "tab", Lang: lang}), true)
+		if got := typesOf(t, []byte(specOf(uiOf(t, r.h, r.id), "costs"))); got != "costs" {
+			t.Errorf("%s, the app's screen: %s", lang, got)
+		}
+		if got := r.listed(t, "costs"); got != "period stat stats bars hbars hbars budget" {
+			t.Errorf("%s, ui.list: %s", lang, got)
+		}
+	}
+}
+
 func mustRaw(t *testing.T, v any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(v)
