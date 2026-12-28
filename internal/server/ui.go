@@ -155,7 +155,7 @@ func (h *hub) putScreen(ownerID, agentID string, raw []byte, place, replace stri
 		return s.ID, "", err
 	}
 	exp = uicatalog.ExpandCosts(exp, parts) // the notes number blocks as the agent reads them
-	raw, iconNote := uicatalog.FitIcon(uicatalog.KeepTemplate(raw, savedSpec(screens, s.ID)))
+	raw, iconNote := uicatalog.FitIcon(uicatalog.FoldCosts(uicatalog.KeepTemplate(raw, savedSpec(screens, s.ID))))
 	var spec bytes.Buffer
 	if err := json.Compact(&spec, raw); err != nil {
 		return s.ID, "", reject(http.StatusBadRequest, "invalid json")

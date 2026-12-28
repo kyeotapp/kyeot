@@ -3,6 +3,7 @@ package server_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -85,6 +86,36 @@ func TestCostsTemplateFromTheAgentIsStoredAsCosts(t *testing.T) {
 		if got := r.listed(t, "costs"); got != "period stat stats bars hbars hbars budget" {
 			t.Errorf("%s, ui.list: %s", lang, got)
 		}
+	}
+}
+
+// The blocks as a new app or an agent sends them back are stored as costs again, on the screen and in a draft. A changed run stays as sent.
+func TestOpenedCostsAreStoredAsCosts(t *testing.T) {
+	r := newChatRig(t)
+	raw, err := os.ReadFile("../uicatalog/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog struct{ Expands map[string][]json.RawMessage }
+	if err := json.Unmarshal(raw, &catalog); err != nil {
+		t.Fatal(err)
+	}
+	table := string(mustRaw(t, catalog.Expands["costs"]))
+	opened := strings.Replace(costsStored, `{"type":"costs"}`, table[1:len(table)-1], 1)
+	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/screens", json.RawMessage(opened), nil); s != http.StatusOK {
+		t.Fatalf("put: %d", s)
+	}
+	if got := typesOf(t, []byte(specOf(uiOf(t, r.h, r.id), "money"))); got != "divider costs stat" {
+		t.Errorf("from the app: %s", got)
+	}
+	r.ask(t, true)
+	r.put(t, strings.Replace(opened, `"Money"`, `"Spending"`, 1), "", "")
+	if got := typesOf(t, uiOf(t, r.h, r.id).Drafts["money"].Spec); got != "divider costs stat" {
+		t.Errorf("in a draft: %s", got)
+	}
+	r.put(t, strings.Replace(opened, `,{"type":"budget"}`, "", 1), "", "")
+	if got := typesOf(t, uiOf(t, r.h, r.id).Drafts["money"].Spec); got != "divider period stat stats bars hbars hbars stat" {
+		t.Errorf("without the budget: %s", got)
 	}
 }
 

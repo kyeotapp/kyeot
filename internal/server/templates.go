@@ -83,7 +83,7 @@ func (h *hub) agentPlaceTemplate(ownerID, agentID, task, tid, place, replace, la
 			return id, "", err
 		}
 	}
-	return h.agentPutScreen(ownerID, agentID, task, uicatalog.Stamped(uicatalog.FoldCosts(saved.Spec), id, t.ID), place, replace)
+	return h.agentPutScreen(ownerID, agentID, task, uicatalog.Stamped(saved.Spec, id, t.ID), place, replace)
 }
 
 // placeExisting moves a template screen already added, without a new version. No place leaves it where it is.
