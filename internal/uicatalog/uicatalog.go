@@ -52,10 +52,11 @@ type catalog struct {
 		MaxParams int `json:"maxParams"`
 		MaxBlocks int `json:"maxBlocks"`
 	} `json:"parts"`
-	DeckData   map[string]DeckValue `json:"deckData"`
-	Colors     []string             `json:"colors"`
-	Searchable map[string]string    `json:"searchable"`
-	Icons      []string             `json:"icons"` // SF Symbols the app can draw on every platform
+	Expands    map[string][]json.RawMessage `json:"expands"` // an old block and the blocks it now stands for
+	DeckData   map[string]DeckValue         `json:"deckData"`
+	Colors     []string                     `json:"colors"`
+	Searchable map[string]string            `json:"searchable"`
+	Icons      []string                     `json:"icons"` // SF Symbols the app can draw on every platform
 	Links      struct {
 		Targets []string `json:"targets"`
 		Periods []string `json:"periods"`

@@ -68,7 +68,86 @@
    "icon": "chart.bar",
    "blocks": [
     {
-     "type": "costs"
+     "type": "period"
+    },
+    {
+     "type": "stat",
+     "label": {
+      "$data": "deck.costs.picked.label"
+     },
+     "value": {
+      "$data": "deck.costs.picked.cost"
+     },
+     "unit": "USD",
+     "decimals": {
+      "$data": "deck.costs.picked.decimals"
+     },
+     "compare": {
+      "$data": "deck.costs.picked.before"
+     },
+     "compareLabel": {
+      "$data": "deck.costs.picked.beforeLabel"
+     },
+     "better": "down",
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "stats",
+     "items": {
+      "$data": "deck.costs.picked.counts"
+     },
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "bars",
+     "title": {
+      "$data": "deck.costs.picked.dailyTitle"
+     },
+     "unit": "USD",
+     "decimals": {
+      "$data": "deck.costs.picked.decimals"
+     },
+     "items": {
+      "$data": "deck.costs.picked.daily"
+     },
+     "mark": {
+      "$data": "deck.costs.picked.today"
+     },
+     "ranges": {
+      "$data": "deck.costs.picked.groups"
+     },
+     "range": {
+      "$data": "deck.costs.picked.group"
+     },
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "hbars",
+     "style": "stack",
+     "title": {
+      "$data": "deck.costs.picked.sourcesTitle"
+     },
+     "unit": "USD",
+     "items": {
+      "$data": "deck.costs.picked.sources"
+     },
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "hbars",
+     "style": "stack",
+     "showTotal": true,
+     "title": {
+      "$data": "deck.costs.picked.forecastTitle"
+     },
+     "unit": "USD",
+     "items": {
+      "$data": "deck.costs.picked.forecast"
+     },
+     "hideWhenEmpty": true
+    },
+    {
+     "type": "budget"
     }
    ]
   },
@@ -80,7 +159,86 @@
     "icon": "chart.bar",
     "blocks": [
      {
-      "type": "costs"
+      "type": "period"
+     },
+     {
+      "type": "stat",
+      "label": {
+       "$data": "deck.costs.picked.label"
+      },
+      "value": {
+       "$data": "deck.costs.picked.cost"
+      },
+      "unit": "USD",
+      "decimals": {
+       "$data": "deck.costs.picked.decimals"
+      },
+      "compare": {
+       "$data": "deck.costs.picked.before"
+      },
+      "compareLabel": {
+       "$data": "deck.costs.picked.beforeLabel"
+      },
+      "better": "down",
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "stats",
+      "items": {
+       "$data": "deck.costs.picked.counts"
+      },
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "bars",
+      "title": {
+       "$data": "deck.costs.picked.dailyTitle"
+      },
+      "unit": "USD",
+      "decimals": {
+       "$data": "deck.costs.picked.decimals"
+      },
+      "items": {
+       "$data": "deck.costs.picked.daily"
+      },
+      "mark": {
+       "$data": "deck.costs.picked.today"
+      },
+      "ranges": {
+       "$data": "deck.costs.picked.groups"
+      },
+      "range": {
+       "$data": "deck.costs.picked.group"
+      },
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "hbars",
+      "style": "stack",
+      "title": {
+       "$data": "deck.costs.picked.sourcesTitle"
+      },
+      "unit": "USD",
+      "items": {
+       "$data": "deck.costs.picked.sources"
+      },
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "hbars",
+      "style": "stack",
+      "showTotal": true,
+      "title": {
+       "$data": "deck.costs.picked.forecastTitle"
+      },
+      "unit": "USD",
+      "items": {
+       "$data": "deck.costs.picked.forecast"
+      },
+      "hideWhenEmpty": true
+     },
+     {
+      "type": "budget"
      }
     ]
    }

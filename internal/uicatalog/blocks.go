@@ -198,13 +198,25 @@ type numRange struct {
 	integer bool
 }
 
-// numberRange is each number prop's catalog min/max by name. A name means the same range in every component (TestCatalogCarriesValidatorLimits).
+// rangeOf is the range the catalog gives a number prop; a side it leaves out is limits.maxNumber.
+func rangeOf(p prop) (numRange, bool) {
+	r := numRange{-cat.Limits.MaxNumber, cat.Limits.MaxNumber, p.Integer}
+	if p.Min != nil {
+		r.lo = *p.Min
+	}
+	if p.Max != nil {
+		r.hi = *p.Max
+	}
+	return r, p.Min != nil || p.Max != nil
+}
+
+// numberRange is each number prop's catalog range by name. A name means the same range in every component (TestCatalogCarriesValidatorLimits).
 var numberRange = func() map[string]numRange {
 	out := map[string]numRange{}
 	for _, c := range cat.Components {
 		for name, p := range c.Props {
-			if p.Min != nil && p.Max != nil {
-				out[name] = numRange{*p.Min, *p.Max, p.Integer}
+			if r, ok := rangeOf(p); ok {
+				out[name] = r
 			}
 		}
 	}
@@ -563,6 +575,14 @@ func checkRanges(p prop, a []json.RawMessage) error {
 				if err := checkHead(v); err != nil {
 					return fmt.Errorf("[%d].head: %w", i, err)
 				}
+			case "mark":
+				var n float64
+				if json.Unmarshal(v, &n) != nil {
+					return fmt.Errorf("[%d].mark 는 숫자여야 한다", i)
+				}
+				if err := checkNumber("mark", n); err != nil {
+					return fmt.Errorf("[%d].mark 는 %w", i, err)
+				}
 			default:
 				var list []json.RawMessage
 				if json.Unmarshal(v, &list) != nil || len(list) > cat.Limits.MaxItems || (k == "stats" && len(list) > 4) {
@@ -647,8 +667,8 @@ const webLinkHint = `바깥 주소는 {"sheet": [{"type": "link", "title": 글, 
 // or {"sheet": [blocks], "title": text}, an inline bottom sheet. A sheet's blocks may not hold another inline sheet.
 func checkLink(v json.RawMessage) error { return checkLinkIn(v, false) }
 
-// sheetPanels fill a whole tab and scroll themselves, so they never go in a sheet.
-var sheetPanels = []string{"rooms", "routines", "costs"}
+// sheetPanels never go in a sheet: they fill a whole tab, or act on the tab they stand in. Each names the screen to open instead.
+var sheetPanels = map[string]string{"rooms": "rooms", "routines": "routines", "costs": "costs", "period": "costs", "budget": "costs"}
 
 func checkLinkIn(v json.RawMessage, inSheet bool) error {
 	return withTopic(TopicLinks, checkLinkBody(v, inSheet))
@@ -723,8 +743,12 @@ func checkSheet(raw json.RawMessage) error {
 			Type string `json:"type"`
 		}
 		json.Unmarshal(b, &t)
-		if slices.Contains(sheetPanels, t.Type) {
-			return withTopic(TopicLinks, fmt.Errorf("sheet[%d]: %s 는 탭 하나를 채우는 화면이라 시트에 못 넣는다. {\"to\": %q} 로 연다", i, t.Type, t.Type))
+		if to, ok := sheetPanels[t.Type]; ok {
+			what := "탭 하나를 채우는 화면"
+			if to != t.Type {
+				what = "탭에만 두는 부품"
+			}
+			return withTopic(TopicLinks, fmt.Errorf("sheet[%d]: %s 는 %s이라 시트에 못 넣는다. {\"to\": %q} 로 연다", i, t.Type, what, to))
 		}
 		if err := validateBlock(b); err != nil {
 			return fmt.Errorf("sheet[%d]: %w", i, err)

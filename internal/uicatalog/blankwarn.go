@@ -3,6 +3,7 @@ package uicatalog
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +38,7 @@ var boolCells = map[string][]string{
 
 // textCells are the row fields the app leaves blank unless they are text.
 var textCells = map[string][]string{
-	"stats":       {"unit"},
+	"stats":       {"unit", "text"},
 	"rangeStats":  {"label", "unit"},
 	"guides":      {"label"},
 	"connections": {"name", "state", "account", "note"},
@@ -294,10 +295,19 @@ func writtenAsDay(rows any, path string) bool {
 }
 
 // deckNumberFields are the row fields of deck lists that hold numbers; the others hold text.
-var deckNumberFields = []string{"deck.costs.daily.value"}
+var deckNumberFields = []string{"deck.costs.daily.value", "deck.costs.picked.daily.value", "deck.costs.picked.groups.mark", "deck.costs.picked.sources.value",
+	"deck.costs.picked.forecast.value", "deck.costs.picked.counts.value", "deck.costs.picked.counts.decimals"}
+
+var groupItems = regexp.MustCompile(`^deck\.costs\.picked\.groups\.\d+\.items(\.|$)`)
+
+// deckRows is the path with the items of one group read as the daily list, whose rows they share.
+func deckRows(path string) string {
+	return groupItems.ReplaceAllString(path, "deck.costs.picked.daily$1")
+}
 
 // deckKind is the kind of a deck value path: number, items, or text (a field of a row can be number or text). "" if the app has no such value.
 func deckKind(path string) string {
+	path = deckRows(path)
 	if d, ok := cat.DeckData[path]; ok {
 		return d.Kind
 	}
@@ -328,7 +338,7 @@ func badDeckPath(path string) string {
 func wrongDeckKind(path, slot string, fields []string) string {
 	kind := deckKind(path)
 	if kind == "items" && slot == "items" {
-		rows := cat.DeckData[path].Fields
+		rows := cat.DeckData[deckRows(path)].Fields
 		if len(fields) > 0 && (slices.Contains(rows, fields[0]) || fields[0] == "time" && slices.Contains(rows, "title")) { // a timeline row needs no time
 			return ""
 		}

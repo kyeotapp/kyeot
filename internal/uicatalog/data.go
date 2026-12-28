@@ -155,8 +155,8 @@ func scanBlock(b map[string]json.RawMessage, name string, value any, at func(str
 				if hide && (msg == "" && got == nil || pastEnd(value, path)) || (sayValue || sayTrend) && msg == "" && got == nil {
 					continue // null, or an index past a shorter list, in a block that hides when empty means no value yet
 				}
-				if key == "pending" && (got == nil || lastKeyMissing(value, path)) {
-					continue // no pending list: no cells waiting today
+				if (key == "pending" || key == "mark") && (got == nil || lastKeyMissing(value, path)) {
+					continue // no cells waiting, or none to mark, today
 				}
 				if msg := checkData(value, path, p, typ, key); msg != "" {
 					add(path, msg, (hide || sayTrend || typ == "list" && key == "items") && lastKeyMissing(value, path)) // drawn as empty text, or hidden; a missing spark value is a typo

@@ -46,6 +46,8 @@ func TestValidate269Props(t *testing.T) {
 		"button sheet in":    `{"type":"button","label":"x","sheet":[{"type":"button","label":"y","sheet":[{"type":"divider"}]}]}`,
 		"sheet three deep":   `{"type":"list","link":{"sheet":[{"type":"button","label":"a","sheet":[{"type":"button","label":"b","sheet":[{"type":"divider"}]}]}]},"items":[]}`,
 		"sheet panel":        `{"type":"button","label":"x","sheet":[{"type":"costs"}]}`,
+		"sheet period":       `{"type":"button","label":"x","sheet":[{"type":"period"}]}`,
+		"sheet budget":       `{"type":"list","items":[{"title":"a","link":{"sheet":[{"type":"budget"}]}}]}`,
 		"range data ref":     `{"type":"bars","items":[],"ranges":[{"key":"d","label":"일","items":{"$data":"x.d"}},{"key":"w","label":"주"}]}`,
 		"button open sheet2": `{"type":"button","label":"x","open":"detail","sheet":[{"type":"divider"}]}`,
 		"head data ref":      `{"type":"line","labels":["a"],"series":[],"ranges":[{"key":"d","label":"일","head":{"value":{"$data":"x.v"}}},{"key":"w","label":"주"}]}`,
