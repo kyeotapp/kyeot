@@ -699,7 +699,7 @@ var Topics = []Topic{
 	{Owner: "place", Re: regexp.MustCompile("(?i)\\boff-tab\\b|`place`|\\bplace=(?:tab|off|hidden)\\b|\\btab bar\\b|\\bpin(?:ned|s)?\\b")},
 	{Owner: "remove", Re: regexp.MustCompile("(?i)\\blocked screens?\\b|`\"?locked\"?`|\\bui\\.remove\\b")},
 	{Owner: "empty", Re: regexp.MustCompile(`(?i)\bhideWhenEmpty\b|\bemptyText\b|\bhide (?:it )?when empty\b`)},
-	{Owner: "charts", Re: regexp.MustCompile("(?i)\\bperiod buttons?\\b|`ranges?`|`periods?`")},
+	{Owner: "charts", Re: regexp.MustCompile("(?i)\\bperiod buttons?\\b|`ranges?`|`periods`")},
 	{Owner: "replies", Re: regexp.MustCompile(`(?i)\bthree rejections\b|\bthird rejection\b|\brejected three times\b`)},
 	{Owner: "no-fit", Re: regexp.MustCompile(`(?i)\bno component fits\b|\bmissing component\b|\bfeature request\b`)},
 	{Owner: "templates", Re: regexp.MustCompile(`\bui\.template\b`)},

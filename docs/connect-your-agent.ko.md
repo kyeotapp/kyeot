@@ -307,6 +307,21 @@ curl -s http://127.0.0.1:7700/ui/catalog
 | `deck.costs.week` | number | 최근 7일 비용 |
 | `deck.costs.month` | number | 이번 달 비용 |
 | `deck.costs.daily` | items | 최근 7일 `{label: "11/5", value}` |
+| `deck.costs.picked.label` | text | 고른 기간이 든 제목(「이번 주 쓴 돈」). `picked` 는 같은 화면의 `period` 칸이 고른 기간이고, 없으면 이번 주 |
+| `deck.costs.picked.cost` | number | 고른 기간의 비용(USD) |
+| `deck.costs.picked.before` | number | 비교 기간의 비용(USD) |
+| `deck.costs.picked.beforeLabel` | text | 비교 기간 이름 |
+| `deck.costs.picked.decimals` | number | `cost` 에 맞는 소수 자릿수 |
+| `deck.costs.picked.counts` | items | 세션, 토큰, 1회 평균 `{label, value, unit, decimals, text}`. `stats` 에 쓴다 |
+| `deck.costs.picked.dailyTitle` | text | `daily` 의 제목 |
+| `deck.costs.picked.daily` | items | 날짜별 비용 `{label, value}`. 하루뿐이거나 쓴 돈이 없으면 비어 있다 |
+| `deck.costs.picked.today` | number | `daily` 에서 오늘 칸 번호(0부터). `bars.mark` 에 쓴다. 오늘이 기간 밖이면 없다 |
+| `deck.costs.picked.groups` | items | `daily` 를 하루, 주, 달로 묶은 `{key, label, items, mark}`. `bars.ranges` 에 쓴다. 14일보다 짧으면 비어 있다 |
+| `deck.costs.picked.group` | text | `groups` 에서 처음 고를 key. `bars.range` 에 쓴다 |
+| `deck.costs.picked.sourcesTitle` | text | `sources` 의 제목 |
+| `deck.costs.picked.sources` | items | 쓴 곳별 비용 `{label, value, color, link}`. `hbars` 에 쓴다 |
+| `deck.costs.picked.forecastTitle` | text | `forecast` 의 제목(「앞으로 7일 예상」) |
+| `deck.costs.picked.forecast` | items | 고른 기간과 같은 길이의 앞으로 예상 비용을 루틴별로 `{label, value, note}` |
 | `deck.approvals.count` | number | 이 에이전트가 기다리는 확인 요청 수 |
 | `deck.tasks.today` | number | 오늘 시작한 대화 수 |
 | `deck.routines.upcoming` | items | 다음 실행 예정 루틴 `{title, subtitle, value}` 5개까지. `subtitle` 은 일정 글, `value` 는 다음 시각 |

@@ -9,7 +9,7 @@ Not for: taking a screen out of the tab bar or hiding it → guide/place; undoin
    ```call ui.list
    ```
    Check: the thing to remove is there (`screens`, `data`, or `parts`). For a screen, its id is not in `locked`. If it is locked, tell the user that they locked this screen in the app and that it stays, and stop.
-2. **Ask the user to confirm, naming exactly what will go** (the confirm rule is in → guide/start). This also covers the template tabs (`rooms`, `routines`, `costs`).
+2. **Ask the user to confirm, naming exactly what will go** (the confirm rule is in → guide/start). This also covers the template tabs (`rooms`, `routines`, `costs`). To drop one block of `costs`, edit the screen → guide/edit-screen.
    Check: the user said yes.
 3. **Before removing a screen, fix the links that point to it.** Look through the spec of every other screen from step 1 for a `link` whose `to` is this screen id. Change or take out each one and upload that screen again → guide/links.
    Check: no other screen links to the id.

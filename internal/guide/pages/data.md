@@ -42,6 +42,7 @@ Paths starting with `deck.` are values the deck already knows; the app computes 
 | `deck.costs.week` | number | Cost over the last 7 days |
 | `deck.costs.month` | number | Cost this month |
 | `deck.costs.daily` | items | Cost per day over the last 7 days |
+| `deck.costs.picked.*` | 15 values | Costs of the period the user picked → guide/component/period |
 | `deck.approvals.count` | number | Requests waiting for the user's approval |
 | `deck.tasks.today` | number | Conversations started today |
 | `deck.routines.upcoming` | items | Up to 5 routines due next |
