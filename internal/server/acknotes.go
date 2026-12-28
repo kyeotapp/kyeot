@@ -61,6 +61,7 @@ func (h *hub) screenBlankNotes(ownerID, agentID, task string, raw []byte) []stri
 	if err != nil {
 		return nil
 	}
+	exp = uicatalog.ExpandCosts(exp, parts)
 	notes := uicatalog.BlankNotes(exp)
 	have, err := h.store.Data(agentID)
 	if d, ok, _ := h.draftFor(ownerID, agentID, s.ID, task); ok {

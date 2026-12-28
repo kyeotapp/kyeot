@@ -96,5 +96,6 @@ var Features = []string{
 	// after a rejection or a note. task.start carries via (refresh, button, check) when the task was started from a screen entry (tasks.via); the text is never changed
 	"guide",
 	"notes.digests", // POST …/ui/data/{name}/digest takes url, one of the note's links; own.digests [{url, lines, tags, state: running|failed}] has one per link. own.digest stays the first link's
+	"costs.blocks",  // screen blocks period and budget, deck.costs.picked.*, and catalog expands: a stored {type: costs} stays as it is for the app, which opens it, while agents read it opened. ui.chatBlock takes block.expanded: index counts the opened blocks
 	"notes.ask",     // own.byAgent: the agent added it (note.add). POST /api/tasks takes note, a note's own.ref: the agent may read that one note whole (note.find ref) while it works in that conversation, with the list's find switch off too
 }

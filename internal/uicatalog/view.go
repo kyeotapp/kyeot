@@ -82,7 +82,7 @@ var layouts = map[string]string{
 	"callout": wraps, "image": wraps, "countdown": wraps, "divider": wraps,
 	"agenda": byApp, "connections": byApp, "donut": byApp, "funnel": byApp, "hbars": byApp, "scatter": byApp, "treemap": byApp, "stackbars": byApp,
 	"groupbars": byApp, "line": byApp, "area": byApp, "bars": byApp, "heatmap": byApp, "calendar": byApp, "gauge": byApp, "spark": byApp,
-	"link": byApp, "search": byApp, "pick": byApp, "rooms": byApp, "routines": byApp, "costs": byApp,
+	"link": byApp, "search": byApp, "pick": byApp, "rooms": byApp, "routines": byApp, "costs": byApp, "period": byApp, "budget": byApp,
 }
 
 // charts color their marks to tell them apart, so their colors are not emphasis.
@@ -597,6 +597,9 @@ func (w *viewer) rows(typ, at string, b map[string]json.RawMessage, rows []any, 
 			val := plain(o["value"])
 			if u := plain(o["unit"]); u != "" && val != "" {
 				val += " " + u
+			}
+			if typ == "stats" {
+				val = cmp.Or(plain(o["text"]), val)
 			}
 			add(plain(o["date"]), plain(o["time"]), name, sub, val, plain(o["state"]))
 		}

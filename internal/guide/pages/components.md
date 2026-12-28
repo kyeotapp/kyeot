@@ -50,7 +50,9 @@ Users name components as the app shows them ("가로 막대", "horizontal bars";
 | `divider` | 구분선, Divider | a line |
 | `rooms` | 방 목록, Rooms | the built-in rooms screen |
 | `routines` | 루틴 목록, Routines | the built-in routines screen |
-| `costs` | 비용, Costs | the built-in costs screen |
+| `period` | 기간 고르기, Choose period | the costs period and its arrows |
+| `budget` | 한 달 예산, Monthly budget | the user's monthly budget |
+| `costs` | 비용, Costs | old; `ui.list` shows the blocks it became |
 | `use` | 조립 부품, Composite part | a composite part → guide/parts |
 
 **Cards.** A card has one component's properties, limits, an example, and what older apps do with it. Read the card before you write the block: → guide/component/hbars. The card is the truth; a rejection `reason` names a limit the card does not list.

@@ -16,10 +16,10 @@ func TestCatalogCarriesValidatorLimits(t *testing.T) {
 	}
 	for typ, c := range cat.Components {
 		for name, p := range c.Props {
-			if p.Kind == "number" && numberRange[name] != (numRange{}) && (p.Min == nil || p.Max == nil) {
+			if p.Kind == "number" && numberRange[name] != (numRange{}) && p.Min == nil && p.Max == nil {
 				t.Errorf("%s.%s: other components give %q a range, this one does not", typ, name, name)
 			}
-			if p.Min != nil && p.Max != nil && numberRange[name] != (numRange{*p.Min, *p.Max, p.Integer}) {
+			if r, ok := rangeOf(p); ok && numberRange[name] != r {
 				t.Errorf("%s.%s: range differs from another component's %q", typ, name, name)
 			}
 			if name == "ranges" && (p.MinItems != 2 || p.MaxItems != 6) {

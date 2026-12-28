@@ -56,6 +56,7 @@ To place a template, do steps 1 to 4. When the tab is already there and the user
 | When a template covers the request, place it yourself. Do not build a copy, and do not send the user to settings | The call adds it the way the app's template list does, so the user has nothing to do in settings |
 | When you fill a template tab, do not touch its spec. Change the spec only when the user asks to change how the tab looks → guide/edit-screen | Filling needs only the bundle. A template tab the user wants changed is a screen like any other, and a new template version keeps their changes |
 | No template lets the user tick or type on the screen. When they must, build the screen instead → guide/new-screen | `habits` and `todos` only show rows you upload |
+| Change any block of a placed `costs` tab like those of your own screens → guide/edit-screen | It is ordinary blocks reading the deck's values |
 | Do not build the My computer tab yourself. Place `computer` | Kyeot measures that computer itself |
 | Do not `data.put` under `netwatch`, `disk`, or `system`, and do not create monitoring scripts or routines for them | Kyeot's sensors upload those bundles |
 | Use the bundle name and key names from the card exactly | A slot whose key name differs stays empty |

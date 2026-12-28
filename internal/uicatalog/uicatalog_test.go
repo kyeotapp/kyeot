@@ -3,6 +3,7 @@ package uicatalog
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,12 +64,16 @@ func TestDataLimitsAndDeckPaths(t *testing.T) {
 	}
 	want := []string{"deck.costs.today", "deck.costs.week", "deck.costs.month", "deck.costs.daily",
 		"deck.approvals.count", "deck.tasks.today", "deck.routines.upcoming"}
+	for _, name := range []string{"label", "cost", "before", "beforeLabel", "decimals", "counts", "dailyTitle", "daily", "today", "groups", "group",
+		"sourcesTitle", "sources", "forecastTitle", "forecast"} {
+		want = append(want, "deck.costs.picked."+name)
+	}
 	if _, ok := DeckData()["deck.costs.remaining"]; ok {
 		t.Error("deck.costs.remaining was removed")
 	}
 	for _, p := range want {
 		d, ok := DeckData()[p]
-		if !ok || (d.Kind != "number" && d.Kind != "items") || d.Description == "" {
+		if !ok || !slices.Contains([]string{"number", "items", "text"}, d.Kind) || d.Description == "" {
 			t.Errorf("deckData %s: %+v", p, d)
 		}
 	}

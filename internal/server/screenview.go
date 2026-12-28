@@ -63,11 +63,12 @@ func (h *hub) viewScreen(ownerID, agentID, task, id string) (json.RawMessage, er
 	if err != nil {
 		return nil, err
 	}
-	v := uicatalog.Look(uicatalog.ExpandStored(spec, parts), data, ids)
+	shown := uicatalog.ExpandCosts(uicatalog.ExpandStored(spec, parts), parts)
+	v := uicatalog.Look(shown, data, ids)
 	if v.State = "saved"; preview {
 		v.State = "preview"
 	}
-	found := h.refreshTargets(agentID, uicatalog.ExpandStored(spec, parts))
+	found := h.refreshTargets(agentID, shown)
 	for _, n := range h.refreshNotes(agentID, spec) {
 		result := "fix"
 		if strings.Contains(n, "그대로 둔다") { // the note itself says when it may stay

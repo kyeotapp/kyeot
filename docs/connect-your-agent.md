@@ -307,6 +307,21 @@ A path starting with `deck.` is not a bundle but a value the deck already knows.
 | `deck.costs.week` | number | Cost over the last 7 days |
 | `deck.costs.month` | number | Cost this month |
 | `deck.costs.daily` | items | Last 7 days as `{label: "11/5", value}` |
+| `deck.costs.picked.label` | text | Title with the picked period ("Spent this week"). `picked` is the period of the `period` block on the same screen; without one, this week |
+| `deck.costs.picked.cost` | number | Cost of the picked period (USD) |
+| `deck.costs.picked.before` | number | Cost of the period it is compared with (USD) |
+| `deck.costs.picked.beforeLabel` | text | Name of the compared period |
+| `deck.costs.picked.decimals` | number | Decimals that fit `cost` |
+| `deck.costs.picked.counts` | items | Sessions, tokens and average as `{label, value, unit, decimals, text}`, for `stats` |
+| `deck.costs.picked.dailyTitle` | text | Title for `daily` |
+| `deck.costs.picked.daily` | items | Cost per day as `{label, value}`. Empty with a single day or no cost |
+| `deck.costs.picked.today` | number | Cell number of today in `daily`, from 0, for `bars.mark`. Missing when today is outside the period |
+| `deck.costs.picked.groups` | items | `daily` by day, week and month as `{key, label, items, mark}`, for `bars.ranges`. Empty under 14 days |
+| `deck.costs.picked.group` | text | Key of `groups` shown first, for `bars.range` |
+| `deck.costs.picked.sourcesTitle` | text | Title for `sources` |
+| `deck.costs.picked.sources` | items | Cost by source as `{label, value, color, link}`, for `hbars` |
+| `deck.costs.picked.forecastTitle` | text | Title for `forecast` ("Next 7 days") |
+| `deck.costs.picked.forecast` | items | Expected cost of the coming days, as long as the picked period, by routine as `{label, value, note}` |
 | `deck.approvals.count` | number | Number of confirmation requests this agent is waiting on |
 | `deck.tasks.today` | number | Number of conversations started today |
 | `deck.routines.upcoming` | items | Routines due to run next, `{title, subtitle, value}`, up to 5. `subtitle` is the schedule text, `value` is the next time |

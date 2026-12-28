@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -80,8 +81,13 @@ func (h *hub) SendScreenChat(ownerID, agentID, screenID, text, about, lang strin
 		return protocol.Task{}, err
 	}
 	if block != nil {
+		if d, ok, _ := h.store.DraftOf(agentID, screenID); draft && ok && d.Spec != nil {
+			stored = d.Spec // the tab shows the edit so far, and so does the agent's list
+		}
 		if parts, err := h.parts(agentID); err == nil {
-			block.Index, block.part = uicatalog.StoredIndex(stored, parts, block.Index)
+			var typ string
+			block.Index, typ, block.part = uicatalog.AgentBlock(stored, parts, block.Index, block.Expanded, block.Label)
+			block.Type = cmp.Or(typ, block.Type)
 		}
 	}
 	if draft {
@@ -114,7 +120,9 @@ type ChatBlock struct {
 	Index int    `json:"index"`
 	Type  string `json:"type"`
 	Label string `json:"label"`
-	part  string // the use's part id when the block comes from an assembly part
+	// Expanded: Index counts the blocks of an old costs block too (costs.blocks). Older apps draw it whole and send its part in Label.
+	Expanded bool   `json:"expanded"`
+	part     string // the use's part id when the block comes from an assembly part
 }
 
 func (b *ChatBlock) check() error {

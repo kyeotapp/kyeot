@@ -59,7 +59,7 @@ The built-in screens (`costs`, `routines`, `rooms`, `approvals`) open from links
 |---|---|
 | Never put a sheet inside a sheet | It is rejected |
 | When a list has too many rows for one screen, show the few that matter and link to a screen with the rest | All rows are drawn one under another, and the user scrolls past everything else |
-| Do not build and upload the built-in screens (`costs`, `routines`, `rooms`, `approvals`) yourself | The app already has them and links open them |
+| Do not build and upload the built-in screens (`costs`, `routines`, `rooms`, `approvals`) yourself. Costs blocks (`period`, `budget`, → guide/component/period) may stand on any tab | The app already has the screens and links open them |
 | Open a web address only through a `link` block inside a sheet | A bare address in `link` is rejected in a spec and does not open from a bundle |
 | Make a detail screen reached from a summary screen with `place=hidden` → guide/place | It is opened only by its link and takes no tab slot |
 | Before a screen is deleted, fix the `link`s on other screens that point to it → guide/remove | A link to a deleted screen stops opening anything |
