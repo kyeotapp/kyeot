@@ -470,6 +470,9 @@ func homeOf(l *store.HomeLayout, screens []store.ScreenRow) *store.HomeLayout {
 	return out
 }
 
+// homeSize: empty lets the app choose.
+func homeSize(s string) bool { return s == "" || s == "half" || s == "wide" }
+
 func checkHome(l *store.HomeLayout) error {
 	bad := func(format string, a ...any) error { return reject(http.StatusBadRequest, fmt.Sprintf(format, a...)) }
 	if len(l.Entries) > maxHomeEntries || len(l.Removed) > maxHomeEntries {
@@ -482,6 +485,12 @@ func checkHome(l *store.HomeLayout) error {
 		}
 		if e.Section != "" && (!slices.Contains(homeSections, e.Section) || len(e.Cards) > 0) {
 			return bad("a section is rooms or latest, without cards")
+		}
+		if !homeSize(e.Size) {
+			return bad("a section's size is half or wide")
+		}
+		if e.Screen != "" && e.Size != "" {
+			return bad("a screen has the size on its cards")
 		}
 		if e.Screen != "" && (len(e.Cards) == 0 || len(e.Cards) > maxHomeCards) {
 			return bad("a screen has 1 to %d cards", maxHomeCards)
@@ -496,7 +505,7 @@ func checkHome(l *store.HomeLayout) error {
 			switch {
 			case len(c.Block) > maxHomeBlockLen:
 				return bad("block is at most %d bytes", maxHomeBlockLen)
-			case c.Size != "" && c.Size != "half" && c.Size != "wide":
+			case !homeSize(c.Size):
 				return bad("size is half or wide")
 			case blocks[c.Block]:
 				return bad("the same card twice on %s", e.Screen)

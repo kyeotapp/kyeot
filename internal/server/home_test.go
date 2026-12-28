@@ -17,6 +17,7 @@ type homeEntry struct {
 	Screen  string     `json:"screen,omitempty"`
 	Section string     `json:"section,omitempty"`
 	Cards   []homeCard `json:"cards,omitempty"`
+	Size    string     `json:"size,omitempty"`
 }
 type homeLayout struct {
 	Entries []homeEntry `json:"entries"`
@@ -46,13 +47,15 @@ func TestHomeLayout(t *testing.T) {
 	}
 	for name, bad := range map[string]any{
 		"neither screen nor section": entries(homeEntry{Cards: lead}),
-		"both screen and section":    entries(homeEntry{r.a, "rooms", lead}),
+		"both screen and section":    entries(homeEntry{Screen: r.a, Section: "rooms", Cards: lead}),
 		"unknown section":            entries(homeEntry{Section: "news"}),
 		"section with cards":         entries(homeEntry{Section: "rooms", Cards: lead}),
 		"section twice":              entries(rooms, rooms),
 		"screen without cards":       entries(homeEntry{Screen: r.a}),
 		"screen twice":               entries(a, a),
 		"unknown size":               entries(homeEntry{Screen: r.a, Cards: []homeCard{{"", "huge"}}}),
+		"unknown section size":       entries(homeEntry{Section: "rooms", Size: "huge"}),
+		"size beside the cards":      entries(homeEntry{Screen: r.a, Cards: lead, Size: "half"}),
 		"same card twice":            entries(homeEntry{Screen: r.a, Cards: []homeCard{{"", "half"}, {"", "wide"}}}),
 		"too many cards":             entries(homeEntry{Screen: r.a, Cards: many}),
 		"long block":                 entries(homeEntry{Screen: r.a, Cards: []homeCard{{Block: strings.Repeat("x", 401)}}}),
@@ -91,6 +94,18 @@ func TestHomeLayout(t *testing.T) {
 	r.put(nil, http.StatusNoContent)
 	if got := r.home(); got != nil {
 		t.Fatalf("back to the app's order = %+v, want null", got)
+	}
+}
+
+// A section keeps the size picked for it, like a card does. One without a size stays without.
+func TestHomeSectionSize(t *testing.T) {
+	r := newHomeRig(t)
+	for _, sizes := range [][2]string{{"half", "wide"}, {"wide", ""}, {"", ""}} {
+		want := homeLayout{[]homeEntry{{Section: "rooms", Size: sizes[0]}, {Section: "latest", Size: sizes[1]}}, []string{}}
+		r.put(want, http.StatusNoContent)
+		if got := r.home(); got == nil || !reflect.DeepEqual(*got, want) {
+			t.Fatalf("kept %+v, want %+v", got, want)
+		}
 	}
 }
 

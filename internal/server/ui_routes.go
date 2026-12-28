@@ -241,7 +241,7 @@ func (s *Server) uiRoutes(m *http.ServeMux) {
 		return nil
 	}))
 
-	// {home: {entries: [{screen, cards: [{block, size}]} | {section}], removed: [screen]}}, or {home: null} to go back to the app's own order
+	// {home: {entries: [{screen, cards: [{block, size}]} | {section, size}], removed: [screen]}}, or {home: null} to go back to the app's own order
 	m.HandleFunc("PUT /api/agents/{id}/ui/home", s.api(func(w http.ResponseWriter, r *http.Request, owner string) error {
 		var raw map[string]json.RawMessage
 		if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(&raw) != nil || raw["home"] == nil {
