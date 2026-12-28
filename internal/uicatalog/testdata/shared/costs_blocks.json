@@ -1,0 +1,106 @@
+[
+  {
+    "name": "no costs",
+    "blocks": [{"type": "text", "text": "x"}, {"type": "divider"}],
+    "drawn": ["text", "divider"],
+    "folded": ["text", "divider"],
+    "picks": [
+      {"drawn": 0, "stored": 0, "agent": 0},
+      {"drawn": 1, "stored": 1, "agent": 1}
+    ]
+  },
+  {
+    "name": "no blocks",
+    "blocks": [],
+    "drawn": [],
+    "folded": [],
+    "picks": []
+  },
+  {
+    "name": "costs alone",
+    "blocks": [{"type": "costs"}],
+    "drawn": ["period", "stat", "stats", "bars", "hbars", "hbars", "budget"],
+    "folded": ["costs"],
+    "picks": [
+      {"drawn": 0, "stored": 0, "label": "기간 고르기", "agent": 0},
+      {"drawn": 1, "stored": 0, "label": "쓴 돈", "agent": 1},
+      {"drawn": 2, "stored": 0, "label": "쓴 돈", "agent": 2, "agentFromLabel": 1},
+      {"drawn": 3, "stored": 0, "label": "기간 막대", "agent": 3},
+      {"drawn": 4, "stored": 0, "label": "어디서 썼나", "agent": 4},
+      {"drawn": 5, "stored": 0, "label": "예상 비용", "agent": 5},
+      {"drawn": 6, "stored": 0, "label": "한 달 예산", "agent": 6},
+      {"drawn": 7, "stored": 7, "agent": 7}
+    ]
+  },
+  {
+    "name": "costs first",
+    "blocks": [{"type": "costs"}, {"type": "text", "text": "x"}],
+    "drawn": ["period", "stat", "stats", "bars", "hbars", "hbars", "budget", "text"],
+    "folded": ["costs", "text"],
+    "picks": [
+      {"drawn": 0, "stored": 0, "label": "기간 고르기", "agent": 0},
+      {"drawn": 1, "stored": 0, "label": "쓴 돈", "agent": 1},
+      {"drawn": 2, "stored": 0, "label": "쓴 돈", "agent": 2, "agentFromLabel": 1},
+      {"drawn": 3, "stored": 0, "label": "기간 막대", "agent": 3},
+      {"drawn": 4, "stored": 0, "label": "어디서 썼나", "agent": 4},
+      {"drawn": 5, "stored": 0, "label": "예상 비용", "agent": 5},
+      {"drawn": 6, "stored": 0, "label": "한 달 예산", "agent": 6},
+      {"drawn": 7, "stored": 1, "agent": 7}
+    ]
+  },
+  {
+    "name": "costs between others",
+    "blocks": [{"type": "text", "text": "x"}, {"type": "costs"}, {"type": "divider"}],
+    "drawn": ["text", "period", "stat", "stats", "bars", "hbars", "hbars", "budget", "divider"],
+    "folded": ["text", "costs", "divider"],
+    "picks": [
+      {"drawn": 0, "stored": 0, "agent": 0},
+      {"drawn": 1, "stored": 1, "label": "기간 고르기", "agent": 1},
+      {"drawn": 2, "stored": 1, "label": "쓴 돈", "agent": 2},
+      {"drawn": 3, "stored": 1, "label": "쓴 돈", "agent": 3, "agentFromLabel": 2},
+      {"drawn": 4, "stored": 1, "label": "기간 막대", "agent": 4},
+      {"drawn": 5, "stored": 1, "label": "어디서 썼나", "agent": 5},
+      {"drawn": 6, "stored": 1, "label": "예상 비용", "agent": 6},
+      {"drawn": 7, "stored": 1, "label": "한 달 예산", "agent": 7},
+      {"drawn": 8, "stored": 2, "agent": 8}
+    ]
+  },
+  {
+    "name": "two costs: only the first folds back",
+    "blocks": [{"type": "costs"}, {"type": "costs"}],
+    "drawn": ["period", "stat", "stats", "bars", "hbars", "hbars", "budget", "period", "stat", "stats", "bars", "hbars", "hbars", "budget"],
+    "folded": ["costs", "period", "stat", "stats", "bars", "hbars", "hbars", "budget"],
+    "picks": [
+      {"drawn": 0, "stored": 0, "label": "기간 고르기", "agent": 0},
+      {"drawn": 1, "stored": 0, "label": "쓴 돈", "agent": 1},
+      {"drawn": 2, "stored": 0, "label": "쓴 돈", "agent": 2, "agentFromLabel": 1},
+      {"drawn": 3, "stored": 0, "label": "기간 막대", "agent": 3},
+      {"drawn": 4, "stored": 0, "label": "어디서 썼나", "agent": 4},
+      {"drawn": 5, "stored": 0, "label": "예상 비용", "agent": 5},
+      {"drawn": 6, "stored": 0, "label": "한 달 예산", "agent": 6},
+      {"drawn": 7, "stored": 1, "label": "기간 고르기", "agent": 7},
+      {"drawn": 8, "stored": 1, "label": "쓴 돈", "agent": 8},
+      {"drawn": 9, "stored": 1, "label": "쓴 돈", "agent": 9, "agentFromLabel": 8},
+      {"drawn": 10, "stored": 1, "label": "기간 막대", "agent": 10},
+      {"drawn": 11, "stored": 1, "label": "어디서 썼나", "agent": 11},
+      {"drawn": 12, "stored": 1, "label": "예상 비용", "agent": 12},
+      {"drawn": 13, "stored": 1, "label": "한 달 예산", "agent": 13}
+    ]
+  },
+  {
+    "name": "costs with a hide condition: every block has it, none folds back",
+    "blocks": [{"type": "costs", "hideWhenData": "budget.off", "hideWhenEmpty": false}],
+    "drawn": ["period", "stat", "stats", "bars", "hbars", "hbars", "budget"],
+    "folded": ["period", "stat", "stats", "bars", "hbars", "hbars", "budget"],
+    "shows": [{"drawn": 0, "block": {"type": "period", "hideWhenData": "budget.off", "hideWhenEmpty": false}}, {"drawn": 2, "block": {"type": "stats", "items": {"$data": "deck.costs.picked.counts"}, "hideWhenData": "budget.off", "hideWhenEmpty": true}}],
+    "picks": [
+      {"drawn": 0, "stored": 0, "label": "기간 고르기", "agent": 0},
+      {"drawn": 1, "stored": 0, "label": "쓴 돈", "agent": 1},
+      {"drawn": 2, "stored": 0, "label": "쓴 돈", "agent": 2, "agentFromLabel": 1},
+      {"drawn": 3, "stored": 0, "label": "기간 막대", "agent": 3},
+      {"drawn": 4, "stored": 0, "label": "어디서 썼나", "agent": 4},
+      {"drawn": 5, "stored": 0, "label": "예상 비용", "agent": 5},
+      {"drawn": 6, "stored": 0, "label": "한 달 예산", "agent": 6}
+    ]
+  }
+]
