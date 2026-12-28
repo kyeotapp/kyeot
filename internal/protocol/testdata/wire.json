@@ -1,0 +1,235 @@
+{
+  "Agent": {
+    "avatar": "string",
+    "features?": "string[]",
+    "id": "string",
+    "info?": "AgentInfo",
+    "lastSeen": "number | null",
+    "name": "string",
+    "state": "string"
+  },
+  "AgentInfo": {
+    "kind?": "string",
+    "modelAuth?": "string",
+    "models?": "AgentModel[]",
+    "version?": "string"
+  },
+  "AgentMessage": {
+    "at?": "number",
+    "call?": "string",
+    "context?": "string",
+    "data?": "any",
+    "detail?": "string",
+    "effect?": "string",
+    "emoji?": "string",
+    "features?": "string[]",
+    "id?": "string",
+    "impact?": "string[]",
+    "kind?": "string",
+    "lang?": "string",
+    "models?": "AgentModel[]",
+    "name?": "string",
+    "ok?": "boolean",
+    "options?": "string[]",
+    "part?": "any",
+    "phase?": "string",
+    "place?": "string",
+    "question?": "string",
+    "quiet?": "boolean",
+    "reason?": "string",
+    "ref?": "string",
+    "replace?": "string",
+    "report?": "any",
+    "req?": "string",
+    "request?": "string",
+    "result?": "string",
+    "routine?": "string",
+    "routineName?": "string",
+    "routines?": "string[]",
+    "run?": "string",
+    "scopes?": "Record<string, string>",
+    "screen?": "any",
+    "state?": "string",
+    "summary?": "string",
+    "tabs?": "string[]",
+    "task?": "string",
+    "text?": "string",
+    "title?": "string",
+    "to?": "number",
+    "type": "string",
+    "url?": "string",
+    "version?": "string",
+    "why?": "string"
+  },
+  "AgentModel": {
+    "name": "string",
+    "role": "string"
+  },
+  "Attachment": {
+    "id": "string",
+    "mime": "string",
+    "name": "string",
+    "size": "number",
+    "url?": "string"
+  },
+  "BlockedPerson": {
+    "avatar?": "string",
+    "createdAt": "number",
+    "name": "string",
+    "ownerId": "string"
+  },
+  "ClientMessage": {
+    "agent?": "Agent",
+    "agentId?": "string",
+    "event?": "Event",
+    "join?": "JoinRequest",
+    "note?": "NoteRemind",
+    "report?": "any",
+    "room?": "Room",
+    "roomMessage?": "RoomMessage",
+    "roomReport?": "RoomReport",
+    "server?": "ServerInfo",
+    "task?": "Task",
+    "taskId?": "string",
+    "text?": "string",
+    "type": "string"
+  },
+  "DataWarning": {
+    "path": "string",
+    "reason": "string"
+  },
+  "EditInfo": {
+    "id": "number",
+    "original": "string"
+  },
+  "Event": {
+    "createdAt": "number",
+    "id": "number",
+    "payload": "any",
+    "source": "string",
+    "taskId": "string",
+    "type": "string"
+  },
+  "JoinRequest": {
+    "createdAt": "number",
+    "id": "string",
+    "inviterName": "string",
+    "name": "string",
+    "roomId": "string",
+    "roomName": "string"
+  },
+  "NoteRemind": {
+    "ref": "string",
+    "screen": "string",
+    "title": "string"
+  },
+  "Room": {
+    "agentId": "string",
+    "agentOffline?": "boolean",
+    "canAsk?": "boolean",
+    "createdAt": "number",
+    "filterOff?": "boolean",
+    "groupId?": "string",
+    "id": "string",
+    "lastAt": "number",
+    "name": "string",
+    "ownerName?": "string",
+    "pinned?": "number",
+    "routineId": "string",
+    "routineIds": "string[]",
+    "shared?": "boolean"
+  },
+  "RoomMessage": {
+    "attachments?": "Attachment[]",
+    "blocked?": "boolean",
+    "createdAt": "number",
+    "edited?": "boolean",
+    "filtered?": "boolean",
+    "id": "number",
+    "name": "string",
+    "ownerId": "string",
+    "quote?": "RoomQuote",
+    "reactions?": "RoomReaction[]",
+    "removed?": "string",
+    "reported?": "boolean",
+    "roomId": "string",
+    "text": "string"
+  },
+  "RoomQuote": {
+    "id": "number",
+    "text": "string"
+  },
+  "RoomReaction": {
+    "count": "number",
+    "emoji": "string",
+    "mine": "boolean"
+  },
+  "RoomReport": {
+    "actions": "string[]",
+    "createdAt": "number",
+    "handledAt?": "number",
+    "id": "number",
+    "messageId?": "number",
+    "messageText?": "string",
+    "note?": "string",
+    "reason": "string",
+    "reporterName": "string",
+    "roomId": "string",
+    "roomName": "string",
+    "targetId": "string",
+    "targetName": "string",
+    "targetOwner?": "boolean"
+  },
+  "RoutineRun": {
+    "at": "number",
+    "status": "string"
+  },
+  "ServerInfo": {
+    "name": "string"
+  },
+  "ServerMessage": {
+    "askedBy?": "string",
+    "askedByName?": "string",
+    "attachments?": "Attachment[]",
+    "choice?": "string",
+    "context?": "string",
+    "edit?": "EditInfo",
+    "guide?": "string",
+    "id?": "string",
+    "lang?": "string",
+    "name?": "string",
+    "ok?": "boolean",
+    "on?": "boolean",
+    "quiet?": "boolean",
+    "quote?": "string",
+    "reason?": "string",
+    "req?": "string",
+    "routine?": "string",
+    "schedule?": "string",
+    "task?": "string",
+    "text?": "string",
+    "type": "string",
+    "ui?": "any",
+    "via?": "string"
+  },
+  "Task": {
+    "agentId": "string",
+    "askedBy?": "string",
+    "createdAt": "number",
+    "groupId?": "string",
+    "id": "string",
+    "pinned?": "number",
+    "question?": "string",
+    "roomId?": "string",
+    "routineId?": "string",
+    "state": "string",
+    "title": "string",
+    "updatedAt": "number",
+    "via?": "TaskVia"
+  },
+  "TaskVia": {
+    "kind": "string",
+    "screen": "string",
+    "title?": "string"
+  }
+}

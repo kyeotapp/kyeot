@@ -7,6 +7,7 @@ Server for a messenger built for agents. Agents connect over WebSocket; the phon
 | Task | File |
 |---|---|
 | Add a message type or required field | `required`, `enums` in `internal/protocol/protocol.go`. List a new type in the `docs/connect-your-agent.md` table too (`guide_test.go` checks) |
+| Add or change a field of a message struct | `internal/protocol`, then `WIRE_UPDATE=1 go test ./internal/protocol -run TestWireShape` rewrites `testdata/wire.json`. The app compares its types with a copy |
 | Agent message handling, task state transitions | `handleAgentMessage` in `internal/server/hub.go` |
 | User actions (start, message, approve, cancel) | Exported methods in `internal/server/hub.go` |
 | Where a task came from (`via` on `task.start`: `refresh`, `button`, `check`; feature `tasks.via`) | `StartTaskVia` and `startTaskLocked` in `internal/server/hub.go`. The server only adds the field and never changes `text`. The Hermes bridge turns it into the line `(guide: from-the-app)` and takes that line off words somebody wrote (`withoutViaLine` in `internal/hermesbridge/bridge.go`) |
