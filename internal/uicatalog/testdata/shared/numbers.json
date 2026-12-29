@@ -27,9 +27,10 @@
   {"name": "won by its code", "value": 12000, "unit": "KRW", "text": "₩12,000"},
   {"name": "won by its name", "value": 12000, "unit": "원", "text": "12,000원"},
   {"name": "another unit", "value": 72.5, "unit": "kg", "text": "72.50 kg"},
-  {"name": "a percent", "value": 80, "unit": "%", "text": "80 %"},
-  {"name": "whole things have no decimals", "value": 3, "unit": "개", "decimals": 1, "text": "3 개"},
-  {"name": "a part of a thing has", "value": 3.5, "unit": "개", "decimals": 1, "text": "3.5 개"},
-  {"name": "minutes are not counted things", "value": 3, "unit": "분", "decimals": 1, "text": "3.0 분"},
+  {"name": "a percent", "value": 80, "unit": "%", "text": "80%"},
+  {"name": "whole things have no decimals", "value": 3, "unit": "개", "decimals": 1, "text": "3개"},
+  {"name": "a part of a thing has", "value": 3.5, "unit": "개", "decimals": 1, "text": "3.5개"},
+  {"name": "minutes are not counted things", "value": 3, "unit": "분", "decimals": 1, "text": "3.0분"},
+  {"name": "milliseconds stand apart", "value": 30, "unit": "ms", "text": "30 ms"},
   {"name": "an empty unit", "value": 5, "unit": "", "text": "5"}
 ]
