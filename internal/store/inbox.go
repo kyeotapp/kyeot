@@ -20,7 +20,8 @@ type InboxSeen struct {
 const inboxTask = `t.room_id = '' AND t.routine_id = '' AND t.hidden_at IS NULL`
 
 // lastSpoke is up to where a conversation counts as seen at least: the person's own last event.
-const lastSpoke = `coalesce((SELECT max(created_at) FROM events WHERE task_id = t.id AND source = 'user'), 0)`
+// The millisecond before it: an agent can answer within the same one, a person cannot.
+const lastSpoke = `coalesce((SELECT max(created_at) - 1 FROM events WHERE task_id = t.id AND source = 'user'), 0)`
 
 // inboxAnswer puts the task's answer at time ?2 in its owner's inbox as unread, also when it had been removed.
 const inboxAnswer = `INSERT INTO inbox (owner_id, task_id, at, seen_at)

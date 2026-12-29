@@ -226,6 +226,25 @@ func TestInboxSpeakingAgainReadsIt(t *testing.T) {
 	}
 }
 
+// An agent on the same machine can answer in the millisecond the person wrote in.
+func TestInboxCountsAnAnswerInTheSameMillisecond(t *testing.T) {
+	s, agent := inboxStore(t)
+	_, err := s.CreateTask(Owner, agent, "a", NewTask{ID: "a"})
+	must(t, err)
+	for _, e := range [][2]string{{"user", "task.start"}, {"agent", "message"}, {"agent", "message"}} {
+		_, err := s.AddEvent("a", e[0], e[1], json.RawMessage(`{"text":"x"}`))
+		must(t, err)
+	}
+	_, err = s.db.Exec(`UPDATE events SET created_at = (SELECT min(created_at) FROM events)`)
+	must(t, err)
+	time.Sleep(2 * time.Millisecond)
+	_, err = s.SetTaskState("a", protocol.TaskDone)
+	must(t, err)
+	if b := box(t, s); len(b.Unread) != 1 || b.Unread[0].Count != 2 {
+		t.Fatalf("%+v, want 2", b)
+	}
+}
+
 func TestInboxSeenWhileRunning(t *testing.T) {
 	s, agent := inboxStore(t)
 	_, err := s.CreateTask(Owner, agent, "a", NewTask{ID: "a"})
