@@ -204,3 +204,24 @@ func TestInboxRejectsBadReads(t *testing.T) {
 		t.Errorf("remove without at: %d", s)
 	}
 }
+
+func TestInboxComesBackWithTheAgent(t *testing.T) {
+	h := decktest.New(t)
+	a := h.CreateAgent("A")
+	c := h.ConnectClient()
+	answer(t, h, c, h.StartFakeAgent(a.Token), "t1", "first")
+	if s := h.APIAs(decktest.OwnerToken, "DELETE", "/api/agents/"+a.Agent.ID, nil, nil); s >= 300 {
+		t.Fatalf("unlink: %d", s)
+	}
+	if b := inboxOf(t, h, decktest.OwnerToken, ""); len(b.Unread) != 0 {
+		t.Fatalf("unlinked: %+v", b)
+	}
+	h.Quiet(c, "drain", 100*time.Millisecond, func(protocol.ClientMessage) bool { return false })
+	if s := h.APIAs(decktest.OwnerToken, "POST", "/api/agents/"+a.Agent.ID+"/restore", nil, nil); s != http.StatusOK {
+		t.Fatalf("restore: %d", s)
+	}
+	h.WaitFor(c, "inbox after restore", isInbox)
+	if b := inboxOf(t, h, decktest.OwnerToken, ""); len(b.Unread) != 1 {
+		t.Fatalf("restored: %+v", b)
+	}
+}

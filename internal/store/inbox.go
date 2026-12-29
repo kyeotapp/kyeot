@@ -19,26 +19,34 @@ type InboxSeen struct {
 // inboxTask: conversations whose answers go to the inbox. Room posts, routine runs and hidden tasks do not.
 const inboxTask = `t.room_id = '' AND t.routine_id = '' AND t.hidden_at IS NULL`
 
-// lastSpoke is where a conversation without an inbox row counts as seen: the person's own last event.
+// lastSpoke is up to where a conversation counts as seen at least: the person's own last event.
 const lastSpoke = `coalesce((SELECT max(created_at) FROM events WHERE task_id = t.id AND source = 'user'), 0)`
 
 // inboxAnswer puts the task's answer at time ?2 in its owner's inbox as unread, also when it had been removed.
 const inboxAnswer = `INSERT INTO inbox (owner_id, task_id, at, seen_at)
 	SELECT t.owner_id, t.id, ?2, min(` + lastSpoke + `, ?2 - 1) FROM tasks t WHERE t.id = ?1 AND ` + inboxTask + `
-	ON CONFLICT (owner_id, task_id) DO UPDATE SET at = excluded.at, seen_at = min(seen_at, excluded.at - 1), removed = 0`
+	ON CONFLICT (owner_id, task_id) DO UPDATE SET at = excluded.at, seen_at = min(max(seen_at, excluded.seen_at), excluded.at - 1), removed = 0`
 
-// inboxReopened: the person spoke in the conversation or stopped it, so everything before is seen.
-const inboxReopened = `UPDATE inbox SET read_at = CASE WHEN at > seen_at THEN ?2 ELSE read_at END, seen_at = max(seen_at, ?2) WHERE task_id = ?1`
+// inboxStopped: the person stopped the conversation, so everything before is seen.
+const inboxStopped = `UPDATE inbox SET read_at = CASE WHEN at > seen_at THEN ?2 ELSE read_at END, seen_at = max(seen_at, ?2) WHERE task_id = ?1`
+
+// inboxReopened: it runs again, so everything before the person's last words is seen. An approval that expired also gets here, without words.
+const inboxReopened = `UPDATE inbox SET read_at = CASE WHEN inbox.at > seen_at AND inbox.at <= s.spoke THEN ?2 ELSE read_at END, seen_at = max(seen_at, s.spoke)
+	FROM (SELECT t.id, ` + lastSpoke + ` AS spoke FROM tasks t WHERE t.id = ?1) s WHERE inbox.task_id = s.id`
 
 // inboxBackfill gives the conversations finished before this table existed a row, as unread: the phones know which were read and report it.
+// Only on the way to inboxSince: later a missing row means it was read long ago.
+const inboxSince = 27
 const inboxBackfill = `INSERT OR IGNORE INTO inbox (owner_id, task_id, at, seen_at)
 	SELECT t.owner_id, t.id, t.updated_at, min(` + lastSpoke + `, t.updated_at - 1) FROM tasks t
 	WHERE t.state IN ('done', 'failed') AND t.updated_at > ? AND ` + inboxTask
 
 // inboxMoved keeps the inbox in step with a task state change, in the same transaction.
 func inboxMoved(tx dbtx, taskID, state string, at int64) error {
-	q := inboxReopened
+	q := inboxStopped
 	switch state {
+	case protocol.TaskRunning:
+		q = inboxReopened
 	case protocol.TaskDone, protocol.TaskFailed:
 		q = inboxAnswer
 	case protocol.TaskWaiting: // approvals have their own list

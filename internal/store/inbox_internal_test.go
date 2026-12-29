@@ -117,6 +117,8 @@ func TestInboxBackfill(t *testing.T) {
 	must(t, err)
 	_, err = s.db.Exec(`DELETE FROM inbox`)
 	must(t, err)
+	_, err = s.db.Exec(`PRAGMA user_version = 26`)
+	must(t, err)
 	must(t, migrate(s.db))
 	if b := box(t, s); len(b.Unread) != 1 || b.Unread[0].ID != "recent" || len(b.Read) != 0 {
 		t.Fatalf("backfill: %+v", b)
@@ -127,6 +129,61 @@ func TestInboxBackfill(t *testing.T) {
 	if b := box(t, s); len(b.Unread)+len(b.Read) != 0 {
 		t.Fatalf("a second upgrade brought a removed one back: %+v", b)
 	}
+}
+
+// A later schema bump leaves alone a conversation whose read row was purged, even when something touched it since.
+func TestInboxBackfillRunsOnce(t *testing.T) {
+	s, agent := inboxStore(t)
+	answered(t, s, agent, "a", NewTask{})
+	_, err := s.db.Exec(`DELETE FROM inbox`) // read and purged after 30 days, then reacted to
+	must(t, err)
+	must(t, migrate(s.db)) // from the version that already has the table
+	if b := box(t, s); len(b.Unread)+len(b.Read) != 0 {
+		t.Fatalf("a purged one came back: %+v", b)
+	}
+}
+
+// The count of a later turn starts at the person's last words, and only their words read what came before.
+func TestInboxCountsLaterTurns(t *testing.T) {
+	s, agent := inboxStore(t)
+	say := func(source, typ string) {
+		time.Sleep(2 * time.Millisecond)
+		_, err := s.AddEvent("a", source, typ, json.RawMessage(`{"text":"x"}`))
+		must(t, err)
+	}
+	state := func(v string) {
+		time.Sleep(2 * time.Millisecond)
+		_, err := s.SetTaskState("a", v)
+		must(t, err)
+	}
+	count := func(what string, want int) {
+		t.Helper()
+		if b := box(t, s); len(b.Unread) != 1 || b.Unread[0].Count != want {
+			t.Fatalf("%s: %+v, want %d", what, b, want)
+		}
+	}
+	_, err := s.CreateTask(Owner, agent, "a", NewTask{ID: "a"})
+	must(t, err)
+	say("agent", "message")
+	state(protocol.TaskDone)
+	say("user", "user_message")
+	state(protocol.TaskRunning)
+	say("agent", "message")
+	say("agent", "message")
+	say("user", "user_message") // while it runs
+	say("agent", "message")
+	state(protocol.TaskDone)
+	count("spoken to while running", 1)
+
+	say("user", "user_message")
+	state(protocol.TaskRunning)
+	say("agent", "message")
+	say("agent", "message")
+	state(protocol.TaskWaiting)
+	state(protocol.TaskRunning) // the approval expired: nobody answered
+	say("agent", "message")
+	state(protocol.TaskDone)
+	count("an approval expired on the way", 3)
 }
 
 // Speaking again reads the answer, whatever app it came from, and a turn's count starts after the person's words.

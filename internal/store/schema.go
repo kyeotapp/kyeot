@@ -385,8 +385,14 @@ func migrate(db dbtx) error {
 			return err
 		}
 	}
-	if _, err := db.Exec(inboxBackfill, now()-InboxKeep.Milliseconds()); err != nil {
+	var from int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&from); err != nil {
 		return err
+	}
+	if from < inboxSince {
+		if _, err := db.Exec(inboxBackfill, now()-InboxKeep.Milliseconds()); err != nil {
+			return err
+		}
 	}
 	// rooms.routine_id always equals the first routine, so a removed routine does not come back on a re-run
 	if _, err := db.Exec(`INSERT OR IGNORE INTO room_routines (room_id, routine_id, position) SELECT id, routine_id, 0 FROM rooms WHERE routine_id != ''`); err != nil {

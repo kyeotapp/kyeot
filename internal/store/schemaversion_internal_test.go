@@ -88,7 +88,7 @@ var dataFixFingerprints = map[int]string{
 	24: "ae6316d61e0454f2",
 	25: "77eccb5e32d07c4b",
 	26: "77eccb5e32d07c4b",
-	27: "0c9f446691077926",
+	27: "c288214420589354",
 }
 
 var dataFixFuncs = []string{"migrate", "migrateUploadsUsed", "uniqueRuns", "moveNoteDigests", "scanStrings", "DefaultAvatar"}

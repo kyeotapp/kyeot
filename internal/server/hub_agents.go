@@ -280,6 +280,7 @@ func (h *hub) RestoreAgent(ownerID, agentID string) (protocol.Agent, string, err
 			h.toClients(ownerID, protocol.ClientMessage{Type: "task", Task: &t})
 		}
 	}
+	h.inboxChanged(ownerID)
 	return a, token, nil
 }
 
