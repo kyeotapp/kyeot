@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // countUnits count things, so a whole number of them never gets decimals.
@@ -51,8 +53,9 @@ func formatValue(v any, unit string, decimals any) string {
 		return "$" + number
 	case "KRW":
 		return "₩" + number
-	case "원":
-		return number + "원"
+	}
+	if first, _ := utf8.DecodeRuneInString(unit); first == '%' || unicode.Is(unicode.Hangul, first) {
+		return number + unit
 	}
 	return number + " " + unit
 }
