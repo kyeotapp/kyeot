@@ -97,5 +97,6 @@ var Features = []string{
 	"guide",
 	"notes.digests", // POST …/ui/data/{name}/digest takes url, one of the note's links; own.digests [{url, lines, tags, state: running|failed}] has one per link. own.digest stays the first link's
 	"costs.blocks",  // screen blocks period and budget, deck.costs.picked.*, and catalog expands: a stored {type: costs} stays as it is for the app, which opens it, while agents read it opened. ui.chatBlock takes block.expanded: index counts the opened blocks
+	"inbox",         // GET /api/inbox?limit=&before= {unread, read, next}: finished answers outside rooms and routines, per person, so every phone agrees. Unread ones all come on the first page, read ones by page, count is the agent messages since it was seen. POST /api/inbox/read {items: [{id, at}]} and DELETE /api/inbox/{id}?at= leave an answer newer than at. Websocket "inbox": read it again. Dropped 30 days after it was read
 	"notes.ask",     // own.byAgent: the agent added it (note.add). POST /api/tasks takes note, a note's own.ref: the agent may read that one note whole (note.find ref) while it works in that conversation, with the list's find switch off too
 }

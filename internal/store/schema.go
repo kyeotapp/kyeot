@@ -240,6 +240,15 @@ CREATE TABLE IF NOT EXISTS push_mutes (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (owner_id, agent_id)
 );
+CREATE TABLE IF NOT EXISTS inbox (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  at INTEGER NOT NULL,
+  seen_at INTEGER NOT NULL,
+  read_at INTEGER NOT NULL DEFAULT 0,
+  removed INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (owner_id, task_id)
+);
 CREATE TABLE IF NOT EXISTS list_groups (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -334,6 +343,7 @@ var indexes = []string{
 	`CREATE INDEX IF NOT EXISTS tasks_by_owner_created ON tasks(owner_id, created_at)`,
 	`CREATE INDEX IF NOT EXISTS tasks_by_agent_state ON tasks(agent_id, state)`,
 	`CREATE INDEX IF NOT EXISTS tasks_by_room ON tasks(room_id)`,
+	`CREATE INDEX IF NOT EXISTS inbox_by_task ON inbox(task_id)`,
 	`CREATE INDEX IF NOT EXISTS agents_by_owner ON agents(owner_id)`,
 	`CREATE INDEX IF NOT EXISTS rooms_by_owner ON rooms(owner_id)`,
 	`CREATE INDEX IF NOT EXISTS rooms_by_agent ON rooms(agent_id)`,
@@ -374,6 +384,9 @@ func migrate(db dbtx) error {
 		if _, err := db.Exec(q); err != nil {
 			return err
 		}
+	}
+	if _, err := db.Exec(inboxBackfill, now()-InboxKeep.Milliseconds()); err != nil {
+		return err
 	}
 	// rooms.routine_id always equals the first routine, so a removed routine does not come back on a re-run
 	if _, err := db.Exec(`INSERT OR IGNORE INTO room_routines (room_id, routine_id, position) SELECT id, routine_id, 0 FROM rooms WHERE routine_id != ''`); err != nil {

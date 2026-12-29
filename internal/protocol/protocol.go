@@ -312,6 +312,24 @@ type Task struct {
 	GroupID   string   `json:"groupId,omitempty"` // only in GET /api/tasks; the viewer's group
 }
 
+// Inbox is GET /api/inbox: finished answers of one person, newest first.
+type Inbox struct {
+	Unread []InboxItem `json:"unread"` // all of them, on the first page only
+	Read   []InboxItem `json:"read"`   // one page
+	Next   string      `json:"next"`   // before= of the next page, empty on the last
+	More   bool        `json:"-"`
+}
+
+type InboxItem struct {
+	ID      string `json:"id"` // the conversation
+	AgentID string `json:"agentId"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+	At      int64  `json:"at"` // the last answer
+	Unread  bool   `json:"unread"`
+	Count   int    `json:"count"` // agent messages since it was last seen, 0 when read
+}
+
 // TaskVia is the screen entry a task was started from: a refresh button, a quiet button or a checklist tick (tasks.via).
 type TaskVia struct {
 	Kind   string `json:"kind"` // refresh, button, check

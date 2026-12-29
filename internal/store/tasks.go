@@ -26,6 +26,9 @@ func (s *Store) HideTask(taskID string) error {
 	if _, err := s.db.Exec(`UPDATE tasks SET hidden_at = ? WHERE id = ?`, now(), taskID); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(`DELETE FROM inbox WHERE task_id = ?`, taskID); err != nil {
+		return err
+	}
 	return forgetListTarget(s.db, ListTasks, taskID, "")
 }
 
@@ -215,7 +218,19 @@ func (s *Store) TitleSource(id string) string {
 }
 
 func (s *Store) SetTaskState(id, state string) (protocol.Task, error) {
-	if _, err := s.db.Exec(`UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`, state, now(), id); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return protocol.Task{}, err
+	}
+	defer tx.Rollback()
+	at := now()
+	if _, err := tx.Exec(`UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`, state, at, id); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := inboxMoved(tx, id, state, at); err != nil {
+		return protocol.Task{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return protocol.Task{}, err
 	}
 	t, err := s.Task(id)

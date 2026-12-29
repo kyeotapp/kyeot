@@ -110,6 +110,20 @@
     "taskId": "string",
     "type": "string"
   },
+  "Inbox": {
+    "next": "string",
+    "read": "InboxItem[]",
+    "unread": "InboxItem[]"
+  },
+  "InboxItem": {
+    "agentId": "string",
+    "at": "number",
+    "count": "number",
+    "id": "string",
+    "state": "string",
+    "title": "string",
+    "unread": "boolean"
+  },
   "JoinRequest": {
     "createdAt": "number",
     "id": "string",

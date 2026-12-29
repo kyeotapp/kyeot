@@ -180,6 +180,7 @@ func New(opts Options) (*Server, error) {
 	s.uploadRoutes()
 	s.deviceRoutes()
 	s.pushMuteRoutes()
+	s.inboxRoutes()
 	s.updateRoutes()
 	s.pairRoutes()
 	s.localHermesRoutes()

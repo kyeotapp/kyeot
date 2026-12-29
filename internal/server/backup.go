@@ -15,11 +15,12 @@ func (s *Server) backupDir() string {
 	return filepath.Join(filepath.Dir(s.opts.DBPath), "backups")
 }
 
-// backupLoop checks on start and hourly whether the daily backup is due, and purges agents unlinked past store.RemovedKeep.
+// backupLoop checks on start and hourly whether the daily backup is due, and purges agents unlinked past store.RemovedKeep and answers read past store.InboxKeep.
 func (s *Server) backupLoop() {
 	defer s.bg.Done()
 	s.dailyBackup()
 	s.purgeRemoved(time.Now())
+	s.purgeInbox(time.Now())
 	t := time.NewTicker(backupCheckEvery)
 	defer t.Stop()
 	for {
@@ -29,6 +30,7 @@ func (s *Server) backupLoop() {
 		case <-t.C:
 			s.dailyBackup()
 			s.purgeRemoved(time.Now())
+			s.purgeInbox(time.Now())
 		}
 	}
 }
