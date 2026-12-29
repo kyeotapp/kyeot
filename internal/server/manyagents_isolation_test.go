@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -234,6 +235,10 @@ func TestManyAgentsStayIsolated(t *testing.T) {
 			case "room.message":
 				if m.RoomMessage.RoomID != room.ID || (o != host && o != guest) {
 					t.Errorf("LEAK %s got room.message %+v", o.name, m.RoomMessage)
+				}
+			case "inbox": // no content: read your own inbox again
+				if !reflect.DeepEqual(m, protocol.ClientMessage{Type: "inbox"}) {
+					t.Errorf("LEAK %s got inbox with content %+v", o.name, m)
 				}
 			default:
 				t.Errorf("%s got unexpected type %s", o.name, m.Type)

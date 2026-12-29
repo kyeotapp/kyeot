@@ -127,6 +127,7 @@ var purgeAgent = []string{
 	`DELETE FROM events WHERE task_id IN ` + agentTasks,
 	`DELETE FROM note_grants WHERE agent_id = ?1 OR task_id IN ` + agentTasks,
 	`DELETE FROM list_prefs WHERE (kind = '` + ListTasks + `' AND target_id IN ` + agentTasks + `) OR (kind = '` + ListRooms + `' AND target_id IN ` + agentRooms + `)`,
+	`DELETE FROM inbox WHERE task_id IN ` + agentTasks,
 	`DELETE FROM tasks WHERE id IN ` + agentTasks,
 	`DELETE FROM room_members WHERE room_id IN ` + agentRooms,
 	`DELETE FROM room_reports WHERE room_id IN ` + agentRooms,

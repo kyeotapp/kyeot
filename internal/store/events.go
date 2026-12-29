@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/kyeotapp/kyeot/internal/protocol"
@@ -76,6 +77,17 @@ func (s *Store) AddEventWithState(taskID, source, typ string, payload json.RawMe
 	}
 	if err != nil {
 		return protocol.Event{}, protocol.Task{}, err
+	}
+	moved := state
+	if state == "" && source == "agent" && typ == "message" { // one more answer in a finished conversation
+		if err := tx.QueryRow(`SELECT state FROM tasks WHERE id = ? AND state IN ('done', 'failed')`, taskID).Scan(&moved); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return protocol.Event{}, protocol.Task{}, err
+		}
+	}
+	if moved != "" {
+		if err := inboxMoved(tx, taskID, moved, t); err != nil {
+			return protocol.Event{}, protocol.Task{}, err
+		}
 	}
 	id, _ := res.LastInsertId()
 	e, err := scanEvent(tx.QueryRow(`SELECT `+eventCols+` FROM events WHERE id = ?`, id))

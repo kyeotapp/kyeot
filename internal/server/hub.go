@@ -237,6 +237,9 @@ func (h *hub) saveRoom(ownerID string, save func() (protocol.Room, error)) (prot
 
 func (h *hub) publishTask(ownerID string, t protocol.Task) {
 	h.toTask(ownerID, t.ID, protocol.ClientMessage{Type: "task", Task: &t})
+	if h.store.InboxHolds(t.ID) { // a new answer, one seen by speaking again, or a new title
+		h.inboxChanged(ownerID)
+	}
 }
 
 func (h *hub) moveTask(ownerID, taskID, state string) error {
@@ -466,6 +469,9 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 	moved, err := h.recordState(a.OwnerID, task.ID, "agent", msg.Type, payload, next)
 	if err == nil && msg.Type == "approval" && protocol.TaskFinished(task.State) { // late for a finished task: nobody can answer it
 		err = h.closeApprovals(a.OwnerID, task.ID, protocol.ApprovalEnded)
+	}
+	if err == nil && next == "" && msg.Type == "message" && (task.State == protocol.TaskDone || task.State == protocol.TaskFailed) && h.store.InboxHolds(task.ID) {
+		h.inboxChanged(a.OwnerID)
 	}
 	if err != nil || next == "" {
 		return err
@@ -893,6 +899,7 @@ func (h *hub) HideTask(ownerID, taskID string) error {
 	}
 	msg := protocol.ClientMessage{Type: "task.removed", Task: &t.Task}
 	h.toClients(ownerID, msg)
+	h.inboxChanged(ownerID)
 	h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: t.AgentID}) // its previews went with it
 	for _, m := range audience {
 		h.toClients(m, msg)
