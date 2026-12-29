@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,15 @@ func inboxOf(t *testing.T, h *decktest.Harness, token, query string) protocol.In
 		t.Fatalf("inbox: %d", s)
 	}
 	return b
+}
+
+// lateAnswer sends one more message to a finished conversation and waits for the inbox notice that follows it, not an earlier one.
+func lateAnswer(h *decktest.Harness, c *decktest.Client, a *fakeagent.Agent, id, text string) {
+	a.Send(context.Background(), protocol.AgentMessage{Type: "message", Task: id, Text: text})
+	h.WaitFor(c, text, func(m protocol.ClientMessage) bool {
+		return m.Type == "event" && m.Event != nil && strings.Contains(string(m.Event.Payload), text)
+	})
+	h.WaitFor(c, text+" inbox", isInbox)
 }
 
 func isInbox(m protocol.ClientMessage) bool { return m.Type == "inbox" }
@@ -81,8 +91,7 @@ func TestInboxReadLeavesALaterAnswer(t *testing.T) {
 	answer(t, h, c, agent, "t1", "first")
 	old := inboxOf(t, h, decktest.OwnerToken, "").Unread[0]
 	time.Sleep(3 * time.Millisecond)
-	agent.Send(context.Background(), protocol.AgentMessage{Type: "message", Task: "t1", Text: "second"})
-	h.WaitFor(c, "second", isInbox)
+	lateAnswer(h, c, agent, "t1", "second")
 
 	readInbox(t, h, decktest.OwnerToken, seen(old))
 	b := inboxOf(t, h, decktest.OwnerToken, "")
@@ -103,8 +112,7 @@ func TestInboxReadLeavesALaterAnswer(t *testing.T) {
 		t.Fatalf("the conversation must stay: %d", s)
 	}
 	time.Sleep(3 * time.Millisecond)
-	agent.Send(context.Background(), protocol.AgentMessage{Type: "message", Task: "t1", Text: "third"})
-	h.WaitFor(c, "third", isInbox)
+	lateAnswer(h, c, agent, "t1", "third")
 	if b = inboxOf(t, h, decktest.OwnerToken, ""); len(b.Unread) != 1 || b.Unread[0].Count != 1 {
 		t.Fatalf("a new answer must come back: %+v", b)
 	}
