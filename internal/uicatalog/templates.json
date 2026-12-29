@@ -1786,6 +1786,12 @@
    "icon": "square.grid.2x2",
    "blocks": [
     {
+     "type": "refresh",
+     "data": "apps",
+     "say": "내 앱 탭 숫자를 지금 다시 가져와 줘",
+     "style": "icon"
+    },
+    {
      "type": "pick",
      "label": "앱",
      "items": {
@@ -1839,12 +1845,6 @@
      "items": {
       "$data": "apps.releases"
      }
-    },
-    {
-     "type": "refresh",
-     "data": "apps",
-     "say": "내 앱 탭 숫자를 지금 다시 가져와 줘",
-     "style": "text"
     },
     {
      "type": "stat",
@@ -1941,6 +1941,12 @@
     "icon": "square.grid.2x2",
     "blocks": [
      {
+      "type": "refresh",
+      "data": "apps",
+      "say": "Fetch the My apps tab numbers again now",
+      "style": "icon"
+     },
+     {
       "type": "pick",
       "label": "App",
       "items": {
@@ -1994,12 +2000,6 @@
       "items": {
        "$data": "apps.releases"
       }
-     },
-     {
-      "type": "refresh",
-      "data": "apps",
-      "say": "Fetch the My apps tab numbers again now",
-      "style": "text"
      },
      {
       "type": "stat",
