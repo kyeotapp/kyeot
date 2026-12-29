@@ -251,6 +251,16 @@ To undo a change, do not rebuild the old spec from memory. List the versions and
 
 You cannot see the screen, so ask before you tell the person it is ready. `ui.view` answers with the screen in words, with the data it has now. A waiting preview is told before the saved screen.
 
+For a preview (`state` is `preview`), the report tells how the screen will look and work once it is saved. The preview the person has open can differ in these blocks until then:
+
+| Block | Report | App's preview |
+|---|---|---|
+| `hideWhenData`, and that bundle is there | Hidden | Shown |
+| A list of `reading.saved`, `reading.read`, or `reading.archive` with `hideWhenEmpty`, and nothing in it | Shown | Hidden |
+| `budget` on a screen with `period` | Shown | Hidden |
+
+They match once the person saves, except that `budget` stays hidden while the agent has reported no costs. Do not change the spec to remove these differences; ask for `ui.view` again after the save, when `state` is `saved`.
+
 ```json
 {"type": "ui.view", "id": "revenue"}
 {"type": "ui.ack", "id": "revenue", "ok": true, "ui": {"id": "revenue", "title": "Revenue", "state": "preview", "checks": [{"check": "long-text", "result": "fix", "at": "blocks[1].items.0.title", "text": "A very long title", "note": "it gets one line here and ends in …"}, {"check": "taps", "result": "ok"}], "blocks": [{"at": "blocks[0]", "type": "button", "shows": ["Plan"], "press": [{"on": "\"Plan\"", "does": "chat", "then": "opens a new conversation with \"plan\" written in; the person still has to send it, and nothing changes on this screen"}]}]}}

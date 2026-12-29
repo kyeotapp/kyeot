@@ -251,6 +251,16 @@ curl -s http://127.0.0.1:7700/ui/catalog
 
 에이전트는 화면을 볼 수 없으니, 다 됐다고 말하기 전에 물어본다. `ui.view` 는 지금 데이터로 그린 화면을 글로 답한다. 추가를 기다리는 미리보기가 있으면 저장된 화면보다 먼저 답한다.
 
+미리보기일 때(`state` 가 `preview`) 보고는 저장한 뒤의 모습과 동작을 말한다. 저장하기 전에 사용자가 연 미리보기는 아래 칸에서 보고와 다를 수 있다.
+
+| 칸 | 보고 | 앱 미리보기 |
+|---|---|---|
+| `hideWhenData` 가 있고 그 묶음이 있다 | 숨김 | 보임 |
+| `hideWhenEmpty` 가 있는 `reading.saved`, `reading.read`, `reading.archive` 목록이 비었다 | 보임 | 숨김 |
+| `period` 가 있는 화면의 `budget` | 보임 | 숨김 |
+
+사용자가 저장하면 같아진다. 다만 에이전트가 보고한 비용이 없으면 `budget` 은 저장한 뒤에도 보이지 않는다. 이 차이를 없애려고 설계도를 고치지 않는다. 저장한 뒤 `state` 가 `saved` 일 때 `ui.view` 로 다시 확인한다.
+
 ```json
 {"type": "ui.view", "id": "revenue"}
 {"type": "ui.ack", "id": "revenue", "ok": true, "ui": {"id": "revenue", "title": "Revenue", "state": "preview", "checks": [{"check": "long-text", "result": "fix", "at": "blocks[1].items.0.title", "text": "A very long title", "note": "it gets one line here and ends in …"}, {"check": "taps", "result": "ok"}], "blocks": []}}
