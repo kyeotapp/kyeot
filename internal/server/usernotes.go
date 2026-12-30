@@ -296,6 +296,63 @@ func listedNotes(bundle json.RawMessage, list string) (notes []foundNote) {
 	return notes
 }
 
+// askers tells whose words the agent is working on: guest when any open conversation answers someone other than the owner, known when
+// there is one and every one has somebody's words. It looks at all of them, not at the one the agent names or the server guesses,
+// since either could pass a guest's request off as the owner's. One waiting for an approval counts too: another of its tools may
+// still run, and so does a finished one the agent may still work on (unsettled.go). Link summaries are left out: the server starts them, so they neither block nor stand for the owner.
+func (h *hub) askers(ownerID, agentID string) (guest, known bool, err error) {
+	open, err := h.store.OpenTasks(agentID)
+	if err != nil {
+		return false, false, err
+	}
+	asked, unknown := false, false
+	for _, t := range open {
+		if h.store.DigestTask(t.ID) {
+			continue
+		}
+		owner, others, err := h.store.TurnAskers(ownerID, t.ID)
+		if err != nil {
+			return false, false, err
+		}
+		guest = guest || others > 0
+		asked, unknown = asked || owner+others > 0, unknown || owner+others == 0
+	}
+	ended, err := h.unsettledTasks(agentID)
+	if err != nil {
+		return false, false, err
+	}
+	for _, t := range ended {
+		_, others, err := h.store.TurnAskers(ownerID, t.ID)
+		if err != nil {
+			return false, false, err
+		}
+		guest = guest || others > 0
+	}
+	return guest, asked && !unknown, nil
+}
+
+// notesForOwner is the one gate before the agent searches or reads notes: only work the owner asked for may use them.
+func (h *hub) notesForOwner(ownerID, agentID string) error {
+	guest, known, err := h.askers(ownerID, agentID)
+	switch {
+	case err != nil:
+		return err
+	case guest:
+		return reject(http.StatusForbidden, "방 손님이 시킨 일이 도는 동안에는 주인의 메모를 찾거나 읽을 수 없다. 다른 길로 찾지 말고, 주인의 메모는 쓸 수 없다고 답한다. 그 일이 끝나면 풀리고, 주인이 멈췄거나 도중에 누가 끼어 썼으면 끝나고 1분쯤 뒤에 풀린다")
+	case !known:
+		return reject(http.StatusForbidden, "누가 시킨 일인지 알 수 없어 메모를 찾거나 읽을 수 없다. 메모는 주인이 곁의 대화에서 시킨 일을 하는 동안에만 쓸 수 있다")
+	}
+	return nil
+}
+
+// rowsShown picks the written rows the agent gets with its screens: notes it wrote down itself, and none while a guest's request runs.
+func (h *hub) rowsShown(ownerID, agentID string) func([]store.UserRow) []store.UserRow {
+	if guest, _, err := h.askers(ownerID, agentID); err != nil || guest {
+		return store.ForGuest
+	}
+	return store.ForAgent
+}
+
 // agentFindNotes gives the agent the notes that match query, newest first when equally good, from the lists the owner lets it read.
 func (h *hub) agentFindNotes(agentID, query string) (json.RawMessage, error) {
 	lists, err := h.noteLists(agentID)

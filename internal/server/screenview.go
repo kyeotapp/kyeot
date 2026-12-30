@@ -18,7 +18,7 @@ func (h *hub) viewScreen(ownerID, agentID, task, id string) (json.RawMessage, er
 	if err != nil {
 		return nil, err
 	}
-	if state.Data, err = h.store.DataForAgent(agentID); err != nil {
+	if state.Data, err = h.store.DataWith(agentID, h.rowsShown(ownerID, agentID)); err != nil {
 		return nil, err
 	}
 	h.withSensors(agentID, state.Data)

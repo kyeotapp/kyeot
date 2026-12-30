@@ -289,15 +289,16 @@ func (s *Store) RemoveData(agentID, name string) error {
 // Data returns all of the agent's bundles with the owner's list marks and rows laid over; an empty map if none.
 // A bundle the agent has not put yet, or removed, is there when the owner has rows in it.
 func (s *Store) Data(agentID string) (map[string]DataRow, error) {
-	return s.dataWith(agentID, func(rows []UserRow) []UserRow { return rows })
+	return s.DataWith(agentID, func(rows []UserRow) []UserRow { return rows })
 }
 
 // DataForAgent is Data without the owner's own writing (ForAgent).
 func (s *Store) DataForAgent(agentID string) (map[string]DataRow, error) {
-	return s.dataWith(agentID, ForAgent)
+	return s.DataWith(agentID, ForAgent)
 }
 
-func (s *Store) dataWith(agentID string, pick func([]UserRow) []UserRow) (map[string]DataRow, error) {
+// DataWith is Data with only the rows pick keeps.
+func (s *Store) DataWith(agentID string, pick func([]UserRow) []UserRow) (map[string]DataRow, error) {
 	marks, err := s.Marks(agentID)
 	if err != nil {
 		return nil, err

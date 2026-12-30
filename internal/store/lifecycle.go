@@ -110,6 +110,16 @@ func (s *Store) ToolSeen(taskID string) bool {
 		AND id > COALESCE((SELECT max(id) FROM events WHERE task_id = ?1 AND type IN ('task.end', 'cancel')), 0) LIMIT 1`, taskID).Scan(&one) == nil
 }
 
+// TurnAskers counts whose words the task's current turn answers: the owner's, and those of others (room guests).
+// The turn starts at the message that reopened the task (sendMessage), not at task.end: a turn can end without one. Both are 0 for a task nobody wrote in, such as one the agent opened.
+func (s *Store) TurnAskers(ownerID, taskID string) (owner, others int, err error) {
+	err = s.db.QueryRow(`SELECT count(*) FILTER (WHERE by = ''), count(*) FILTER (WHERE by != '') FROM (
+		SELECT COALESCE(json_extract(e.payload, '$.by'), '') AS by FROM events e JOIN tasks t ON t.id = e.task_id AND t.owner_id = ?1
+		WHERE e.task_id = ?2 AND e.source = 'user' AND e.type IN ('task.start', 'user_message')
+		AND e.id >= COALESCE((SELECT max(id) FROM events WHERE task_id = ?2 AND type = 'user_message' AND json_extract(payload, '$.reopened')), 0))`, ownerID, taskID).Scan(&owner, &others)
+	return owner, others, err
+}
+
 // SameApprovalPending reports whether an unanswered approval with the same id and content already exists; filters approvals resent on reconnect.
 func (s *Store) SameApprovalPending(taskID, id string, payload []byte) (bool, error) {
 	var n int

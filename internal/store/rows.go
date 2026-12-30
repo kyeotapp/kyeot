@@ -394,6 +394,11 @@ func ForAgent(rows []UserRow) []UserRow {
 	return slices.DeleteFunc(slices.Clone(rows), func(u UserRow) bool { return u.Row != nil && !u.Agent })
 }
 
+// ForGuest leaves out every written row, also a note the agent wrote down for the owner: what the agent may see while a room guest's request runs.
+func ForGuest(rows []UserRow) []UserRow {
+	return slices.DeleteFunc(slices.Clone(rows), func(u UserRow) bool { return u.Row != nil })
+}
+
 // RowID names an agent's row: its id when it has one, else RowKey (the address it opens, else its title).
 // The app computes the same (app/src/ui/listMarks.ts rowId).
 func RowID(row any) string {

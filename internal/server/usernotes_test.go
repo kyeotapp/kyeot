@@ -14,8 +14,10 @@ import (
 	"github.com/kyeotapp/kyeot/internal/store"
 )
 
-func memoRig(t *testing.T) draftRig {
-	r := newDraftRig(t)
+func memoRig(t *testing.T) draftRig { return memoRigWith(t, decktest.New(t)) }
+
+func memoRigWith(t *testing.T, h *decktest.Harness) draftRig {
+	r := newDraftRigWith(t, h)
 	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.put", Screen: json.RawMessage(memoScreen)}), true)
 	return r
 }
@@ -38,6 +40,15 @@ func patchNotes(t *testing.T, r draftRig, patch map[string]any) {
 	}
 }
 
+func ownerAsks(t *testing.T, r draftRig) string {
+	t.Helper()
+	var task protocol.Task
+	if s := r.h.API("POST", "/api/tasks", map[string]any{"agentId": r.id, "text": "look in my notes"}, &task); s != http.StatusCreated {
+		t.Fatalf("the owner asks: %d", s)
+	}
+	return task.ID
+}
+
 // The owner's own writing never reaches the agent with its screens, and is searched only while the owner allows it.
 func TestAgentReadsNotesOnlyWhenAllowed(t *testing.T) {
 	r := memoRig(t)
@@ -50,6 +61,7 @@ func TestAgentReadsNotesOnlyWhenAllowed(t *testing.T) {
 	find := func(q string) protocol.ServerMessage {
 		return agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Text: q})
 	}
+	ownerAsks(t, r)
 	if a := find("astryx"); *a.OK || strings.Contains(string(a.UI)+a.Reason, "secret") {
 		t.Fatalf("off by default: %+v", a)
 	}
@@ -245,6 +257,7 @@ func TestDigestOfEachLink(t *testing.T) {
 		t.Fatalf("an older app sees the first link's: %+v %s", own, v)
 	}
 	patchNotes(t, r, map[string]any{"find": true})
+	ownerAsks(t, r)
 	if f := agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Text: "about"}); !strings.Contains(string(f.UI), `"digests":[{"lines":["About b."],"url":"`+b+`"}]`) {
 		t.Fatalf("found by any link's summary: %s", f.UI)
 	}
@@ -404,6 +417,190 @@ func TestAskAboutANote(t *testing.T) {
 	if a := read("", plan); !*a.OK {
 		t.Fatalf("searchable notes can be read by ref: %+v", a)
 	}
+}
+
+// guestRig has a notes tab with searching on and a room whose guest may ask the agent.
+type guestRig struct {
+	draftRig
+	t           *testing.T
+	room, guest string
+	ref         string // of the note "secret plan"
+}
+
+const byGuest, byNobody = "손님", "누가 시킨 일인지"
+
+func newGuestRig(t *testing.T, grace time.Duration) guestRig {
+	t.Helper()
+	r := memoRigWith(t, decktest.NewWith(t, func(o *server.Options) { o.AgentGrace = grace }))
+	setRow(r, "items", "note:aaaaaaaa", "secret plan")
+	patchNotes(t, r, map[string]any{"find": true})
+	own, _ := ownOf(t, r, "secret plan")
+	var room protocol.Room
+	if s := r.h.API("POST", "/api/rooms", map[string]string{"name": "Shared", "agentId": r.id}, &room); s != http.StatusCreated {
+		t.Fatalf("room: %d", s)
+	}
+	guest := invite(t, r.h, "Bob")
+	guestID := shareRoom(t, r.h, room.ID, guest)
+	if s := r.h.API("PATCH", "/api/rooms/"+room.ID+"/members/"+guestID, map[string]string{"role": "agent"}, nil); s != http.StatusOK {
+		t.Fatalf("role: %d", s)
+	}
+	return guestRig{r, t, room.ID, guest, own.Ref}
+}
+
+func (g guestRig) ask(token string) string {
+	g.t.Helper()
+	var task protocol.Task
+	if s := g.h.APIAs(token, "POST", "/api/rooms/"+g.room+"/messages", map[string]any{"text": "find it in the notes", "ask": true}, &task); s != http.StatusCreated {
+		g.t.Fatalf("ask: %d", s)
+	}
+	return task.ID
+}
+
+func (g guestRig) write(token, task string) {
+	g.t.Helper()
+	if s := g.h.APIAs(token, "POST", "/api/tasks/"+task+"/messages", map[string]any{"text": "and this"}, nil); s != http.StatusNoContent {
+		g.t.Fatalf("write: %d", s)
+	}
+}
+
+func (g guestRig) cancel(task string) {
+	g.t.Helper()
+	if s := g.h.API("POST", "/api/tasks/"+task+"/cancel", nil, nil); s >= 300 {
+		g.t.Fatalf("cancel: %d", s)
+	}
+}
+
+func (g guestRig) end(task string) {
+	g.t.Helper()
+	agentSays(g.t, g.conn, protocol.AgentMessage{Type: "task.end", Task: task, Result: "done"})
+	g.h.WaitFor(g.c, "ended", decktest.TaskState(task, protocol.TaskDone)) // the next words come by another connection
+}
+
+func (g guestRig) tool(task, call, phase string) {
+	g.t.Helper()
+	agentSays(g.t, g.conn, protocol.AgentMessage{Type: "tool", Task: task, Call: call, Phase: phase, Name: "terminal", Summary: "x"})
+}
+
+// check searches and reads, with and without naming the conversation. why is part of the refusal, "" when both are allowed.
+func (g guestRig) check(when, task, why string) {
+	g.t.Helper()
+	for _, m := range []protocol.AgentMessage{{Text: "secret"}, {Text: "secret", Task: task}, {Ref: g.ref}, {Ref: g.ref, Task: task}} {
+		m.Type = "note.find"
+		a := agentWrites(g.t, g.conn, m)
+		if got := strings.Contains(string(a.UI), "secret plan"); *a.OK != (why == "") || got != (why == "") || !strings.Contains(a.Reason, why) {
+			g.t.Fatalf("%s: text %q ref %q task %q: ok %v %s %s", when, m.Text, m.Ref, m.Task, *a.OK, a.Reason, a.UI)
+		}
+	}
+}
+
+// Cancelled here, a guest's request still runs at the agent until it stops.
+func TestNotesStayClosedAfterAGuestsRequestIsCancelled(t *testing.T) {
+	const grace = 2 * time.Second
+	g := newGuestRig(t, grace)
+	mine := ownerAsks(t, g.draftRig)
+	theirs := g.ask(g.guest)
+	g.cancel(theirs)
+	g.check("just cancelled", mine, byGuest)
+	time.Sleep(grace + 100*time.Millisecond)
+	g.check("the agent has been silent in it for the grace period", mine, "")
+	g.tool(theirs, "c1", "started")
+	g.check("the agent shows up in it again", mine, byGuest)
+	time.Sleep(grace + 100*time.Millisecond)
+	g.check("at work longer than the grace period", mine, byGuest)
+	agentSays(t, g.conn, protocol.AgentMessage{Type: "task.end", Task: theirs, Result: "cancelled"})
+	g.check("the end may be an earlier run's", mine, byGuest)
+	time.Sleep(grace + 100*time.Millisecond)
+	g.check("ended and silent", mine, "")
+}
+
+// A guest writes while the owner's turn is ending: the end that arrives after is not the end of the guest's request.
+func TestNotesStayClosedWhenAnEarlierEndCrossesAGuest(t *testing.T) {
+	const grace = 2 * time.Second
+	g := newGuestRig(t, grace)
+	mine := ownerAsks(t, g.draftRig)
+	shared := g.ask(decktest.OwnerToken)
+	g.write(g.guest, shared)
+	agentSays(t, g.conn, protocol.AgentMessage{Type: "message", Task: shared, Text: "the answer to the owner"})
+	g.end(shared)
+	g.check("the owner's answer and its end came after the guest's words", mine, byGuest)
+	g.write(decktest.OwnerToken, shared)
+	g.check("the owner writes there before the guest's request is over", shared, byGuest)
+	g.end(shared)
+	time.Sleep(grace + 100*time.Millisecond)
+	g.check("ended and silent", mine, "")
+	g.write(decktest.OwnerToken, shared)
+	g.check("the owner's own turn there", shared, "")
+}
+
+// With searching on, notes are for work the owner asked for: not while a room guest's request runs, nor when nobody is known to have asked.
+func TestNotesStayClosedToAGuestsRequest(t *testing.T) {
+	const grace = 300 * time.Millisecond
+	g := newGuestRig(t, grace)
+	r, guest, ask, write, end, check := g.draftRig, g.guest, g.ask, g.write, g.end, g.check
+	settle := func() { time.Sleep(grace + 50*time.Millisecond) } // someone spoke while the turn ran
+	// a note the agent wrote down for the owner comes with its screens, but not in a guest's request
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.add", Text: "dictated code"}), true)
+	seesDictated := func(when string, want bool) {
+		t.Helper()
+		v := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.view", ID: "memo"})
+		if list, view := strings.Contains(agentSees(t, r), "dictated"), strings.Contains(string(v.UI), "dictated"); list != want || view != want {
+			t.Fatalf("%s: dictated note in ui.list %v, ui.view %v, want %v", when, list, view, want)
+		}
+	}
+	check("nothing runs", "", byNobody)
+	mine := ownerAsks(t, r)
+	check("the owner asked", mine, "")
+
+	theirs := ask(guest)
+	check("a guest's request runs beside the owner's, which the agent names", mine, byGuest)
+	seesDictated("a guest's request runs", false)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: theirs, ID: "a1", Question: "rm?", Options: []string{"yes", "no"}})
+	check("a guest's request waits for an approval", mine, byGuest)
+	end(theirs)
+	check("the guest's request ended", mine, "")
+	seesDictated("the guest's request ended", true)
+
+	write(guest, theirs)
+	check("a guest goes on", theirs, byGuest)
+	write(decktest.OwnerToken, theirs)
+	check("the owner speaks into a guest's turn", theirs, byGuest)
+	end(theirs)
+	settle()
+	write(decktest.OwnerToken, theirs)
+	check("the owner's own turn in a conversation a guest started", theirs, "")
+	end(theirs)
+
+	shared := ask(decktest.OwnerToken)
+	check("the owner asks in the room", shared, "")
+	write(guest, shared)
+	check("a guest speaks into the owner's turn", shared, byGuest)
+	end(shared)
+	settle()
+
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.open", Task: "opened-by-agent", Title: "x"})
+	check("a conversation the agent opened itself", mine, byNobody)
+	end("opened-by-agent")
+	check("only the owner's is left", mine, "")
+	end(mine)
+
+	// an agent that only reports idle ends its turns without an event
+	idled := ask(guest)
+	for range 2 {
+		agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: idled, Text: "a"}, protocol.AgentMessage{Type: "status", State: "idle"})
+		r.h.WaitFor(r.c, "idle ends it", decktest.TaskState(idled, protocol.TaskDone))
+		write(decktest.OwnerToken, idled)
+		check("the owner's turn after an idle end", idled, "")
+	}
+	write(guest, idled)
+	check("a guest speaks after the reopening", idled, byGuest)
+	end(idled)
+	settle()
+
+	setRow(r, "items", "note:bbbbbbbb", "Link https://a.example/x")
+	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "note:bbbbbbbb"}, nil); s != http.StatusNoContent {
+		t.Fatalf("digest: %d", s)
+	}
+	check("a link summary is not the owner asking", "", byNobody)
 }
 
 // Deleting the whole bundle ends its running link summaries too: left alone they would count as conversations at work.
