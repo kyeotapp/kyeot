@@ -447,6 +447,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 		return
 	}
 	users, _ := h.store.UserRows(agentID)
+	shown := h.rowsShown(ownerID, agentID)
 	marks, _ := h.store.Marks(agentID) // drafts show the owner's marks too, so the agent writes on top of them
 	chat, saved := h.draftChat(agentID, task), maps.Clone(state.Data)
 	for _, d := range drafts {
@@ -472,7 +473,7 @@ func (h *hub) withOpenDrafts(ownerID, agentID, task string, state *uiState) {
 			if removedValue(v) {
 				delete(state.Data, name)
 			} else {
-				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), store.ForAgent(users[name])), UpdatedAt: d.At[name]}
+				state.Data[name] = store.DataRow{Value: store.ApplyUserRows(store.ApplyMarks(v, marks[name]), shown(users[name])), UpdatedAt: d.At[name]}
 			}
 		}
 	}

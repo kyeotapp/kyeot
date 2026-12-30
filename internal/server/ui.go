@@ -919,7 +919,7 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 		}
 	}
 	if msg.Type == "ui.list" {
-		if state.Data, err = h.store.DataForAgent(a.ID); err != nil {
+		if state.Data, err = h.store.DataWith(a.ID, h.rowsShown(a.OwnerID, a.ID)); err != nil {
 			return err
 		}
 		h.withSensors(a.ID, state.Data)
@@ -984,6 +984,9 @@ func (h *hub) agentUI(a store.AgentAuth, msg protocol.AgentMessage) error {
 	case "note.add":
 		id, note, err = h.agentAddNote(a, msg.Name, msg.Text)
 	case "note.find":
+		if err = h.notesForOwner(a.OwnerID, a.ID); err != nil {
+			break
+		}
 		if msg.Ref != "" {
 			body, err = h.agentReadNote(a.ID, msg.Task, msg.Ref)
 		} else {

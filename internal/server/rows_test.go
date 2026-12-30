@@ -120,6 +120,7 @@ func TestOwnerRowsRefused(t *testing.T) {
 }
 
 type memoOwn struct {
+	Ref          string
 	Key, Text    string
 	Made, Edited int64
 }

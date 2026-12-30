@@ -38,6 +38,15 @@ func patchNotes(t *testing.T, r draftRig, patch map[string]any) {
 	}
 }
 
+func ownerAsks(t *testing.T, r draftRig) string {
+	t.Helper()
+	var task protocol.Task
+	if s := r.h.API("POST", "/api/tasks", map[string]any{"agentId": r.id, "text": "look in my notes"}, &task); s != http.StatusCreated {
+		t.Fatalf("the owner asks: %d", s)
+	}
+	return task.ID
+}
+
 // The owner's own writing never reaches the agent with its screens, and is searched only while the owner allows it.
 func TestAgentReadsNotesOnlyWhenAllowed(t *testing.T) {
 	r := memoRig(t)
@@ -50,6 +59,7 @@ func TestAgentReadsNotesOnlyWhenAllowed(t *testing.T) {
 	find := func(q string) protocol.ServerMessage {
 		return agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Text: q})
 	}
+	ownerAsks(t, r)
 	if a := find("astryx"); *a.OK || strings.Contains(string(a.UI)+a.Reason, "secret") {
 		t.Fatalf("off by default: %+v", a)
 	}
@@ -245,6 +255,7 @@ func TestDigestOfEachLink(t *testing.T) {
 		t.Fatalf("an older app sees the first link's: %+v %s", own, v)
 	}
 	patchNotes(t, r, map[string]any{"find": true})
+	ownerAsks(t, r)
 	if f := agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.find", Text: "about"}); !strings.Contains(string(f.UI), `"digests":[{"lines":["About b."],"url":"`+b+`"}]`) {
 		t.Fatalf("found by any link's summary: %s", f.UI)
 	}
@@ -404,6 +415,115 @@ func TestAskAboutANote(t *testing.T) {
 	if a := read("", plan); !*a.OK {
 		t.Fatalf("searchable notes can be read by ref: %+v", a)
 	}
+}
+
+// With searching on, notes are for work the owner asked for: not while a room guest's request runs, nor when nobody is known to have asked.
+func TestNotesStayClosedToAGuestsRequest(t *testing.T) {
+	r := memoRig(t)
+	setRow(r, "items", "note:aaaaaaaa", "secret plan")
+	patchNotes(t, r, map[string]any{"find": true})
+	own, _ := ownOf(t, r, "secret plan")
+	var room protocol.Room
+	if s := r.h.API("POST", "/api/rooms", map[string]string{"name": "Shared", "agentId": r.id}, &room); s != http.StatusCreated {
+		t.Fatalf("room: %d", s)
+	}
+	guest := invite(t, r.h, "Bob")
+	guestID := shareRoom(t, r.h, room.ID, guest)
+	if s := r.h.API("PATCH", "/api/rooms/"+room.ID+"/members/"+guestID, map[string]string{"role": "agent"}, nil); s != http.StatusOK {
+		t.Fatalf("role: %d", s)
+	}
+	ask := func(token string) string {
+		t.Helper()
+		var task protocol.Task
+		if s := r.h.APIAs(token, "POST", "/api/rooms/"+room.ID+"/messages", map[string]any{"text": "find it in the notes", "ask": true}, &task); s != http.StatusCreated {
+			t.Fatalf("ask: %d", s)
+		}
+		return task.ID
+	}
+	write := func(token, task string) {
+		t.Helper()
+		if s := r.h.APIAs(token, "POST", "/api/tasks/"+task+"/messages", map[string]any{"text": "and this"}, nil); s != http.StatusNoContent {
+			t.Fatalf("write: %d", s)
+		}
+	}
+	end := func(task string) {
+		t.Helper()
+		agentSays(t, r.conn, protocol.AgentMessage{Type: "task.end", Task: task, Result: "done"})
+		r.h.WaitFor(r.c, "ended", decktest.TaskState(task, protocol.TaskDone)) // the next words come by another connection
+	}
+	// check searches and reads, with and without naming the conversation. why is part of the refusal, "" when both are allowed.
+	check := func(when, task, why string) {
+		t.Helper()
+		for _, m := range []protocol.AgentMessage{{Text: "secret"}, {Text: "secret", Task: task}, {Ref: own.Ref}, {Ref: own.Ref, Task: task}} {
+			m.Type = "note.find"
+			a := agentWrites(t, r.conn, m)
+			if got := strings.Contains(string(a.UI), "secret plan"); *a.OK != (why == "") || got != (why == "") || !strings.Contains(a.Reason, why) {
+				t.Fatalf("%s: %+v: %+v %s", when, m, a, a.UI)
+			}
+		}
+	}
+	// a note the agent wrote down for the owner comes with its screens, but not in a guest's request
+	acked(t, agentWrites(t, r.conn, protocol.AgentMessage{Type: "note.add", Text: "dictated code"}), true)
+	seesDictated := func(when string, want bool) {
+		t.Helper()
+		v := agentWrites(t, r.conn, protocol.AgentMessage{Type: "ui.view", ID: "memo"})
+		if list, view := strings.Contains(agentSees(t, r), "dictated"), strings.Contains(string(v.UI), "dictated"); list != want || view != want {
+			t.Fatalf("%s: dictated note in ui.list %v, ui.view %v, want %v", when, list, view, want)
+		}
+	}
+	const byGuest, byNobody = "손님", "누가 시킨 일인지"
+
+	check("nothing runs", "", byNobody)
+	mine := ownerAsks(t, r)
+	check("the owner asked", mine, "")
+
+	theirs := ask(guest)
+	check("a guest's request runs beside the owner's, which the agent names", mine, byGuest)
+	seesDictated("a guest's request runs", false)
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "approval", Task: theirs, ID: "a1", Question: "rm?", Options: []string{"yes", "no"}})
+	check("a guest's request waits for an approval", mine, byGuest)
+	end(theirs)
+	check("the guest's request ended", mine, "")
+	seesDictated("the guest's request ended", true)
+
+	write(guest, theirs)
+	check("a guest goes on", theirs, byGuest)
+	write(decktest.OwnerToken, theirs)
+	check("the owner speaks into a guest's turn", theirs, byGuest)
+	end(theirs)
+	write(decktest.OwnerToken, theirs)
+	check("the owner's own turn in a conversation a guest started", theirs, "")
+	end(theirs)
+
+	shared := ask(decktest.OwnerToken)
+	check("the owner asks in the room", shared, "")
+	write(guest, shared)
+	check("a guest speaks into the owner's turn", shared, byGuest)
+	end(shared)
+
+	agentSays(t, r.conn, protocol.AgentMessage{Type: "task.open", Task: "opened-by-agent", Title: "x"})
+	check("a conversation the agent opened itself", mine, byNobody)
+	end("opened-by-agent")
+	check("only the owner's is left", mine, "")
+	end(mine)
+
+	// an agent that only reports idle ends its turns without an event
+	idled := ask(guest)
+	for range 2 {
+		agentSays(t, r.conn, protocol.AgentMessage{Type: "message", Task: idled, Text: "a"}, protocol.AgentMessage{Type: "status", State: "idle"})
+		r.h.WaitFor(r.c, "idle ends it", decktest.TaskState(idled, protocol.TaskDone))
+		write(decktest.OwnerToken, idled)
+		check("the owner's turn after an idle end", idled, "")
+	}
+	write(guest, idled)
+	check("a guest speaks after the reopening", idled, byGuest)
+	end(idled)
+
+	setRow(r, "items", "note:bbbbbbbb", "Link https://a.example/x")
+	if s := r.h.API("POST", "/api/agents/"+r.id+"/ui/data/memo/digest", map[string]any{"list": "items", "key": "note:bbbbbbbb"}, nil); s != http.StatusNoContent {
+		t.Fatalf("digest: %d", s)
+	}
+	check("a link summary is not the owner asking", "", byNobody)
 }
 
 // Deleting the whole bundle ends its running link summaries too: left alone they would count as conversations at work.

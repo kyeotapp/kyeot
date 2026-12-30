@@ -799,6 +799,9 @@ func (h *hub) sendMessage(ownerID, taskID, text, agentText string, quoteID, edit
 		}
 	}
 	payload := map[string]any{"text": text}
+	if protocol.TaskFinished(t.State) {
+		payload["reopened"] = true // where a new turn starts (store.TurnAskers)
+	}
 	var quote string
 	if quoteID != 0 {
 		_, quoted, ok := h.store.EventText(taskID, quoteID)

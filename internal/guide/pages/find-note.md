@@ -15,6 +15,7 @@ Not for: writing a note down or making a notes tab → guide/notes.
    Up to 20 notes, best match first, long text cut short. For a whole text, call again with that note's `ref`.
    Check: it was not refused.
 3. **Refused? Tell the user and stop.** By key: ask them to open the note and choose "Ask the agent" in its menu. A search: it is off until the user turns on "find notes in conversations" in the notes settings of the notes tab.
+   When the answer says a room guest asked (「방 손님이 시킨 일」) or that nobody is known to have asked (「누가 시킨 일인지 알 수 없어」): no setting changes that. Say only that you cannot use the owner's notes for this.
    Only when the answer says it cannot tell which conversation this is (「어느 대화에서 읽는지 알 수 없다」): wait a little and call once more first.
 4. **Answer the question from the note.** If the note does not say it, tell the user so.
 
