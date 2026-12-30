@@ -38,18 +38,19 @@ func reject(status int, msg string) error { return &ActionError{Status: status, 
 // hub holds connected agents and screens and relays messages.
 // Storing and delivering share one lock (mu) so every screen sees events in the same order.
 type hub struct {
-	mu       sync.Mutex
-	store    *store.Store
-	agents   map[string]*peer
-	clients  map[*peer]string
-	gone     map[string]*time.Timer // disconnected agents. Tasks are closed if they do not return within grace
-	leftover *time.Timer            // closing of tasks left by the previous process
-	leftDue  bool                   // grace period for leftover tasks has passed
-	left     map[string]int64       // leftover task -> last event id at startup. Removed if news arrives after that
-	grace    time.Duration
-	closing  bool              // server is shutting down. Disconnects are not stored (so state a new process already wrote is not overwritten)
-	forgets  map[string]bool   // agents that restart with the server and lose memory (same-computer Hermes adapter)
-	live     map[string]string // last state written for attached agents. Restored if the stored state is overwritten from outside
+	mu        sync.Mutex
+	store     *store.Store
+	agents    map[string]*peer
+	clients   map[*peer]string
+	gone      map[string]*time.Timer // disconnected agents. Tasks are closed if they do not return within grace
+	leftover  *time.Timer            // closing of tasks left by the previous process
+	leftDue   bool                   // grace period for leftover tasks has passed
+	left      map[string]int64       // leftover task -> last event id at startup. Removed if news arrives after that
+	grace     time.Duration
+	unsettled map[string]time.Time // finished task -> until when its agent may still be at work in it (unsettled.go)
+	closing   bool                 // server is shutting down. Disconnects are not stored (so state a new process already wrote is not overwritten)
+	forgets   map[string]bool      // agents that restart with the server and lose memory (same-computer Hermes adapter)
+	live      map[string]string    // last state written for attached agents. Restored if the stored state is overwritten from outside
 
 	push      push.Sender                         // nil turns push off
 	sign      func(protocol.Event) protocol.Event // re-signs attachment addresses. nil leaves them as is
@@ -76,7 +77,7 @@ type hub struct {
 }
 
 func newHub(s *store.Store) *hub {
-	return &hub{store: s, agents: map[string]*peer{}, clients: map[*peer]string{}, gone: map[string]*time.Timer{}, grace: time.Minute, live: map[string]string{}, sensorData: map[string]store.DataRow{}, sensorSeq: map[string]int{}, sensorPub: make(chan struct{}), sensorWait: 15 * time.Second, fences: map[string][]draftFence{}}
+	return &hub{store: s, agents: map[string]*peer{}, clients: map[*peer]string{}, gone: map[string]*time.Timer{}, grace: time.Minute, live: map[string]string{}, unsettled: map[string]time.Time{}, sensorData: map[string]store.DataRow{}, sensorSeq: map[string]int{}, sensorPub: make(chan struct{}), sensorWait: 15 * time.Second, fences: map[string][]draftFence{}}
 }
 
 func (h *hub) toClients(ownerID string, msg protocol.ClientMessage) {
@@ -252,6 +253,9 @@ func (h *hub) moveTask(ownerID, taskID, state string) error {
 	if err != nil {
 		return err
 	}
+	if protocol.TaskFinished(state) {
+		h.turnClosed(ownerID, taskID, false)
+	}
 	h.publishTask(ownerID, t)
 	if protocol.TaskFinished(state) && h.store.DigestTask(taskID) { // cancelled: the note must stop saying it is being read
 		h.toClients(ownerID, protocol.ClientMessage{Type: "ui", AgentID: t.AgentID})
@@ -418,6 +422,9 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 		h.toAgent(a.ID, protocol.ServerMessage{Type: "error", Reason: "unknown task " + msg.Task})
 		return nil
 	}
+	if protocol.TaskFinished(task.State) {
+		h.heardAfterEnd(task.ID, msg)
+	}
 	if msg.Type == "task.title" {
 		title, ok := protocol.CleanTitle(msg.Title)
 		if !ok {
@@ -475,6 +482,9 @@ func (h *hub) handleAgentMessage(a store.AgentAuth, raw []byte) error {
 	}
 	if err != nil || next == "" {
 		return err
+	}
+	if msg.Type == "task.end" {
+		h.turnClosed(a.OwnerID, task.ID, true)
 	}
 	h.publishTask(a.OwnerID, moved)
 	switch msg.Type {
@@ -799,7 +809,7 @@ func (h *hub) sendMessage(ownerID, taskID, text, agentText string, quoteID, edit
 		}
 	}
 	payload := map[string]any{"text": text}
-	if protocol.TaskFinished(t.State) {
+	if protocol.TaskFinished(t.State) && !h.isUnsettled(taskID) { // else the agent may still answer the words before: the turn goes on
 		payload["reopened"] = true // where a new turn starts (store.TurnAskers)
 	}
 	var quote string

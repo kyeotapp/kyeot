@@ -188,6 +188,8 @@ func (h *hub) agentIdle(a store.AgentAuth) {
 		if t.State == protocol.TaskRunning && h.store.LastEventSource(t.ID) == "agent" {
 			if err := h.moveTask(t.OwnerID, t.ID, protocol.TaskDone); err != nil {
 				log.Printf("agent %s idle: task %s: %v", a.ID, t.ID, err)
+			} else {
+				h.turnClosed(t.OwnerID, t.ID, true)
 			}
 		}
 	}
