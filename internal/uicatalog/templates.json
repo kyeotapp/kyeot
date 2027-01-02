@@ -1203,6 +1203,58 @@
   }
  },
  {
+  "id": "memo",
+  "title": "메모",
+  "about": "모아 둔 링크와 글",
+  "bundle": "memo",
+  "spec": {
+   "version": 1,
+   "id": "memo",
+   "title": "메모",
+   "icon": "doc.text",
+   "blocks": [
+    {
+     "type": "text",
+     "text": "링크나 글은 대화창에 보내 주세요. 여기 목록에 쌓여요.",
+     "size": "sub"
+    },
+    {
+     "type": "list",
+     "title": "메모 목록",
+     "items": {
+      "$data": "memo.items"
+     },
+     "emptyText": "아직 적어 둔 메모가 없어요",
+     "notes": true
+    }
+   ]
+  },
+  "en": {
+   "spec": {
+    "version": 1,
+    "id": "memo",
+    "title": "Notes",
+    "icon": "doc.text",
+    "blocks": [
+     {
+      "type": "text",
+      "text": "Send links or text in the chat. They pile up in the list here.",
+      "size": "sub"
+     },
+     {
+      "type": "list",
+      "title": "Note list",
+      "items": {
+       "$data": "memo.items"
+      },
+      "emptyText": "No notes saved yet",
+      "notes": true
+     }
+    ]
+   }
+  }
+ },
+ {
   "id": "workout",
   "title": "운동",
   "about": "이번 주 횟수와 시간, 최근 기록",

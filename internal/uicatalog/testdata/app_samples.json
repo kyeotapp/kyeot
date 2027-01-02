@@ -569,6 +569,28 @@
   },
   {
    "version": 1,
+   "id": "memo",
+   "title": "메모",
+   "icon": "doc.text",
+   "blocks": [
+    {
+     "type": "text",
+     "text": "링크나 글은 대화창에 보내 주세요. 여기 목록에 쌓여요.",
+     "size": "sub"
+    },
+    {
+     "type": "list",
+     "title": "메모 목록",
+     "items": {
+      "$data": "memo.items"
+     },
+     "emptyText": "아직 적어 둔 메모가 없어요",
+     "notes": true
+    }
+   ]
+  },
+  {
+   "version": 1,
    "id": "workout",
    "title": "운동",
    "icon": "figure.run",

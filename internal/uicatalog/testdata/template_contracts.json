@@ -530,6 +530,57 @@
   }
  },
  {
+  "id": "memo",
+  "title": "메모",
+  "bundle": "memo",
+  "shape": "`items[{title,subtitle,link{title,sheet[{type,title,subtitle,url}]}}]`",
+  "spec": {
+   "version": 1,
+   "id": "memo",
+   "title": "메모",
+   "icon": "doc.text",
+   "blocks": [
+    {
+     "type": "text",
+     "text": "링크나 글은 대화창에 보내 주세요. 여기 목록에 쌓여요.",
+     "size": "sub"
+    },
+    {
+     "type": "list",
+     "title": "메모 목록",
+     "items": {
+      "$data": "memo.items"
+     },
+     "emptyText": "아직 적어 둔 메모가 없어요",
+     "notes": true
+    }
+   ]
+  },
+  "value": {
+   "items": [
+    {
+     "title": "작은 습관이 오래가는 이유",
+     "subtitle": "주말에 읽을 글",
+     "link": {
+      "title": "작은 습관이 오래가는 이유",
+      "sheet": [
+       {
+        "type": "link",
+        "title": "원문 열기",
+        "subtitle": "example.com/small-habits",
+        "url": "https://example.com/small-habits"
+       }
+      ]
+     }
+    },
+    {
+     "title": "화분에 물 주기",
+     "subtitle": "수요일 저녁, 베란다 화분부터"
+    }
+   ]
+  }
+ },
+ {
   "id": "workout",
   "title": "운동",
   "bundle": "workout",
