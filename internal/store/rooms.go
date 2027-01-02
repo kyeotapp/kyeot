@@ -87,6 +87,7 @@ func (s *Store) DeleteRoom(id string) ([]string, error) {
 		`DELETE FROM room_routines WHERE room_id = ?`,
 		`DELETE FROM rooms WHERE id = ?`,
 		`DELETE FROM list_prefs WHERE kind = '` + ListRooms + `' AND target_id = ?`,
+		`DELETE FROM read_marks WHERE kind = '` + ReadRoom + `' AND target_id = ?`,
 	} {
 		if _, err := tx.Exec(q, id); err != nil {
 			return nil, err

@@ -249,6 +249,13 @@ CREATE TABLE IF NOT EXISTS inbox (
   removed INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (owner_id, task_id)
 );
+CREATE TABLE IF NOT EXISTS read_marks (
+  owner_id TEXT NOT NULL REFERENCES owners(id),
+  kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  seen_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, kind, target_id)
+);
 CREATE TABLE IF NOT EXISTS list_groups (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -344,6 +351,7 @@ var indexes = []string{
 	`CREATE INDEX IF NOT EXISTS tasks_by_agent_state ON tasks(agent_id, state)`,
 	`CREATE INDEX IF NOT EXISTS tasks_by_room ON tasks(room_id)`,
 	`CREATE INDEX IF NOT EXISTS inbox_by_task ON inbox(task_id)`,
+	`CREATE INDEX IF NOT EXISTS read_marks_by_target ON read_marks(kind, target_id)`,
 	`CREATE INDEX IF NOT EXISTS agents_by_owner ON agents(owner_id)`,
 	`CREATE INDEX IF NOT EXISTS rooms_by_owner ON rooms(owner_id)`,
 	`CREATE INDEX IF NOT EXISTS rooms_by_agent ON rooms(agent_id)`,
