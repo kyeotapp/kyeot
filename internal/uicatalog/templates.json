@@ -2413,8 +2413,8 @@
         "label": "자동 추천 끄기",
         "kind": "tonal",
         "quiet": true,
-        "say": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도) 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
-        "undo": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks, topics 의 주제별 picks, rules 만 바꾸고 나머지는 그대로 올려.",
+        "say": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
+        "undo": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), topic(주제 이름 하나), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. topic 은 글 내용을 보고 정해: 다른 글의 topic 에 맞는 이름이 있으면 글자 그대로 쓰고, 없으면 짧은 새 이름을 만들어. 서버가 topic 을 없는 속성이라고 알려도 그대로 둬. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 만 바꾸고 나머지는 그대로 올려.",
         "sentText": "자동 추천을 껐어요"
        }
       ]
@@ -2427,7 +2427,7 @@
       "$data": "reading.saved"
      },
      "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
-     "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
+     "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 에서 빼고(옛 topics 목록에 있으면 거기서도) 묶음을 다시 올려."
     },
     {
      "type": "list",
@@ -2439,14 +2439,14 @@
      "link": {
       "to": "reading-read"
      },
-     "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+     "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read 와 archive 에서 빼고(옛 topics 목록에 있으면 거기서도) 묶음을 다시 올려."
     },
     {
      "type": "button",
      "label": "링크 저장 시작하기",
      "kind": "primary",
      "hideWhenData": "reading",
-     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 화면은 rules 가 있으면 자동 추천이 켜진 것으로 보니, 다른 말로 묶음을 올릴 때는 picks 와 rules 를 그대로 둬. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록. 묶음 이름은 `reading`, 모양은 다음과 같아: {\"picks\":[],\"saved\":[{\"title\":\"작은 팀의 디자인 시스템\",\"subtitle\":\"개발, 12/2\",\"link\":{\"title\":\"작은 팀의 디자인 시스템\",\"sheet\":[{\"type\":\"text\",\"text\":\"다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요\"}]}}],\"read\":[{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"subtitle\":\"개발, 11/28 읽음\",\"link\":{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"sheet\":[{\"type\":\"text\",\"text\":\"봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요\"}]}}],\"archive\":[{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"subtitle\":\"개발, 11/28 읽음\",\"link\":{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"sheet\":[{\"type\":\"text\",\"text\":\"봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요\"}]}}],\"rules\":[],\"topics\":[{\"key\":\"all\",\"label\":\"전체\"}]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마."
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약해 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), topic(주제 이름 하나), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. topic 은 글 내용을 보고 네가 정해: 다른 글의 topic 에 맞는 이름이 있으면 글자 그대로 쓰고, 없으면 짧은 새 이름(예: 조직과 리더십)을 만들어. 카테고리는 앱이 topic 을 모아 만드니 주제별 목록은 따로 만들지 말고 topics 는 빈 목록으로 둬. 글을 다른 목록으로 옮겨도 topic 은 그대로 둬. 서버가 topic 을 없는 속성이라고 알려도 그대로 둬. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 화면은 rules 가 있으면 자동 추천이 켜진 것으로 보니, 다른 말로 묶음을 올릴 때는 picks 와 rules 를 그대로 둬. 묶음 이름은 `reading`, 모양은 다음과 같아: {\"picks\":[],\"saved\":[{\"title\":\"작은 팀의 디자인 시스템\",\"subtitle\":\"개발, 12/2\",\"topic\":\"개발\",\"link\":{\"title\":\"작은 팀의 디자인 시스템\",\"sheet\":[{\"type\":\"text\",\"text\":\"다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요\"}]}}],\"read\":[{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"subtitle\":\"개발, 11/28 읽음\",\"topic\":\"개발\",\"link\":{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"sheet\":[{\"type\":\"text\",\"text\":\"봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요\"}]}}],\"archive\":[{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"subtitle\":\"개발, 11/28 읽음\",\"topic\":\"개발\",\"link\":{\"title\":\"알림 봇을 한 프로세스로 합친 이야기\",\"sheet\":[{\"type\":\"text\",\"text\":\"봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요\"}]}}],\"rules\":[],\"topics\":[]}. 이 모양 그대로 /data/put 으로 올려 줘. 사용자가 따로 부탁하기 전에는 설계도는 건드리지 마."
     }
    ]
   },
@@ -2474,7 +2474,7 @@
        "$data": "reading.archive"
       },
       "emptyText": "읽었다고 한 글이 여기에 쌓여요",
-      "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+      "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read 와 archive 에서 빼고(옛 topics 목록에 있으면 거기서도) 묶음을 다시 올려."
      }
     ]
    },
@@ -2493,8 +2493,8 @@
       "label": "자동 추천 켜기",
       "kind": "primary",
       "quiet": true,
-      "say": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks, topics 의 주제별 picks, rules 만 바꾸고 나머지는 그대로 올려.",
-      "undo": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도) 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
+      "say": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), topic(주제 이름 하나), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. topic 은 글 내용을 보고 정해: 다른 글의 topic 에 맞는 이름이 있으면 글자 그대로 쓰고, 없으면 짧은 새 이름을 만들어. 서버가 topic 을 없는 속성이라고 알려도 그대로 둬. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 만 바꾸고 나머지는 그대로 올려.",
+      "undo": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
       "sentText": "자동 추천을 켰어요"
      }
     ]
@@ -2555,8 +2555,8 @@
          "label": "Turn off auto picks",
          "kind": "tonal",
          "quiet": true,
-         "say": "Turn off auto picks for my reading tab. Delete the \"reading-auto-picks\" routine and any other routine that uploads picks for reading. Then read the reading bundle again from /ui, make picks and rules empty lists (the per-topic picks in topics too), and upload it keeping the rest. The screen reads empty rules as off.",
-         "undo": "Turn on auto picks for my reading tab. Name the routine \"reading-auto-picks\"; if it already exists, edit it instead of making another. It runs once a day with a monitor script that prints only the saved and read titles (saved, read, archive), so it does not call the model when nothing new was saved or read. Each run finds 2 or 3 new articles like my saved or read ones and puts them in picks. Each row is {title, subtitle (topic, source), reason (\"Like <title it was based on>\"), link: {title, sheet: [summary text, original link]}}. Put no Save or Unsave button in the sheet: the app draws them. Leave out articles already saved or read. Do it once now, and put the two rows {label: Method, value: Like my saved and read articles} and {label: When, value: Once a day} in rules. The screen reads filled rules as on. Every time you upload, first read the reading bundle again from /ui and change only picks, the per-topic picks in topics, and rules, keeping the rest.",
+         "say": "Turn off auto picks for my reading tab. Delete the \"reading-auto-picks\" routine and any other routine that uploads picks for reading. Then read the reading bundle again from /ui, make picks and rules empty lists, and upload it keeping the rest. The screen reads empty rules as off.",
+         "undo": "Turn on auto picks for my reading tab. Name the routine \"reading-auto-picks\"; if it already exists, edit it instead of making another. It runs once a day with a monitor script that prints only the saved and read titles (saved, read, archive), so it does not call the model when nothing new was saved or read. Each run finds 2 or 3 new articles like my saved or read ones and puts them in picks. Each row is {title, subtitle (topic, source), topic (one topic name), reason (\"Like <title it was based on>\"), link: {title, sheet: [summary text, original link]}}. Choose topic from what the article is about: reuse the exact name another row has in topic if it fits, else make a short new one. Keep topic even if the server calls it an unknown property. Put no Save or Unsave button in the sheet: the app draws them. Leave out articles already saved or read. Do it once now, and put the two rows {label: Method, value: Like my saved and read articles} and {label: When, value: Once a day} in rules. The screen reads filled rules as on. Every time you upload, first read the reading bundle again from /ui and change only picks and rules, keeping the rest.",
          "sentText": "Auto picks turned off"
         }
        ]
@@ -2569,7 +2569,7 @@
        "$data": "reading.saved"
       },
       "emptyText": "Send me a link and I will summarize it and keep it here",
-      "remove": "Delete \"{title}\" from my saved reads. Take it out of saved and every topic's saved, then put the bundle again."
+      "remove": "Delete \"{title}\" from my saved reads. Take it out of saved (and out of any old topics list), then put the bundle again."
      },
      {
       "type": "list",
@@ -2581,14 +2581,14 @@
       "link": {
        "to": "reading-read"
       },
-      "remove": "Delete \"{title}\" from my read list. Take it out of read, archive and every topic's read and archive, then put the bundle again."
+      "remove": "Delete \"{title}\" from my read list. Take it out of read and archive (and out of any old topics list), then put the bundle again."
      },
      {
       "type": "button",
       "label": "Start saving links",
       "kind": "primary",
       "hideWhenData": "reading",
-      "say": "Fill the reading tab. Ask about my topics first. When I send a link, summarize it in three lines, add a topic, and put it first in saved. Row: {title, subtitle (source, day saved), link: {title, sheet: [summary text, original link, \"Read\" button (say \"I read <title>\", undo \"Undo the read mark on <title>\", quiet true)]}}. When I say I read one, move it from saved to the front of read and archive; subtitle becomes \"<topic>, read <day>\". To undo a read mark, move it back to the front of saved and restore subtitle. read keeps the last 3; archive keeps all. Start with auto picks off: empty picks and rules. To turn auto picks on or off, follow that message. The screen reads filled rules as auto picks on, so when another message uploads the bundle keep picks and rules as they are. With two or more topics, topics starts with All, then each topic's {key, label} with its picks, saved, read, archive; the full values stay outside. With one, empty lists. The bundle name is `reading` and its shape is: {\"picks\":[],\"saved\":[{\"title\":\"A design system for a small team\",\"subtitle\":\"Dev, 12/2\",\"link\":{\"title\":\"A design system for a small team\",\"sheet\":[{\"type\":\"text\",\"text\":\"How a team of five kept screens consistent with thirty components\"}]}}],\"read\":[{\"title\":\"Merging the alert bots into one process\",\"subtitle\":\"Dev, read 11/28\",\"link\":{\"title\":\"Merging the alert bots into one process\",\"sheet\":[{\"type\":\"text\",\"text\":\"How merging three bots into one ended the restart trouble\"}]}}],\"archive\":[{\"title\":\"Merging the alert bots into one process\",\"subtitle\":\"Dev, read 11/28\",\"link\":{\"title\":\"Merging the alert bots into one process\",\"sheet\":[{\"type\":\"text\",\"text\":\"How merging three bots into one ended the restart trouble\"}]}}],\"rules\":[],\"topics\":[{\"key\":\"all\",\"label\":\"All\"}]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks."
+      "say": "Fill the reading tab. Ask about my topics first. When I send a link, summarize it in three lines and put it first in saved. Row: {title, subtitle (source, day saved), topic (one topic name), link: {title, sheet: [summary text, original link, \"Read\" button (say \"I read <title>\", undo \"Undo the read mark on <title>\", quiet true)]}}. Choose topic from the article: reuse another row's exact topic if it fits, else a short new one. The app makes the categories from topic: leave topics empty. Keep topic when a row moves, even if the server calls it unknown. When I say I read one, move it from saved to the front of read and archive; subtitle becomes \"<topic>, read <day>\". To undo a read mark, move it back to the front of saved and restore subtitle. read keeps the last 3; archive keeps all. Start with auto picks off: empty picks and rules. To turn auto picks on or off, follow that message. The screen reads filled rules as auto picks on, so when another message uploads the bundle keep picks and rules as they are. The bundle name is `reading` and its shape is: {\"picks\":[],\"saved\":[{\"title\":\"A design system for a small team\",\"subtitle\":\"Dev, 12/2\",\"topic\":\"Dev\",\"link\":{\"title\":\"A design system for a small team\",\"sheet\":[{\"type\":\"text\",\"text\":\"How a team of five kept screens consistent with thirty components\"}]}}],\"read\":[{\"title\":\"Merging the alert bots into one process\",\"subtitle\":\"Dev, read 11/28\",\"topic\":\"Dev\",\"link\":{\"title\":\"Merging the alert bots into one process\",\"sheet\":[{\"type\":\"text\",\"text\":\"How merging three bots into one ended the restart trouble\"}]}}],\"archive\":[{\"title\":\"Merging the alert bots into one process\",\"subtitle\":\"Dev, read 11/28\",\"topic\":\"Dev\",\"link\":{\"title\":\"Merging the alert bots into one process\",\"sheet\":[{\"type\":\"text\",\"text\":\"How merging three bots into one ended the restart trouble\"}]}}],\"rules\":[],\"topics\":[]}. Upload it with /data/put in exactly this shape. Do not touch the screen spec unless the user asks."
      }
     ]
    },
@@ -2616,7 +2616,7 @@
         "$data": "reading.archive"
        },
        "emptyText": "Everything you mark as read piles up here",
-       "remove": "Delete \"{title}\" from my read list. Take it out of read, archive and every topic's read and archive, then put the bundle again."
+       "remove": "Delete \"{title}\" from my read list. Take it out of read and archive (and out of any old topics list), then put the bundle again."
       }
      ]
     },
@@ -2635,8 +2635,8 @@
        "label": "Turn on auto picks",
        "kind": "primary",
        "quiet": true,
-       "say": "Turn on auto picks for my reading tab. Name the routine \"reading-auto-picks\"; if it already exists, edit it instead of making another. It runs once a day with a monitor script that prints only the saved and read titles (saved, read, archive), so it does not call the model when nothing new was saved or read. Each run finds 2 or 3 new articles like my saved or read ones and puts them in picks. Each row is {title, subtitle (topic, source), reason (\"Like <title it was based on>\"), link: {title, sheet: [summary text, original link]}}. Put no Save or Unsave button in the sheet: the app draws them. Leave out articles already saved or read. Do it once now, and put the two rows {label: Method, value: Like my saved and read articles} and {label: When, value: Once a day} in rules. The screen reads filled rules as on. Every time you upload, first read the reading bundle again from /ui and change only picks, the per-topic picks in topics, and rules, keeping the rest.",
-       "undo": "Turn off auto picks for my reading tab. Delete the \"reading-auto-picks\" routine and any other routine that uploads picks for reading. Then read the reading bundle again from /ui, make picks and rules empty lists (the per-topic picks in topics too), and upload it keeping the rest. The screen reads empty rules as off.",
+       "say": "Turn on auto picks for my reading tab. Name the routine \"reading-auto-picks\"; if it already exists, edit it instead of making another. It runs once a day with a monitor script that prints only the saved and read titles (saved, read, archive), so it does not call the model when nothing new was saved or read. Each run finds 2 or 3 new articles like my saved or read ones and puts them in picks. Each row is {title, subtitle (topic, source), topic (one topic name), reason (\"Like <title it was based on>\"), link: {title, sheet: [summary text, original link]}}. Choose topic from what the article is about: reuse the exact name another row has in topic if it fits, else make a short new one. Keep topic even if the server calls it an unknown property. Put no Save or Unsave button in the sheet: the app draws them. Leave out articles already saved or read. Do it once now, and put the two rows {label: Method, value: Like my saved and read articles} and {label: When, value: Once a day} in rules. The screen reads filled rules as on. Every time you upload, first read the reading bundle again from /ui and change only picks and rules, keeping the rest.",
+       "undo": "Turn off auto picks for my reading tab. Delete the \"reading-auto-picks\" routine and any other routine that uploads picks for reading. Then read the reading bundle again from /ui, make picks and rules empty lists, and upload it keeping the rest. The screen reads empty rules as off.",
        "sentText": "Auto picks turned on"
       }
      ]

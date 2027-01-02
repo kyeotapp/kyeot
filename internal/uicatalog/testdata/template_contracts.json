@@ -4841,7 +4841,7 @@
   "id": "reading",
   "title": "읽을거리",
   "bundle": "reading",
-  "shape": "`picks[]`, `saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `topics[{key,label,picks[],saved[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}],read[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}],archive[{title,subtitle,link{title,sheet[{type,text,title,subtitle,url}]}}]}]`",
+  "shape": "`picks[]`, `saved[{title,subtitle,topic,link{title,sheet[{type,text,title,subtitle,url,label,say,quiet,kind,undo}]}}]`, `read[{title,subtitle,topic,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `archive[{title,subtitle,topic,link{title,sheet[{type,text,title,subtitle,url}]}}]`, `rules[]`, `topics[]`",
   "spec": {
    "version": 1,
    "id": "reading",
@@ -4896,8 +4896,8 @@
         "label": "자동 추천 끄기",
         "kind": "tonal",
         "quiet": true,
-        "say": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도) 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
-        "undo": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks, topics 의 주제별 picks, rules 만 바꾸고 나머지는 그대로 올려.",
+        "say": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
+        "undo": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), topic(주제 이름 하나), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. topic 은 글 내용을 보고 정해: 다른 글의 topic 에 맞는 이름이 있으면 글자 그대로 쓰고, 없으면 짧은 새 이름을 만들어. 서버가 topic 을 없는 속성이라고 알려도 그대로 둬. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 만 바꾸고 나머지는 그대로 올려.",
         "sentText": "자동 추천을 껐어요"
        }
       ]
@@ -4910,7 +4910,7 @@
       "$data": "reading.saved"
      },
      "emptyText": "링크를 보내 주면 요약해서 여기에 모아 둬요",
-     "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 와 주제별 saved 에서 빼고 묶음을 다시 올려."
+     "remove": "읽을거리 저장한 글에서 「{title}」 글을 지워 줘. saved 에서 빼고(옛 topics 목록에 있으면 거기서도) 묶음을 다시 올려."
     },
     {
      "type": "list",
@@ -4922,14 +4922,14 @@
      "link": {
       "to": "reading-read"
      },
-     "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+     "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read 와 archive 에서 빼고(옛 topics 목록에 있으면 거기서도) 묶음을 다시 올려."
     },
     {
      "type": "button",
      "label": "링크 저장 시작하기",
      "kind": "primary",
      "hideWhenData": "reading",
-     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약하고 주제를 붙여 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 화면은 rules 가 있으면 자동 추천이 켜진 것으로 보니, 다른 말로 묶음을 올릴 때는 picks 와 rules 를 그대로 둬. 주제가 둘 이상이면 topics 에 전체를 먼저, 주제마다 {key, label} 과 그 주제의 picks, saved, read, archive 를 넣고 바깥에는 전체 값을 둬. 하나면 빈 목록"
+     "say": "읽을거리 탭을 채워 줘. 관심 주제를 먼저 물어봐 줘. 내가 링크를 보내면 세 줄로 요약해 saved 맨 앞에 넣어. 줄마다 {title, subtitle(출처와 저장한 날), topic(주제 이름 하나), link: {title, sheet: [요약 text, 원문 link, 「읽었어요」 button(say 는 「제목」 읽었어, undo 는 「제목」 읽음 표시 취소해 줘, quiet true)]}}. topic 은 글 내용을 보고 네가 정해: 다른 글의 topic 에 맞는 이름이 있으면 글자 그대로 쓰고, 없으면 짧은 새 이름(예: 조직과 리더십)을 만들어. 카테고리는 앱이 topic 을 모아 만드니 주제별 목록은 따로 만들지 말고 topics 는 빈 목록으로 둬. 글을 다른 목록으로 옮겨도 topic 은 그대로 둬. 서버가 topic 을 없는 속성이라고 알려도 그대로 둬. 읽었다는 말을 받으면 그 글을 saved 에서 빼 read 와 archive 맨 앞에 넣고 subtitle 은 「주제, 읽은 날 읽음」으로 바꿔. 읽음 표시를 취소해 달라는 말을 받으면 read 와 archive 에서 빼 saved 맨 앞에 되돌리고 subtitle 도 되돌려. read 는 최근 3개만, archive 는 지우지 않고 쌓아. 자동 추천은 꺼 둔 채 시작해: picks, rules 는 빈 목록. 자동 추천을 켜거나 끄라는 말을 받으면 그 말에 적힌 대로 해. 화면은 rules 가 있으면 자동 추천이 켜진 것으로 보니, 다른 말로 묶음을 올릴 때는 picks 와 rules 를 그대로 둬"
     }
    ]
   },
@@ -4957,7 +4957,7 @@
        "$data": "reading.archive"
       },
       "emptyText": "읽었다고 한 글이 여기에 쌓여요",
-      "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read, archive 와 주제별 read, archive 에서 빼고 묶음을 다시 올려."
+      "remove": "읽을거리 읽은 글에서 「{title}」 글을 지워 줘. read 와 archive 에서 빼고(옛 topics 목록에 있으면 거기서도) 묶음을 다시 올려."
      }
     ]
    },
@@ -4976,8 +4976,8 @@
       "label": "자동 추천 켜기",
       "kind": "primary",
       "quiet": true,
-      "say": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks, topics 의 주제별 picks, rules 만 바꾸고 나머지는 그대로 올려.",
-      "undo": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로(topics 의 주제별 picks 도) 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
+      "say": "읽을거리 자동 추천 켜 줘. 루틴 이름은 「읽을거리-자동-추천」으로 하고, 이미 있으면 새로 만들지 말고 고쳐. 하루 한 번 돌고, monitor 에 저장한 글과 읽은 글(saved, read, archive) 제목만 찍는 스크립트를 걸어 새로 저장하거나 읽은 글이 없으면 모델을 부르지 않게 해. 돌 때마다 저장한 글, 읽은 글과 비슷한 새 글 2~3개를 찾아 picks 에 넣어. 줄마다 {title, subtitle(주제, 출처), topic(주제 이름 하나), reason(「기준이 된 글 제목」과 비슷해요), link: {title, sheet: [요약 text, 원문 link]}}. topic 은 글 내용을 보고 정해: 다른 글의 topic 에 맞는 이름이 있으면 글자 그대로 쓰고, 없으면 짧은 새 이름을 만들어. 서버가 topic 을 없는 속성이라고 알려도 그대로 둬. 저장하기, 저장 취소 button 은 sheet 에 넣지 마: 앱이 그린다. 저장한 글, 읽은 글과 같은 글은 빼. 지금 한 번 이렇게 하고, rules 에 {label: 추천 방식, value: 저장한 글, 읽은 글과 비슷한 글} 과 {label: 언제, value: 하루 한 번} 두 줄을 넣어. 화면은 rules 가 있으면 켜진 것으로 본다. 올릴 때마다 직전에 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 만 바꾸고 나머지는 그대로 올려.",
+      "undo": "읽을거리 자동 추천 꺼 줘. 「읽을거리-자동-추천」 루틴과 reading 의 picks 를 올리는 다른 루틴을 모두 지워. 그다음 /ui 로 reading 묶음을 다시 읽어 picks 와 rules 를 빈 목록으로 바꾸고 나머지는 그대로 올려. 화면은 rules 가 비면 꺼진 것으로 본다.",
       "sentText": "자동 추천을 켰어요"
      }
     ]
@@ -4989,6 +4989,7 @@
     {
      "title": "작은 팀의 디자인 시스템",
      "subtitle": "개발, 12/2",
+     "topic": "개발",
      "link": {
       "title": "작은 팀의 디자인 시스템",
       "sheet": [
@@ -5016,6 +5017,7 @@
     {
      "title": "LLM 비용 줄이는 캐시 전략",
      "subtitle": "AI, 12/2",
+     "topic": "AI",
      "link": {
       "title": "LLM 비용 줄이는 캐시 전략",
       "sheet": [
@@ -5045,6 +5047,7 @@
     {
      "title": "알림 봇을 한 프로세스로 합친 이야기",
      "subtitle": "개발, 11/28 읽음",
+     "topic": "개발",
      "link": {
       "title": "알림 봇을 한 프로세스로 합친 이야기",
       "sheet": [
@@ -5066,6 +5069,7 @@
     {
      "title": "알림 봇을 한 프로세스로 합친 이야기",
      "subtitle": "개발, 11/28 읽음",
+     "topic": "개발",
      "link": {
       "title": "알림 봇을 한 프로세스로 합친 이야기",
       "sheet": [
@@ -5085,6 +5089,7 @@
     {
      "title": "캐시 무효화가 어려운 이유",
      "subtitle": "개발, 11/20 읽음",
+     "topic": "개발",
      "link": {
       "title": "캐시 무효화가 어려운 이유",
       "sheet": [
@@ -5104,6 +5109,7 @@
     {
      "title": "금리와 환율이 같이 움직이지 않는 때",
      "subtitle": "경제, 11/14 읽음",
+     "topic": "경제",
      "link": {
       "title": "금리와 환율이 같이 움직이지 않는 때",
       "sheet": [
@@ -5122,308 +5128,7 @@
     }
    ],
    "rules": [],
-   "topics": [
-    {
-     "key": "all",
-     "label": "전체",
-     "picks": [],
-     "saved": [
-      {
-       "title": "작은 팀의 디자인 시스템",
-       "subtitle": "개발, 12/2",
-       "link": {
-        "title": "작은 팀의 디자인 시스템",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/small-design-system",
-          "url": "https://example.com/dev/small-design-system"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「작은 팀의 디자인 시스템」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「작은 팀의 디자인 시스템」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      },
-      {
-       "title": "LLM 비용 줄이는 캐시 전략",
-       "subtitle": "AI, 12/2",
-       "link": {
-        "title": "LLM 비용 줄이는 캐시 전략",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "같은 앞부분을 다시 보내지 않게 해 비용을 절반으로 줄인 방법이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/ai/llm-cache",
-          "url": "https://example.com/ai/llm-cache"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「LLM 비용 줄이는 캐시 전략」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「LLM 비용 줄이는 캐시 전략」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
-     "read": [
-      {
-       "title": "알림 봇을 한 프로세스로 합친 이야기",
-       "subtitle": "개발, 11/28 읽음",
-       "link": {
-        "title": "알림 봇을 한 프로세스로 합친 이야기",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/one-bot",
-          "url": "https://example.com/dev/one-bot"
-         }
-        ]
-       }
-      }
-     ],
-     "archive": [
-      {
-       "title": "알림 봇을 한 프로세스로 합친 이야기",
-       "subtitle": "개발, 11/28 읽음",
-       "link": {
-        "title": "알림 봇을 한 프로세스로 합친 이야기",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/one-bot",
-          "url": "https://example.com/dev/one-bot"
-         }
-        ]
-       }
-      },
-      {
-       "title": "캐시 무효화가 어려운 이유",
-       "subtitle": "개발, 11/20 읽음",
-       "link": {
-        "title": "캐시 무효화가 어려운 이유",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "언제 지울지 정하는 규칙 세 가지를 사례로 비교한 글이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/cache-invalidation",
-          "url": "https://example.com/dev/cache-invalidation"
-         }
-        ]
-       }
-      },
-      {
-       "title": "금리와 환율이 같이 움직이지 않는 때",
-       "subtitle": "경제, 11/14 읽음",
-       "link": {
-        "title": "금리와 환율이 같이 움직이지 않는 때",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "금리를 올려도 환율이 오른 세 번의 시기를 짚은 글이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/econ/rate-fx",
-          "url": "https://example.com/econ/rate-fx"
-         }
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "key": "ai",
-     "label": "AI",
-     "picks": [],
-     "saved": [
-      {
-       "title": "LLM 비용 줄이는 캐시 전략",
-       "subtitle": "AI, 12/2",
-       "link": {
-        "title": "LLM 비용 줄이는 캐시 전략",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "같은 앞부분을 다시 보내지 않게 해 비용을 절반으로 줄인 방법이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/ai/llm-cache",
-          "url": "https://example.com/ai/llm-cache"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「LLM 비용 줄이는 캐시 전략」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「LLM 비용 줄이는 캐시 전략」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
-     "read": [],
-     "archive": []
-    },
-    {
-     "key": "dev",
-     "label": "개발",
-     "picks": [],
-     "saved": [
-      {
-       "title": "작은 팀의 디자인 시스템",
-       "subtitle": "개발, 12/2",
-       "link": {
-        "title": "작은 팀의 디자인 시스템",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "다섯 명 팀이 부품 서른 개로 화면을 맞춘 경험이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/small-design-system",
-          "url": "https://example.com/dev/small-design-system"
-         },
-         {
-          "type": "button",
-          "label": "읽었어요",
-          "say": "「작은 팀의 디자인 시스템」 읽었어",
-          "quiet": true,
-          "kind": "tonal",
-          "undo": "「작은 팀의 디자인 시스템」 읽음 표시 취소해 줘"
-         }
-        ]
-       }
-      }
-     ],
-     "read": [
-      {
-       "title": "알림 봇을 한 프로세스로 합친 이야기",
-       "subtitle": "개발, 11/28 읽음",
-       "link": {
-        "title": "알림 봇을 한 프로세스로 합친 이야기",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/one-bot",
-          "url": "https://example.com/dev/one-bot"
-         }
-        ]
-       }
-      }
-     ],
-     "archive": [
-      {
-       "title": "알림 봇을 한 프로세스로 합친 이야기",
-       "subtitle": "개발, 11/28 읽음",
-       "link": {
-        "title": "알림 봇을 한 프로세스로 합친 이야기",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "봇 세 개를 하나로 합쳐 재시작 문제를 없앤 과정이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/one-bot",
-          "url": "https://example.com/dev/one-bot"
-         }
-        ]
-       }
-      },
-      {
-       "title": "캐시 무효화가 어려운 이유",
-       "subtitle": "개발, 11/20 읽음",
-       "link": {
-        "title": "캐시 무효화가 어려운 이유",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "언제 지울지 정하는 규칙 세 가지를 사례로 비교한 글이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/dev/cache-invalidation",
-          "url": "https://example.com/dev/cache-invalidation"
-         }
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "key": "econ",
-     "label": "경제",
-     "picks": [],
-     "saved": [],
-     "read": [],
-     "archive": [
-      {
-       "title": "금리와 환율이 같이 움직이지 않는 때",
-       "subtitle": "경제, 11/14 읽음",
-       "link": {
-        "title": "금리와 환율이 같이 움직이지 않는 때",
-        "sheet": [
-         {
-          "type": "text",
-          "text": "금리를 올려도 환율이 오른 세 번의 시기를 짚은 글이에요"
-         },
-         {
-          "type": "link",
-          "title": "원문 열기",
-          "subtitle": "example.com/econ/rate-fx",
-          "url": "https://example.com/econ/rate-fx"
-         }
-        ]
-       }
-      }
-     ]
-    }
-   ]
+   "topics": []
   }
  },
  {
