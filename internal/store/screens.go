@@ -20,13 +20,51 @@ type ScreenRow struct {
 
 // PutScreen stacks a new version and returns its number. A previously deleted screen comes back.
 func (s *Store) PutScreen(agentID, screenID string, spec json.RawMessage) (int, error) {
-	var v int
-	if err := s.db.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM ui_screens WHERE agent_id = ? AND screen_id = ?`, agentID, screenID).Scan(&v); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return 0, err
 	}
-	v++
-	_, err := s.db.Exec(`INSERT INTO ui_screens (agent_id, screen_id, version, spec, created_at) VALUES (?, ?, ?, ?, ?)`, agentID, screenID, v, string(spec), now())
-	return v, err
+	defer tx.Rollback()
+	v, err := addVersion(tx, agentID, screenID, spec, now())
+	if err != nil {
+		return 0, err
+	}
+	return v, tx.Commit()
+}
+
+// addVersion is the only insert into ui_screens. A screen that was not there, new or deleted before, starts with no place on the home.
+func addVersion(tx *sql.Tx, agentID, screenID string, spec json.RawMessage, at int64) (int, error) {
+	var last, live int
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(version), 0), COUNT(CASE WHEN removed = 0 THEN 1 END) FROM ui_screens WHERE agent_id = ? AND screen_id = ?`, agentID, screenID).Scan(&last, &live); err != nil {
+		return 0, err
+	}
+	if live == 0 {
+		if err := forgetHome(tx, agentID, screenID); err != nil {
+			return 0, err
+		}
+	}
+	_, err := tx.Exec(`INSERT INTO ui_screens (agent_id, screen_id, version, spec, created_at) VALUES (?, ?, ?, ?, ?)`, agentID, screenID, last+1, string(spec), at)
+	return last + 1, err
+}
+
+// forgetHome drops what the arranged home still says about a deleted screen: its cards, or that it was kept off.
+func forgetHome(tx *sql.Tx, agentID, screenID string) error {
+	l, err := readHome(tx, agentID)
+	if err != nil || l == nil {
+		return err
+	}
+	before := len(l.Entries) + len(l.Removed)
+	l.Entries = slices.DeleteFunc(l.Entries, func(e HomeEntry) bool { return e.Screen == screenID })
+	l.Removed = slices.DeleteFunc(l.Removed, func(id string) bool { return id == screenID })
+	if len(l.Entries)+len(l.Removed) == before {
+		return nil
+	}
+	raw, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE ui_layouts SET home = ?, updated_at = ? WHERE agent_id = ?`, string(raw), now(), agentID)
+	return err
 }
 
 func (s *Store) RemoveScreen(agentID, screenID string) error {
@@ -180,9 +218,11 @@ type HomeLayout struct {
 }
 
 // Home is the home the person arranged. nil: never arranged, the app draws its own order; an arranged empty home stays empty.
-func (s *Store) Home(agentID string) (*HomeLayout, error) {
+func (s *Store) Home(agentID string) (*HomeLayout, error) { return readHome(s.db, agentID) }
+
+func readHome(q dbtx, agentID string) (*HomeLayout, error) {
 	var raw string
-	err := s.db.QueryRow(`SELECT home FROM ui_layouts WHERE agent_id = ?`, agentID).Scan(&raw)
+	err := q.QueryRow(`SELECT home FROM ui_layouts WHERE agent_id = ?`, agentID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && raw == "") {
 		return nil, nil
 	}

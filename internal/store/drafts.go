@@ -94,8 +94,7 @@ func (s *Store) ApplyDraft(agentID, screenID string, spec json.RawMessage, data 
 	}()
 	t := now()
 	if spec != nil {
-		if _, err = tx.Exec(`INSERT INTO ui_screens (agent_id, screen_id, version, spec, created_at)
-			SELECT ?, ?, COALESCE(MAX(version), 0) + 1, ?, ? FROM ui_screens WHERE agent_id = ? AND screen_id = ?`, agentID, screenID, string(spec), t, agentID, screenID); err != nil {
+		if _, err = addVersion(tx, agentID, screenID, spec, t); err != nil {
 			return err
 		}
 	}
