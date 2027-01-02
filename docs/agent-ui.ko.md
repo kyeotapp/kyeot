@@ -172,6 +172,7 @@ iOS 시스템 탭 막대는 탭 칸을 코드에 미리 적어 둬야 한다. �
 | 수익 | 기간별 수익, 어디서 벌었나 | `revenue`: `ranges[{key,label,items[{label,value}],head{label,value,unit,change}}]`, `bySource[{label,value}]` |
 | 습관 | 연속 일수, 오늘 체크, 최근 14일 | `habits`: `streak`, `goals[{label,value,goal}]`, `today[{title,value,link{title,sheet[{type,items[{label,value}]}]}}]`, `days[{date,value,entries[{title,time,note}]}]` |
 | 할 일 | 남은 할 일, 오늘 마감 | `todos`: `open`, `dueToday`, `items[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
+| 메모 | 모아 둔 링크와 글 | `memo`: `items[{title,subtitle,link{title,sheet[{type,title,subtitle,url}]}}]` |
 | 운동 | 이번 주 횟수와 시간, 최근 기록 | `workout`: `week{count,minutes}`, `daily[{label,value}]`, `recent[{title,subtitle,value,link{title,sheet[{type,items[{label,value}]}]}}]` |
 | 자산 | 총자산 흐름, 자산별 금액 | `assets`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change}}]`, `byKind[{label,value}]` |
 | 주식 자동 매매 | 평가 금액, 수익률, 오늘 체결 | `stock`: `ranges[{key,label,labels[],series[{name,values[],color}],head{label,value,unit,change},stats[{label,value,unit}]}]`, `alerts[{label,state,note,link{title,sheet[{type,items[{label,value}],text,size}]}}]`, `strategies[[…]]`, `strategyDetails[{title,sheet[{type,items[{label,value}],text,size}]}]`, `holdings[{label,value,note,link{title,sheet[{type,items[{label,value}]}]},color}]`, `fills[{title,subtitle,value,link{title,sheet[{type,items[{label,value}],text,size}]}}]` |
