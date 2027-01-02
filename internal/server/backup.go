@@ -15,7 +15,7 @@ func (s *Server) backupDir() string {
 	return filepath.Join(filepath.Dir(s.opts.DBPath), "backups")
 }
 
-// backupLoop checks on start and hourly whether the daily backup is due, and purges agents unlinked past store.RemovedKeep answers read past store.InboxKeep and conversation read marks past store.ReadMarkKeep.
+// backupLoop checks on start and hourly whether the daily backup is due, and purges agents unlinked past store.RemovedKeep, answers read past store.InboxKeep and conversation read marks past store.ReadMarkKeep.
 func (s *Server) backupLoop() {
 	defer s.bg.Done()
 	s.dailyBackup()

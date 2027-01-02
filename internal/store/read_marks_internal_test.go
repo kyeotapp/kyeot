@@ -150,6 +150,27 @@ func TestReadMarksPurge(t *testing.T) {
 	}
 }
 
+func TestReadMarksOfAWaitingConversationStay(t *testing.T) {
+	r := newMarkRig(t)
+	_, err := r.s.CreateTask(Owner, r.agent, "asks", NewTask{ID: "asks"})
+	must(t, err)
+	_, err = r.s.SetTaskState("asks", protocol.TaskWaiting)
+	must(t, err)
+	cut := now() - ReadMarkKeep.Milliseconds()
+	old := protocol.ReadMark{Kind: ReadTask, ID: "asks", At: cut - 60_000}
+	moved, err := r.s.MarkRead(Owner, []protocol.ReadMark{old})
+	must(t, err)
+	if len(moved) != 1 {
+		t.Errorf("a waiting conversation last changed over 30 days ago cannot be marked")
+	}
+	must(t, r.s.PurgeReadMarks(cut))
+	wantMarked(t, r.s, "waiting", Owner, "task:asks", "room:"+r.shared, "room:"+r.kept, "room:"+r.bobRoom)
+	_, err = r.s.SetTaskState("asks", protocol.TaskDone)
+	must(t, err)
+	must(t, r.s.PurgeReadMarks(cut))
+	wantMarked(t, r.s, "answered", Owner, "room:"+r.shared, "room:"+r.kept, "room:"+r.bobRoom)
+}
+
 func TestReadMarksOnlyForWhatThePersonSees(t *testing.T) {
 	r := newMarkRig(t)
 	_, err := r.s.db.Exec(`DELETE FROM read_marks`)

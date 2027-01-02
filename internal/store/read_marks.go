@@ -6,7 +6,7 @@ import (
 	"github.com/kyeotapp/kyeot/internal/protocol"
 )
 
-// ReadMarkKeep is how long a conversation's read mark stays. Room marks stay as long as the room.
+// ReadMarkKeep is how long a conversation's read mark stays, longer while it waits for an approval. Room marks stay as long as the room.
 const ReadMarkKeep = 30 * 24 * time.Hour
 
 const (
@@ -27,6 +27,9 @@ type ReadMarks struct {
 const readTargets = `SELECT '` + ReadRoom + `' AS kind, id, created_at AS since FROM rooms WHERE owner_id = ?1 AND ` + liveRoom + `
 	UNION ALL SELECT '` + ReadRoom + `', room_id, joined_at FROM room_members WHERE owner_id = ?1 AND room_id IN (SELECT id FROM rooms WHERE ` + liveRoom + `)
 	UNION ALL SELECT '` + ReadTask + `', id, 0 FROM tasks WHERE owner_id = ?1 AND hidden_at IS NULL AND agent_id IN (SELECT id FROM agents WHERE removed_at IS NULL)`
+
+// waitingTasks keep their marks: they stay unread in the app until seen, however old.
+const waitingTasks = `(SELECT id FROM tasks WHERE state = '` + protocol.TaskWaiting + `')`
 
 // ReadMarks lists every room that person sees and the conversations they marked.
 func (s *Store) ReadMarks(ownerID string) (ReadMarks, error) {
@@ -62,16 +65,15 @@ func (s *Store) MarkRead(ownerID string, items []protocol.ReadMark) ([]protocol.
 	}
 	defer tx.Rollback()
 	t := now()
+	cut := t - ReadMarkKeep.Milliseconds()
 	var moved []protocol.ReadMark
 	for _, i := range items {
 		i.At = min(i.At, t)
-		if i.Kind == ReadTask && i.At < t-ReadMarkKeep.Milliseconds() {
-			continue
-		}
 		res, err := tx.Exec(`INSERT INTO read_marks (owner_id, kind, target_id, seen_at)
 			SELECT ?1, t.kind, t.id, ?4 FROM (`+readTargets+`) t WHERE t.kind = ?2 AND t.id = ?3 AND ?4 > t.since
+				AND (t.kind = '`+ReadRoom+`' OR ?4 >= ?5 OR t.id IN `+waitingTasks+`)
 			ON CONFLICT (owner_id, kind, target_id) DO UPDATE SET seen_at = excluded.seen_at WHERE excluded.seen_at > seen_at`,
-			ownerID, i.Kind, i.ID, i.At)
+			ownerID, i.Kind, i.ID, i.At, cut)
 		if err != nil {
 			return nil, err
 		}
@@ -82,9 +84,9 @@ func (s *Store) MarkRead(ownerID string, items []protocol.ReadMark) ([]protocol.
 	return moved, tx.Commit()
 }
 
-// PurgeReadMarks forgets conversation marks older than cut.
+// PurgeReadMarks forgets conversation marks older than cut, except of waiting ones.
 func (s *Store) PurgeReadMarks(cut int64) error {
-	_, err := s.db.Exec(`DELETE FROM read_marks WHERE kind = '`+ReadTask+`' AND seen_at < ?`, cut)
+	_, err := s.db.Exec(`DELETE FROM read_marks WHERE kind = '`+ReadTask+`' AND seen_at < ? AND target_id NOT IN `+waitingTasks, cut)
 	return err
 }
 
