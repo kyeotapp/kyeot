@@ -62,3 +62,72 @@ func TestHomeSavedBeforeSectionSizes(t *testing.T) {
 		t.Fatalf("read %s, want %s", got, old)
 	}
 }
+
+// A screen that comes into being starts with no place on the home, whatever a deleted one under its id left there.
+// Both writes that can make a screen are covered; a new version of a live screen leaves the home alone.
+func TestNewScreenForgetsItsOldHome(t *testing.T) {
+	spec := json.RawMessage(`{"title":"T"}`)
+	for name, save := range map[string]func(s *Store, agentID, id string) error{
+		"put":   func(s *Store, agentID, id string) error { _, err := s.PutScreen(agentID, id, spec); return err },
+		"draft": func(s *Store, agentID, id string) error { return s.ApplyDraft(agentID, id, spec, nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newCreatedRig(t)
+			other, _, err := r.s.CreateAgent(Owner, "B")
+			if err != nil {
+				t.Fatal(err)
+			}
+			const placed = `{"entries":[{"section":"rooms"},{"screen":"money","cards":[{"block":"stat:Today","size":"half"}]},{"screen":"walk","cards":[{}]}],"removed":["sleep","read"]}`
+			for _, id := range []string{r.agent, other.ID} {
+				var l HomeLayout
+				if err := json.Unmarshal([]byte(placed), &l); err != nil {
+					t.Fatal(err)
+				}
+				for _, screen := range []string{"money", "walk", "sleep", "read"} {
+					if _, err := r.s.PutScreen(id, screen, spec); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := r.s.SetHome(id, &l); err != nil {
+					t.Fatal(err)
+				}
+			}
+			expect := func(agentID, want, why string) {
+				t.Helper()
+				l, err := r.s.Home(agentID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, _ := json.Marshal(l); string(got) != want {
+					t.Fatalf("%s: %s, want %s", why, got, want)
+				}
+			}
+			saved := func(id string) {
+				t.Helper()
+				if err := save(r.s, r.agent, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			saved("money")
+			saved("sleep")
+			expect(r.agent, placed, "a new version of a live screen")
+			for _, id := range []string{"money", "sleep"} {
+				if err := r.s.RemoveScreen(r.agent, id); err != nil {
+					t.Fatal(err)
+				}
+				saved(id)
+			}
+			expect(r.agent, `{"entries":[{"section":"rooms"},{"screen":"walk","cards":[{}]}],"removed":["read"]}`, "made again")
+			expect(other.ID, placed, "another agent's home")
+		})
+	}
+}
+
+// A screen made for an agent whose home was never arranged does not arrange it.
+func TestNewScreenLeavesAnUnarrangedHome(t *testing.T) {
+	r := newCreatedRig(t)
+	r.putAt("money", 1000)
+	if l, err := r.s.Home(r.agent); err != nil || l != nil {
+		t.Fatalf("home = %+v %v, want nil", l, err)
+	}
+}

@@ -109,6 +109,48 @@ func TestHomeSectionSize(t *testing.T) {
 	}
 }
 
+// A screen made again under a deleted one's id is new to the home: no old cards, and not kept off it.
+// Editing a screen that is there keeps what the person arranged.
+func TestHomeForgetsADeletedScreen(t *testing.T) {
+	makes := map[string]func(r homeRig, id string) int{
+		"put": func(r homeRig, id string) int { return r.putScreen(id, "Balance") },
+		"revert": func(r homeRig, id string) int {
+			return r.h.API("POST", "/api/agents/"+r.id+"/ui/screens/"+id+"/revert", map[string]any{"version": 1}, nil)
+		},
+	}
+	for name, save := range makes {
+		t.Run(name, func(t *testing.T) {
+			r := newHomeRig(t)
+			rooms := homeEntry{Section: "rooms"}
+			arranged := homeLayout{[]homeEntry{{Screen: r.a, Cards: []homeCard{{"stat:Today", "half"}}}, rooms}, []string{r.b}}
+			r.put(arranged, http.StatusNoContent)
+			again := func(id string) {
+				t.Helper()
+				if s := save(r, id); s >= 300 {
+					t.Fatalf("make %s = %d", id, s)
+				}
+			}
+			again(r.a)
+			again(r.b)
+			if got := r.home(); got == nil || !reflect.DeepEqual(*got, arranged) {
+				t.Fatalf("after an edit %+v, want %+v", got, arranged)
+			}
+			remade := func(id string, want homeLayout) {
+				t.Helper()
+				if s := r.h.API("DELETE", "/api/agents/"+r.id+"/ui/screens/"+id, nil, nil); s >= 300 {
+					t.Fatalf("delete %s = %d", id, s)
+				}
+				again(id)
+				if got := r.home(); got == nil || !reflect.DeepEqual(*got, want) {
+					t.Errorf("%s made again: %+v, want %+v", id, got, want)
+				}
+			}
+			remade(r.a, homeLayout{[]homeEntry{rooms}, []string{r.b}}) // its cards named blocks of the old one
+			remade(r.b, homeLayout{[]homeEntry{rooms}, []string{}})    // it was kept off the home
+		})
+	}
+}
+
 type homeRig struct {
 	t        *testing.T
 	h        *decktest.Harness
@@ -120,12 +162,16 @@ func newHomeRig(t *testing.T) homeRig {
 	reg := h.CreateAgent("arranger")
 	r := homeRig{t, h, reg.Agent.ID, "money", "sleep"}
 	for _, id := range []string{r.a, r.b} {
-		spec := map[string]any{"version": 1, "id": id, "title": id, "icon": "star", "blocks": []any{map[string]any{"type": "stat", "label": "Today", "value": 1}}}
-		if s := h.API("POST", "/api/agents/"+r.id+"/ui/screens?place=off", spec, nil); s >= 300 {
+		if s := r.putScreen(id, "Today"); s >= 300 {
 			t.Fatalf("put %s = %d", id, s)
 		}
 	}
 	return r
+}
+
+func (r homeRig) putScreen(id, label string) int {
+	spec := map[string]any{"version": 1, "id": id, "title": id, "icon": "star", "blocks": []any{map[string]any{"type": "stat", "label": label, "value": 1}}}
+	return r.h.API("POST", "/api/agents/"+r.id+"/ui/screens?place=off", spec, nil)
 }
 
 func (r homeRig) home() *homeLayout {
