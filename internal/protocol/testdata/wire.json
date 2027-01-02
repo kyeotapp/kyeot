@@ -82,6 +82,7 @@
     "agent?": "Agent",
     "agentId?": "string",
     "event?": "Event",
+    "items?": "ReadMark[]",
     "join?": "JoinRequest",
     "note?": "NoteRemind",
     "report?": "any",
@@ -136,6 +137,11 @@
     "ref": "string",
     "screen": "string",
     "title": "string"
+  },
+  "ReadMark": {
+    "at": "number",
+    "id": "string",
+    "kind": "string"
   },
   "Room": {
     "agentId": "string",

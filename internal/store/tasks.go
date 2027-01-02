@@ -29,6 +29,9 @@ func (s *Store) HideTask(taskID string) error {
 	if _, err := s.db.Exec(`DELETE FROM inbox WHERE task_id = ?`, taskID); err != nil {
 		return err
 	}
+	if err := forgetReadMarks(s.db, ReadTask, taskID, ""); err != nil {
+		return err
+	}
 	return forgetListTarget(s.db, ListTasks, taskID, "")
 }
 

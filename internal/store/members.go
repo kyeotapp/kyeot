@@ -154,6 +154,7 @@ func (s *Store) RevokeOwner(id string) (rooms []string, err error) {
 		`DELETE FROM idempotency_keys WHERE owner_id = ?`,
 		`DELETE FROM room_members WHERE owner_id = ?`,
 		`DELETE FROM list_prefs WHERE owner_id = ?1 AND kind = '` + ListRooms + `' AND target_id NOT IN (SELECT id FROM rooms WHERE owner_id = ?1)`,
+		`DELETE FROM read_marks WHERE owner_id = ?1 AND kind = '` + ReadRoom + `' AND target_id NOT IN (SELECT id FROM rooms WHERE owner_id = ?1)`,
 	} {
 		if _, err := tx.Exec(q, id); err != nil {
 			return nil, err
@@ -238,6 +239,9 @@ func (s *Store) RemoveRoomMember(roomID, ownerID string) (bool, error) {
 	n, _ := res.RowsAffected()
 	if n > 0 {
 		if err := forgetListTarget(s.db, ListRooms, roomID, ownerID); err != nil {
+			return true, err
+		}
+		if err := forgetReadMarks(s.db, ReadRoom, roomID, ownerID); err != nil {
 			return true, err
 		}
 	}

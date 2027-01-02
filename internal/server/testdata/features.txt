@@ -75,3 +75,4 @@ ui.home
 ui.homeSectionSize
 costs.blocks
 inbox
+read.marks

@@ -87,6 +87,7 @@ func deleteOwnerTx(tx *sql.Tx, id string) (DeletedOwner, error) {
 		`DELETE FROM events WHERE task_id IN ` + mine,
 		`DELETE FROM note_grants WHERE owner_id = ?1 OR agent_id IN ` + myAgents + ` OR task_id IN ` + mine,
 		`DELETE FROM inbox WHERE owner_id = ?1 OR task_id IN ` + mine,
+		`DELETE FROM read_marks WHERE owner_id = ?1 OR (kind = '` + ReadTask + `' AND target_id IN ` + mine + `) OR (kind = '` + ReadRoom + `' AND target_id IN ` + myRooms + `)`,
 		`DELETE FROM tasks WHERE id IN ` + mine,
 		`DELETE FROM list_prefs WHERE owner_id = ?1 OR (kind = '` + ListRooms + `' AND target_id IN ` + myRooms + `)`,
 		`DELETE FROM list_groups WHERE owner_id = ?1`,

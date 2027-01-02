@@ -167,6 +167,15 @@ type ClientMessage struct {
 	// for server: the owner renamed the server (empty name: removed). Sent to every screen, never to agents
 	Server *ServerInfo `json:"server,omitempty"`
 	Note   *NoteRemind `json:"note,omitempty"` // note.remind: the time the owner set for a note has come
+	// for read.marks: what moved, sent only to the screens of the person who read
+	Items []ReadMark `json:"items,omitempty"`
+}
+
+// ReadMark says a person has seen a room or a conversation up to At (unix ms).
+type ReadMark struct {
+	Kind string `json:"kind"` // room, task
+	ID   string `json:"id"`
+	At   int64  `json:"at"`
 }
 
 // NoteRemind names a note: the screen it is on, the ref its row carries in own, and its title.

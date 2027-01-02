@@ -86,6 +86,7 @@ func (s *Store) DeleteScreenTask(ownerID, agentID, screenID string) (task string
 		`DELETE FROM events WHERE task_id = ?`,
 		`DELETE FROM note_grants WHERE task_id = ?`,
 		`DELETE FROM list_prefs WHERE kind = '` + ListTasks + `' AND target_id = ?`,
+		`DELETE FROM read_marks WHERE kind = '` + ReadTask + `' AND target_id = ?`,
 		`DELETE FROM tasks WHERE id = ?`,
 	} {
 		if _, err := tx.Exec(q, id); err != nil {
